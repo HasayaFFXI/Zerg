@@ -82,9 +82,15 @@ public sealed partial class DrillView : ObservableObject
     [NotifyPropertyChangedFor(nameof(BarTitle))]
     private bool open;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BarTitle))]
+    [NotifyPropertyChangedFor(nameof(BarTitle), nameof(Heading))]
     private string title = "";
-    [ObservableProperty] private string note = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Heading))]
+    private string note = "";
+
+    /// <summary>What the docked pane's heading says after "Drill-down",
+    /// on one line: the action, then whose and how much.</summary>
+    public string Heading => Title + " \u00B7 " + Note;
     /// <summary>Whose it is, as a swatch before the note.</summary>
     [ObservableProperty] private Brush? swatch;
     [ObservableProperty] private IReadOnlyList<StatTile> tiles = [];
@@ -104,7 +110,7 @@ public sealed partial class DrillView : ObservableObject
     readonly List<(double T, double Amount, string Target, bool Crit, int Side)> listed = [];
     readonly List<HitRow> made = [];
 
-    /// <summary>Nothing picked: the card folds to its heading.</summary>
+    /// <summary>Nothing picked: the card shows its empty block (the pane stays open).</summary>
     public void Close()
     {
         Open = false;
@@ -284,14 +290,17 @@ public sealed record DrillWords(string Unit, string Every, string Amount, string
     public string Alone => "This " + Side + " alone";
     /// <summary>The pick button with nothing set beside the drill-down's own.</summary>
     public string Nobody => "Compare with…";
+    /// <summary>The empty pane's title, and the line under it.</summary>
+    public string Empty => $"No {Side} chosen";
+    public string EmptyNote => $"Every {Unit}, how they spread, and how the {Side} compares with another appear here.";
 
     public static readonly DrillWords Damage = new(
         "hit", "Every hit", "Damage", "No hits in range", "Select an action to drill down",
-        "Showing in the Actions panel", "Close drill-down", "Put the action away. The pane folds to its heading",
+        "Showing in the Actions panel", "Close drill-down", "Put the action away. The pane stays open",
         "Damage distribution chart", "", Crits: true, Side: "action");
 
     public static readonly DrillWords Healing = new(
         "cast", "Every cast", "Healed", "No casts in range", "Select a heal to drill down",
-        "Showing in the Heals panel", "Close heal drill-down", "Put the heal away. The pane folds to its heading",
+        "Showing in the Heals panel", "Close heal drill-down", "Put the heal away. The pane stays open",
         "Healing distribution chart", "No casts recorded", Crits: false, Side: "heal");
 }

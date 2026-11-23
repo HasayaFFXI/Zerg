@@ -9,7 +9,7 @@
        group's columns under its own line, which shows or hides them all.
        Not in a floating panel. -->
   <Button x:Name="Press" Click="OnPress" Style="{StaticResource GhostButton}" Height="22"
-          Padding="10,0,8,0" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"
+          Padding="10,0,8,0" FontSize="{StaticResource SmallSize}" Margin="0,0,6,0" VerticalAlignment="Center"
           ContextMenuService.IsEnabled="False" AutomationProperties.Name="Columns"
           ToolTip="Choose which columns the table shows. Drag a column's heading to move it">
     <Button.Resources>
@@ -17,8 +17,7 @@
     </Button.Resources>
     <StackPanel Orientation="Horizontal">
       <TextBlock Text="Columns" VerticalAlignment="Center"/>
-      <Path Data="M0,0 L3.5,3.5 L7,0" Width="7" Height="4" StrokeThickness="1.2" Margin="6,1,0,0"
-            VerticalAlignment="Center"
+      <Path Style="{StaticResource MenuChevron}"
             Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
     </StackPanel>
   </Button>

@@ -41,18 +41,38 @@
     <!-- Beside a control, quieter than a note: what it is unless changed,
          what a picture is of. And the two ends of a slider, under it. -->
     <Style x:Key="Aside" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontSize" Value="{StaticResource CaptionSize}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text4Brush}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style x:Key="End" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="FontSize" Value="{StaticResource CaptionSize}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text4Brush}"/>
       <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
     </Style>
+    <!-- Under every setting's control, the same line: what it is unless
+         changed ("Default 85%"), and once it has been, Reset after it.
+         Reset is a link whose command can't run while the setting is at
+         its default, and a link that can't be pressed isn't there. -->
+    <Style x:Key="DefaultLine" TargetType="StackPanel">
+      <Setter Property="Orientation" Value="Horizontal"/>
+      <Setter Property="MinHeight" Value="16"/>
+    </Style>
+    <Style x:Key="ResetLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
+      <Setter Property="Content" Value="Reset"/>
+      <Setter Property="FontSize" Value="{StaticResource CaptionSize}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+      <Setter Property="Margin" Value="10,0,0,0"/>
+      <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Visibility" Value="Collapsed"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
     <!-- What a slider stands at, after it. -->
     <Style x:Key="Reading" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{StaticResource BodySize}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Margin" Value="18,0,0,0"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -108,7 +128,7 @@
     </Style>
     <Style x:Key="WellCode" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="Margin" Value="8,0,0,0"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
@@ -138,30 +158,14 @@
 
   </UserControl.Resources>
 
-  <!-- The page: a heading ruled off across the window, then one ruled row
-       to a setting (apps/zerg-mockup/06-settings.svg). Capped at the
+  <!-- The page: one ruled row to a setting (its heading, Settings and
+       Done, is the main window's, over the page, so it never scrolls away) (apps/zerg-mockup/06-settings.svg). Capped at the
        sheet's width and set to the left: stretched across a wide window,
        a control would be a long way from what explains it. (A column with
        a greatest width, not MaxWidth on the content: content that is
        stretched and capped is centred.) The surface is the pane's, the
        window's whole width. -->
   <StackPanel>
-
-    <Border BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
-      <Grid>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition MaxWidth="1100"/>
-      </Grid.ColumnDefinitions>
-      <DockPanel Height="51" Margin="24,0">
-        <Button DockPanel.Dock="Right" Content="Done" FontWeight="SemiBold" MinWidth="64" Margin="16,0,0,0"
-                Command="{Binding CloseSettingsCommand}" VerticalAlignment="Center"
-                ToolTip="Back to the section this was opened over" AutomationProperties.Name="Close settings"/>
-        <TextBlock DockPanel.Dock="Left" Text="Settings" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
-        <TextBlock Text="Set once and left alone. The session goes on being measured underneath." Style="{StaticResource Label}"
-                   VerticalAlignment="Center" Margin="10,5,0,0" TextTrimming="CharacterEllipsis"/>
-      </DockPanel>
-      </Grid>
-    </Border>
 
     <Grid>
     <Grid.ColumnDefinitions>
@@ -189,16 +193,17 @@
                    glyph lies over its left end. -->
               <TextBox Text="{Binding EventsFolder, Mode=OneWay}" IsReadOnly="True" Padding="30,0,7,0"
                        VerticalAlignment="Center" AutomationProperties.Name="Events folder"/>
-              <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="9,1,0,0"
+              <TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" FontSize="12" Margin="9,1,0,0"
                          HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"
                          Foreground="{DynamicResource Text3Brush}"/>
               <Button Grid.Column="1" Content="Browse&#x2026;" Command="{Binding BrowseFolderCommand}" Margin="8,0,0,0"
                       VerticalAlignment="Center" ToolTip="Choose another folder"
                       AutomationProperties.Name="Choose the events folder"/>
-              <Button Grid.Column="2" Content="Use default" Command="{Binding DefaultFolderCommand}" Margin="6,0,0,0"
-                      VerticalAlignment="Center" ToolTip="Back to the folder VibeXI writes to unless it is told otherwise"
-                      ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Use the default events folder"/>
             </Grid>
+            <StackPanel Style="{StaticResource DefaultLine}" Margin="0,7,0,0">
+              <TextBlock Text="Default: the folder VibeXI writes to" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding DefaultFolderCommand}" AutomationProperties.Name="Use the default events folder"/>
+            </StackPanel>
             <TextBlock Text="{Binding EventsFolderNote}" Style="{StaticResource Quiet}" Margin="0,7,0,0"/>
             <TextBlock Text="{Binding EventsFolderSource}" Style="{StaticResource Quiet}" Margin="0,3,0,0"/>
           </StackPanel>
@@ -274,7 +279,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
                         <StackPanel Orientation="Horizontal">
-                          <TextBlock x:Name="Plus" Text="+" FontSize="11" Margin="5,0,5,1" VerticalAlignment="Center"
+                          <TextBlock x:Name="Plus" Text="+" FontSize="{StaticResource SmallSize}" Margin="5,0,5,1" VerticalAlignment="Center"
                                      Foreground="{DynamicResource Text3Brush}"/>
                           <ContentControl Style="{StaticResource Keycap}" Content="{Binding}"/>
                         </StackPanel>
@@ -291,8 +296,10 @@
                              Visibility="{Binding Recording, Converter={StaticResource Visible}}"/>
                 </Grid>
               </Button>
-              <Button Content="Use default" Command="{Binding DefaultHotKeyCommand}" Margin="8,0,0,0" VerticalAlignment="Center"
-                      ToolTip="Back to Ctrl+Alt+Z" AutomationProperties.Name="Use the default hot key"/>
+            </StackPanel>
+            <StackPanel Style="{StaticResource DefaultLine}" Margin="0,7,0,0">
+              <TextBlock Text="Default Ctrl+Alt+Z" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding DefaultHotKeyCommand}" AutomationProperties.Name="Use the default hot key"/>
             </StackPanel>
             <!-- What to press while it waits; why the keys pressed were
                  not taken, or why the ones shown do nothing. -->
@@ -334,6 +341,10 @@
                 <TextBlock Text="15%" Style="{StaticResource End}"/>
                 <TextBlock Text="100%" Style="{StaticResource End}" HorizontalAlignment="Right"/>
               </Grid>
+              <StackPanel Style="{StaticResource DefaultLine}" Margin="4,7,0,0">
+              <TextBlock Text="Default 85%" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding Panels.ResetOpacityCommand}" AutomationProperties.Name="Use the default pop-out opacity"/>
+            </StackPanel>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
               <v:Sample AutomationProperties.Name="A picture of a pop-out at this opacity">
@@ -361,25 +372,25 @@
                     <Grid Margin="4,6,4,0" Height="15" VerticalAlignment="Top">
                       <Rectangle RadiusX="2" RadiusY="2" Fill="{Binding SampleStrip1}"/>
                       <Rectangle Width="3" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left" Fill="{Binding SampleEdge1}"/>
-                      <TextBlock Text="Hasaya" FontSize="10.5" Margin="8,0,0,0" VerticalAlignment="Center"
+                      <TextBlock Text="Hasaya" FontSize="{StaticResource CaptionSize}" Margin="8,0,0,0" VerticalAlignment="Center"
                                  Foreground="{DynamicResource Text1Brush}"/>
-                      <TextBlock Text="40,659" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,0" HorizontalAlignment="Right"
+                      <TextBlock Text="40,659" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold" Margin="0,0,4,0" HorizontalAlignment="Right"
                                  VerticalAlignment="Center" Foreground="{DynamicResource Text1Brush}"
                                  Typography.NumeralAlignment="Tabular"/>
                     </Grid>
                     <Grid Margin="4,23,4,0" Height="15" VerticalAlignment="Top">
                       <Rectangle Width="146.6" RadiusX="2" RadiusY="2" HorizontalAlignment="Left" Fill="{Binding SampleStrip2}"/>
                       <Rectangle Width="3" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left" Fill="{Binding SampleEdge2}"/>
-                      <TextBlock Text="PlayerB" FontSize="10.5" Margin="8,0,0,0" VerticalAlignment="Center"
+                      <TextBlock Text="PlayerB" FontSize="{StaticResource CaptionSize}" Margin="8,0,0,0" VerticalAlignment="Center"
                                  Foreground="{DynamicResource Text1Brush}"/>
-                      <TextBlock Text="31,927" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,0" HorizontalAlignment="Right"
+                      <TextBlock Text="31,927" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold" Margin="0,0,4,0" HorizontalAlignment="Right"
                                  VerticalAlignment="Center" Foreground="{DynamicResource Text1Brush}"
                                  Typography.NumeralAlignment="Tabular"/>
                     </Grid>
                   </Grid>
                 </Grid>
               </v:Sample>
-              <TextBlock Text="preview" Style="{StaticResource Aside}" Margin="10,0,0,0"/>
+              <TextBlock Text="Preview" Style="{StaticResource Aside}" Margin="10,0,0,0"/>
             </StackPanel>
           </WrapPanel>
         </v:SettingRow>
@@ -404,6 +415,10 @@
               <TextBlock Text="1" Style="{StaticResource End}"/>
               <TextBlock Text="60" Style="{StaticResource End}" HorizontalAlignment="Right"/>
             </Grid>
+            <StackPanel Style="{StaticResource DefaultLine}" Margin="4,7,0,0">
+              <TextBlock Text="Default 30 a second" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding ResetDrawFrequencyCommand}" AutomationProperties.Name="Use the default draw frequency"/>
+            </StackPanel>
           </StackPanel>
         </v:SettingRow>
       </Border>
@@ -416,7 +431,7 @@
         <v:SettingRow>
           <StackPanel>
             <TextBlock Text="Row shading" Style="{StaticResource Name}"/>
-            <TextBlock Text="A share can be drawn as the row itself, shaded from its left edge to the length of the share. A row that is not shaded shows its share as a small bar in its Damage %, Healing % or Share cell instead. The pop-outs follow both switches."
+            <TextBlock Text="A share can be drawn as the row itself, shaded from its left edge to the length of the share. A row that is not shaded shows its share as a small bar in its Share cell instead. The pop-outs follow both switches."
                        Style="{StaticResource Words}"/>
           </StackPanel>
           <WrapPanel>
@@ -426,15 +441,21 @@
               <StackPanel Orientation="Horizontal">
                 <ToggleButton Content="Shade characters in their colour" IsChecked="{Binding ShadeCharacters}"
                               AutomationProperties.Name="Shade characters in their colour"/>
-                <TextBlock Text="on unless switched off" Style="{StaticResource Aside}" Margin="10,0,0,0"/>
               </StackPanel>
+              <StackPanel Style="{StaticResource DefaultLine}" Margin="0,6,0,0">
+              <TextBlock Text="Default on" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding ResetShadeCharactersCommand}" AutomationProperties.Name="Shade characters as by default"/>
+            </StackPanel>
               <TextBlock Text="A character's row in Overview and Healing by character, their heading in Actions and Heals, and the two runs in Compare."
                          Style="{StaticResource Words}" Margin="0,6,12,0"/>
               <StackPanel Orientation="Horizontal" Margin="0,13,0,0">
                 <ToggleButton Content="Shade actions and heals" IsChecked="{Binding ShadeActions}"
                               AutomationProperties.Name="Shade actions and heals"/>
-                <TextBlock Text="off unless switched on" Style="{StaticResource Aside}" Margin="10,0,0,0"/>
               </StackPanel>
+              <StackPanel Style="{StaticResource DefaultLine}" Margin="0,6,0,0">
+              <TextBlock Text="Default off" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding ResetShadeActionsCommand}" AutomationProperties.Name="Shade actions as by default"/>
+            </StackPanel>
               <TextBlock Text="The rows under a character, shaded without a colour." Style="{StaticResource Words}"
                          Margin="0,6,12,0"/>
             </StackPanel>
@@ -455,7 +476,7 @@
                       <Rectangle Grid.ColumnSpan="3" Style="{StaticResource RowRule}"/>
                       <DockPanel Margin="8,0,0,1" VerticalAlignment="Center">
                         <Rectangle Style="{StaticResource Swatch}" Fill="{Binding SampleSwatch1}" Margin="0,0,6,0"/>
-                        <TextBlock Text="Hasaya" FontSize="12" VerticalAlignment="Center"/>
+                        <TextBlock Text="Hasaya" FontSize="{StaticResource BodySize}" VerticalAlignment="Center"/>
                       </DockPanel>
                       <TextBlock Grid.Column="1" Text="40,659" Style="{StaticResource Cell}" FontWeight="SemiBold" Padding="0"/>
                       <v:SmallBar Grid.Column="2" For="Character" Length="36" Inset="12" Value="1" Fill="{Binding SampleSwatch1}">
@@ -473,7 +494,7 @@
                       <Rectangle Grid.ColumnSpan="3" Style="{StaticResource RowRule}"/>
                       <DockPanel Margin="8,0,0,1" VerticalAlignment="Center">
                         <Rectangle Style="{StaticResource Swatch}" Fill="{Binding SampleSwatch2}" Margin="0,0,6,0"/>
-                        <TextBlock Text="PlayerB" FontSize="12" VerticalAlignment="Center"/>
+                        <TextBlock Text="PlayerB" FontSize="{StaticResource BodySize}" VerticalAlignment="Center"/>
                       </DockPanel>
                       <TextBlock Grid.Column="1" Text="31,927" Style="{StaticResource Cell}" FontWeight="SemiBold" Padding="0"/>
                       <v:SmallBar Grid.Column="2" For="Character" Length="36" Inset="12" Value="0.785" Fill="{Binding SampleSwatch2}">
@@ -489,7 +510,7 @@
                       </Grid.ColumnDefinitions>
                       <Rectangle Grid.ColumnSpan="3" Style="{StaticResource SubShade}" Margin="0,0,0,1" v:Grow.Share="1"/>
                       <Rectangle Grid.ColumnSpan="3" Style="{StaticResource RowRule}"/>
-                      <TextBlock Text="Tachi: Gekko" FontSize="12" Margin="22,0,0,1" VerticalAlignment="Center"
+                      <TextBlock Text="Tachi: Gekko" FontSize="{StaticResource BodySize}" Margin="22,0,0,1" VerticalAlignment="Center"
                                  Foreground="{DynamicResource Text2Brush}"/>
                       <TextBlock Grid.Column="1" Text="13,105" Style="{StaticResource Cell}" FontWeight="SemiBold" Padding="0"/>
                       <v:SmallBar Grid.Column="2" For="Action" Length="36" Inset="12" Value="1" Fill="{DynamicResource Text3Brush}">
@@ -503,7 +524,7 @@
                         <ColumnDefinition Width="104"/>
                       </Grid.ColumnDefinitions>
                       <Rectangle Grid.ColumnSpan="3" Style="{StaticResource SubShade}" v:Grow.Share="0.81"/>
-                      <TextBlock Text="Attack" FontSize="12" Margin="22,0,0,0" VerticalAlignment="Center"
+                      <TextBlock Text="Attack" FontSize="{StaticResource BodySize}" Margin="22,0,0,0" VerticalAlignment="Center"
                                  Foreground="{DynamicResource Text2Brush}"/>
                       <TextBlock Grid.Column="1" Text="10,629" Style="{StaticResource Cell}" FontWeight="SemiBold" Padding="0"/>
                       <v:SmallBar Grid.Column="2" For="Action" Length="36" Inset="12" Value="0.81" Fill="{DynamicResource Text3Brush}">
@@ -513,7 +534,7 @@
                   </StackPanel>
                 </Border>
               </v:Sample>
-              <TextBlock Text="as set" Style="{StaticResource Aside}" Margin="0,6,0,0"/>
+              <TextBlock Text="Preview" Style="{StaticResource Aside}" Margin="0,6,0,0"/>
             </StackPanel>
           </WrapPanel>
         </v:SettingRow>
@@ -542,8 +563,11 @@
                   <TextBlock Text="100%" Style="{StaticResource End}" HorizontalAlignment="Right"/>
                 </Grid>
               </StackPanel>
-              <TextBlock Text="90% unless changed" Style="{StaticResource Aside}" Margin="10,1,0,0" VerticalAlignment="Top"/>
             </WrapPanel>
+            <StackPanel Style="{StaticResource DefaultLine}" Margin="4,7,0,0">
+              <TextBlock Text="Default 90%" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding ResetLowAccuracyCommand}" AutomationProperties.Name="Use the default low accuracy mark"/>
+            </StackPanel>
             <WrapPanel Margin="0,6,0,0">
               <v:Sample AutomationProperties.Name="A picture of six rates as they would be marked"
                         v:Shading.LowAccuracy="{Binding LowAccuracy}">
@@ -568,7 +592,7 @@
                   </v:LowMark>
                 </StackPanel>
               </v:Sample>
-              <TextBlock Text="how each would be marked" Style="{StaticResource Aside}" Margin="10,0,0,0"/>
+              <TextBlock Text="Preview" Style="{StaticResource Aside}" Margin="10,0,0,0"/>
             </WrapPanel>
           </StackPanel>
         </v:SettingRow>
@@ -581,7 +605,8 @@
             <TextBlock Text="Theme" Style="{StaticResource Name}"/>
             <TextBlock Text="Light, dark, or whatever Windows is set to." Style="{StaticResource Words}"/>
           </StackPanel>
-          <Border Style="{StaticResource SegmentGroup}" VerticalAlignment="Top" Margin="0,1,0,0">
+          <StackPanel>
+          <Border Style="{StaticResource SegmentGroup}" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,1,0,0">
             <StackPanel Orientation="Horizontal">
               <RadioButton Style="{StaticResource Segment}" GroupName="theme"
                            IsChecked="{Binding Theme, Converter={StaticResource Equals}, ConverterParameter=Light}"
@@ -609,6 +634,11 @@
               </RadioButton>
             </StackPanel>
           </Border>
+            <StackPanel Style="{StaticResource DefaultLine}" Margin="0,7,0,0">
+              <TextBlock Text="Default Dark" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding ResetThemeCommand}" AutomationProperties.Name="Use the default theme"/>
+            </StackPanel>
+          </StackPanel>
         </v:SettingRow>
       </Border>
 
@@ -648,10 +678,11 @@
                     <TextBlock Text="{Binding RunBCode}" Style="{StaticResource WellCode}"/>
                   </DockPanel>
                 </ToggleButton>
-                <Button Content="Use default" Command="{Binding DefaultRunsCommand}" Margin="8,0,0,0" VerticalAlignment="Center"
-                        ToolTip="Both runs back to the colours Zerg is installed with" ToolTipService.ShowOnDisabled="True"
-                        AutomationProperties.Name="Use the default run colours"/>
               </StackPanel>
+              <StackPanel Style="{StaticResource DefaultLine}" Margin="0,7,0,0">
+              <TextBlock Text="Default teal and violet" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding DefaultRunsCommand}" AutomationProperties.Name="Use the default run colours"/>
+            </StackPanel>
               <v:ColourPicker x:Name="Picker" HorizontalAlignment="Left" Margin="0,4,0,0" Visibility="Collapsed"/>
             </StackPanel>
             <StackPanel>
@@ -667,14 +698,14 @@
                     <v:TickMark Grid.ColumnSpan="2" At="0.863"/>
                     <DockPanel Margin="8,0,0,0" VerticalAlignment="Center">
                       <Rectangle Style="{StaticResource Swatch}" Fill="{Binding SampleSwatch1}" Margin="0,0,6,0"/>
-                      <TextBlock Text="Hasaya" FontSize="12" VerticalAlignment="Center"/>
+                      <TextBlock Text="Hasaya" FontSize="{StaticResource BodySize}" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <v:DeltaCell x:Name="PairCell" Grid.Column="1" TextElement.FontSize="12" v:DeltaCell.NameA="Previous Run"
+                    <v:DeltaCell x:Name="PairCell" Grid.Column="1" TextElement.FontSize="{StaticResource BodySize}" v:DeltaCell.NameA="Previous Run"
                                  v:DeltaCell.NameB="This Run"/>
                   </Grid>
                 </Border>
               </v:Sample>
-              <TextBlock Text="{Binding RunBandsNote}" FontSize="10.5" Margin="0,6,0,0" Foreground="{DynamicResource Text3Brush}"
+              <TextBlock Text="{Binding RunBandsNote}" FontSize="{StaticResource CaptionSize}" Margin="0,6,0,0" Foreground="{DynamicResource Text3Brush}"
                          Typography.NumeralAlignment="Tabular"/>
             </StackPanel>
           </WrapPanel>

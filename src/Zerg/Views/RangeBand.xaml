@@ -9,21 +9,21 @@
       <Setter Property="Margin" Value="14,0,6,0"/>
     </Style>
     <Style x:Key="FactValue" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{StaticResource BodySize}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
     </Style>
     <Style x:Key="BandButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
       <Setter Property="Height" Value="24"/>
       <Setter Property="Padding" Value="12,0"/>
-      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <!-- A handle's time, typed: the time of day, set on Enter or on leaving the box. -->
     <Style x:Key="TimeBox" TargetType="TextBox" BasedOn="{StaticResource ZTextBox}">
       <Setter Property="Height" Value="24"/>
       <Setter Property="Width" Value="76"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{StaticResource BodySize}"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
@@ -37,7 +37,7 @@
         <DockPanel>
           <Button DockPanel.Dock="Right" Style="{StaticResource BandButton}" Content="Cancel" Command="{Binding StopCommand}"
                   ToolTip="Stop reading the file and close its tab" AutomationProperties.Name="Stop replaying"/>
-          <TextBlock Text="{Binding ReadText}" Style="{StaticResource Label}" FontSize="11.5" VerticalAlignment="Center"
+          <TextBlock Text="{Binding ReadText}" Style="{StaticResource Label}" FontSize="{StaticResource SmallSize}" VerticalAlignment="Center"
                      AutomationProperties.LiveSetting="Polite"/>
         </DockPanel>
         <Grid Height="6" Margin="0,8,0,0" ClipToBounds="True">

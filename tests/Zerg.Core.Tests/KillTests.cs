@@ -292,7 +292,7 @@ public class KillTests
         Assert.Equal(("Tiger", "1", "2"), (tiger.Name, tiger.Kills.A, tiger.Kills.B));
         Assert.Equal(("5.0", "10.0", "+100.0%", ChangeTone.Better),
                      (tiger.Dps.A, tiger.Dps.B, tiger.Dps.Change.Main, tiger.Dps.Change.Tone));
-        Assert.Equal(("0:20.0", "0:10.0", "−10.0s", ChangeTone.Better),
+        Assert.Equal(("0:20.0", "0:10.0", "−0:10.0", ChangeTone.Better),
                      (tiger.KillTime.A, tiger.KillTime.B, tiger.KillTime.Change.Main, tiger.KillTime.Change.Tone));
         Assert.Equal(("1", "2"), (s.AllMonsters.Kills.A, s.AllMonsters.Kills.B));
     }

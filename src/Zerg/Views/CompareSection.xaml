@@ -5,7 +5,7 @@
              x:Name="Section"
              v:DeltaCell.NameA="{Binding A.Called}" v:DeltaCell.NameB="{Binding B.Called}">
   <!-- The Compare section's bands: the runs band (the two sides' chips,
-       Swap, and Show Damage | Healing), then the band of eight figures;
+       and Swap), then the band of eight figures;
        while B holds nothing, B's name and the ways to fill it in the panes'
        place. They stand above the panes (Views/ComparePanes) in the main
        window's page, as the band of figures does over the live sections.
@@ -112,7 +112,7 @@
               </Style>
             </Ellipse.Style>
           </Ellipse>
-          <TextBlock DockPanel.Dock="Right" Margin="18,0,0,0" FontSize="11" VerticalAlignment="Center"
+          <TextBlock DockPanel.Dock="Right" Margin="18,0,0,0" FontSize="{StaticResource SmallSize}" VerticalAlignment="Center"
                      Foreground="{DynamicResource Text3Brush}" Typography.NumeralAlignment="Tabular">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
@@ -125,7 +125,7 @@
               </Style>
             </TextBlock.Style>
           </TextBlock>
-          <TextBlock Text="{Binding Label}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Label}" FontSize="{StaticResource BodySize}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
       </Button>
     </DataTemplate>
@@ -152,28 +152,28 @@
                 </Style>
               </Control.Style>
             </Control>
-            <TextBlock Text="{Binding Called}" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
+            <TextBlock Text="{Binding Called}" FontSize="{StaticResource TitleSize}" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
                        Visibility="{Binding Renaming, Converter={StaticResource Hidden}}"/>
             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="150" Height="22" Margin="8,0,0,0"
-                     FontSize="12.5" VerticalContentAlignment="Center" AutomationProperties.Name="Run name"
+                     FontFamily="{DynamicResource TextFont}" FontSize="{StaticResource BodySize}" VerticalContentAlignment="Center" AutomationProperties.Name="Run name"
                      Visibility="{Binding Renaming, Converter={StaticResource Visible}}"
                      IsVisibleChanged="OnNameShown" KeyDown="OnNameKey" LostKeyboardFocus="OnNameLeft"/>
-            <TextBlock Text="{Binding ScopeText}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"
+            <TextBlock Text="{Binding ScopeText}" FontSize="{StaticResource BodySize}" Margin="6,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource AccentBrush}"/>
             <Button Style="{StaticResource IconButton}" Command="{Binding RenameCommand}" Width="20" Height="20" Margin="4,0,0,0"
                     Focusable="False" ToolTip="Rename (F2)" AutomationProperties.Name="Rename">
-              <TextBlock Text="&#x270E;" FontSize="11" Foreground="{DynamicResource Text3Brush}"/>
+              <TextBlock Text="&#xE8AC;" Style="{StaticResource Icon}" FontSize="11" Foreground="{DynamicResource Text3Brush}"/>
             </Button>
-            <Path Data="M0,0 L3.5,3.5 L7,0" Width="7" Height="4" StrokeThickness="1.3" Margin="4,1,0,0" VerticalAlignment="Center"
+            <Path Style="{StaticResource MenuChevron}"
                   Stroke="{DynamicResource Text3Brush}"/>
             <Border Style="{StaticResource LiveTag}" Margin="8,0,0,0" Visibility="{Binding IsLive, Converter={StaticResource Visible}}">
-              <TextBlock Text="LIVE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LiveBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="LIVE" FontSize="{StaticResource CapsSize}" FontWeight="Bold" Foreground="{DynamicResource LiveBrush}" VerticalAlignment="Center"/>
             </Border>
-            <TextBlock Text="{Binding File}" Style="{StaticResource Mono}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
+            <TextBlock Text="{Binding File}" Style="{StaticResource Mono}" FontSize="{StaticResource SmallSize}" Margin="8,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource Text2Brush}" MaxWidth="240" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Text="{Binding Length}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
+            <TextBlock Text="{Binding Length}" FontSize="{StaticResource SmallSize}" Margin="8,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource Text3Brush}" Typography.NumeralAlignment="Tabular"/>
-            <TextBlock Text="{Binding Error}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="260"
+            <TextBlock Text="{Binding Error}" FontSize="{StaticResource SmallSize}" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="260"
                        TextTrimming="CharacterEllipsis" Foreground="{DynamicResource CritBrush}"/>
           </StackPanel>
         </Button>
@@ -187,8 +187,9 @@
                   TextElement.FontFamily="{DynamicResource TextFont}" TextElement.Foreground="{DynamicResource Text1Brush}">
             <StackPanel KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle">
               <DockPanel Height="30" Margin="10,0">
-                <TextBlock Text="Name" Width="42" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Text3Brush}"/>
+                <TextBlock Text="Name" Width="42" FontSize="{StaticResource BodySize}" VerticalAlignment="Center" Foreground="{DynamicResource Text3Brush}"/>
                 <TextBox x:Name="PickName" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Height="24"
+                         FontFamily="{DynamicResource TextFont}" FontSize="{StaticResource BodySize}"
                          VerticalContentAlignment="Center" AutomationProperties.Name="Run name"/>
               </DockPanel>
               <Rectangle Style="{StaticResource PickRule}"/>
@@ -213,7 +214,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Button Style="{StaticResource GhostButton}" Content="{Binding}" Height="22" Padding="8,0" FontSize="11.5"
+                    <Button Style="{StaticResource GhostButton}" Content="{Binding}" Height="22" Padding="8,0" FontSize="{StaticResource SmallSize}"
                             Margin="4,2,0,0"
                             Command="{Binding DataContext.ScopeToCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                             CommandParameter="{Binding}"/>
@@ -234,8 +235,11 @@
                    SnapsToDevicePixels="True"/>
         <v:Caps Text="{Binding Label}" Style="{StaticResource Caps}" HorizontalAlignment="Left" VerticalAlignment="Top"
                 Margin="14,7,14,0"/>
-        <DockPanel Margin="14,17,14,0" VerticalAlignment="Top">
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Cell.Change.Main}" FontSize="12" FontWeight="SemiBold"
+        <!-- B's figure, its change right after it (left-aligned, so the
+             change stands beside the figure and not at the cell's far end;
+             a figure too long for the cell is cut, the change kept). -->
+        <DockPanel Margin="14,17,14,0" VerticalAlignment="Top" HorizontalAlignment="Left">
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Cell.Change.Main}" FontSize="{StaticResource TitleSize}"
                      VerticalAlignment="Center" Margin="8,4,0,0" Typography.NumeralAlignment="Tabular">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
@@ -251,11 +255,14 @@
               </Style>
             </TextBlock.Style>
           </TextBlock>
-          <TextBlock Text="{Binding Cell.B}" Style="{StaticResource TileFigure}" FontSize="22" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Cell.B}" Style="{StaticResource TileFigure}" FontSize="{StaticResource FigureSize}" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <TextBlock Text="{Binding Cell.A}" FontSize="10.5" Margin="14,45,14,0" VerticalAlignment="Top"
-                   Foreground="{DynamicResource RunATextBrush}" TextTrimming="CharacterEllipsis"
-                   Typography.NumeralAlignment="Tabular"/>
+        <!-- A's figure under it, named: "A 1,234". -->
+        <TextBlock FontSize="{StaticResource CaptionSize}" Margin="14,45,14,0" VerticalAlignment="Top"
+                   TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular">
+          <Run Text="A" FontWeight="SemiBold" Foreground="{DynamicResource RunATextBrush}"/><Run Text=" "/><Run
+               Text="{Binding Cell.A, Mode=OneWay}" Foreground="{DynamicResource Text2Brush}"/>
+        </TextBlock>
       </Grid>
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding Path=(ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
@@ -272,8 +279,8 @@
           <Control DockPanel.Dock="Left" Style="{StaticResource RunTag}" Template="{StaticResource RunTagB}"/>
           <Button DockPanel.Dock="Right" Content="Use" Command="{Binding Command}" Height="22" Padding="10,0"
                   AutomationProperties.Name="{Binding Label, StringFormat='Use {0}'}"/>
-          <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-          <TextBlock Text="{Binding Note}" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center"
+          <TextBlock Text="{Binding Label}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding Note}" FontSize="{StaticResource SmallSize}" Margin="10,0,0,0" VerticalAlignment="Center"
                      Foreground="{DynamicResource Text3Brush}" Typography.NumeralAlignment="Tabular"/>
         </DockPanel>
       </Border>
@@ -282,28 +289,21 @@
 
   <StackPanel Background="{DynamicResource Bg1Brush}">
 
-    <!-- The runs band: A's chip, Swap, B's chip; Show at the right. One tab
-         group: chips, Swap and Show. -->
+    <!-- The runs band: A's chip, Swap, B's chip. One tab group. Which side
+         of the runs is compared (Damage | Healing) is on the command bar,
+         first in the section's own group, as the View section's side is. -->
     <DockPanel Margin="10,5,10,5" KeyboardNavigation.TabNavigation="Local">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-        <TextBlock Text="Show" FontSize="11" Foreground="{DynamicResource Text3Brush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-        <Border Style="{StaticResource SegmentGroup}">
-          <StackPanel Orientation="Horizontal">
-            <RadioButton Style="{StaticResource Segment}" GroupName="compareMode" Content="Damage" TabIndex="3"
-                         IsChecked="{Binding Mode, Converter={StaticResource Equals}, ConverterParameter=Damage}"
-                         AutomationProperties.Name="Compare damage"/>
-            <RadioButton Style="{StaticResource Segment}" GroupName="compareMode" Content="Healing" TabIndex="4"
-                         IsChecked="{Binding Mode, Converter={StaticResource Equals}, ConverterParameter=Healing}"
-                         AutomationProperties.Name="Compare healing"/>
-          </StackPanel>
-        </Border>
-      </StackPanel>
       <WrapPanel VerticalAlignment="Center">
         <ContentControl Content="{Binding A}" ContentTemplate="{StaticResource Side}" Focusable="False" Margin="0,2,8,2"
                         TabIndex="0"/>
-        <Button Style="{StaticResource GhostButton}" Height="24" Padding="8,0" FontSize="11.5" Content="&#x21C4; Swap"
+        <Button Style="{StaticResource GhostButton}" Height="24" Padding="8,0" FontSize="{StaticResource SmallSize}"
                 Command="{Binding SwapCommand}" Margin="0,2,8,2" TabIndex="1" ToolTip="Ctrl+Shift+S"
-                AutomationProperties.Name="Swap the runs"/>
+                AutomationProperties.Name="Swap the runs">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE8AB;" Style="{StaticResource Icon}" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+            <TextBlock Text="Swap" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
         <ContentControl Content="{Binding B}" ContentTemplate="{StaticResource Side}" Focusable="False" Margin="0,2,0,2"
                         TabIndex="2"/>
       </WrapPanel>
@@ -322,12 +322,16 @@
     <Rectangle Height="1" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"
                Visibility="{Binding ShowsPanes, Converter={StaticResource Visible}}"/>
 
-    <!-- B holds nothing: its name, and the two quickest ways to fill it. -->
-    <Grid MinHeight="240" Visibility="{Binding ShowsEmpty, Converter={StaticResource Visible}}">
-      <StackPanel Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16,32">
-        <TextBlock Text="{Binding B.Called}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
-        <ItemsControl ItemsSource="{Binding EmptyOptions}" ItemTemplate="{StaticResource EmptyOption}" Focusable="False"/>
-      </StackPanel>
-    </Grid>
+    <!-- B holds nothing: the empty block every pane uses (App.xaml,
+         EmptyBlock), and the quickest ways to fill B under it. -->
+    <StackPanel Style="{StaticResource EmptyBlock}" MinHeight="240"
+                Visibility="{Binding ShowsEmpty, Converter={StaticResource Visible}}">
+      <TextBlock Text="Choose two runs" Style="{StaticResource EmptyTitle}"/>
+      <TextBlock Style="{StaticResource EmptyNote}"
+                 Text="A is the run you compare against. B is the run you're looking at, usually this session."/>
+      <TextBlock Text="Use for B" Style="{StaticResource Label}" Margin="0,14,0,6"/>
+      <ItemsControl ItemsSource="{Binding EmptyOptions}" ItemTemplate="{StaticResource EmptyOption}" Focusable="False"
+                    Width="420" HorizontalAlignment="Left"/>
+    </StackPanel>
   </StackPanel>
 </UserControl>

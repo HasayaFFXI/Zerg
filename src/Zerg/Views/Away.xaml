@@ -20,7 +20,7 @@
     <Rectangle Margin="8,6,8,7" RadiusX="4" RadiusY="4" StrokeThickness="1" StrokeDashArray="4 3"
                Stroke="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>
     <DockPanel Margin="17,0,18,1">
-      <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Height="22" Padding="12,0" FontSize="11"
+      <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Height="22" Padding="12,0" FontSize="{StaticResource SmallSize}"
               VerticalAlignment="Center" Margin="12,0,0,0"
               Content="Bring back" Command="{Binding DockCommand}" ToolTip="Return this card to the main window"
               AutomationProperties.Name="{Binding Title, StringFormat='Bring back {0}'}"/>
@@ -29,7 +29,7 @@
                   ToolTip="Drag to move the place this card comes back to. Press for its menu: bring back, move"
                   AutomationProperties.Name="{Binding Title, StringFormat='Move {0}'}"/>
       <!-- The Pop out glyph: this is what it did. -->
-      <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}" FontSize="13" Text="&#xE8A7;"
+      <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" FontSize="13" Text="&#xE8A7;"
                  Foreground="{DynamicResource Text3Brush}" VerticalAlignment="Center" Margin="5,1,0,0"/>
       <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Style="{StaticResource PaneTitle}"
                  Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Center" Margin="9,0,0,0"/>

@@ -74,31 +74,31 @@
                   </Style>
                 </Rectangle.Style>
               </Rectangle>
-              <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <TextBlock Text="{Binding Job}" Style="{StaticResource Badge}" Foreground="{DynamicResource Text2Brush}"/>
               <!-- The last in the line: it has what is left, and is cut
                    short with an ellipsis when that is not enough. -->
               <TextBlock Text="{Binding Pet}" Style="{StaticResource Badge}" Foreground="{DynamicResource Text2Brush}"
-                         FontSize="11" Margin="10,0,0,0" Typography.NumeralAlignment="Tabular"
+                         FontSize="{StaticResource SmallSize}" Margin="10,0,0,0" Typography.NumeralAlignment="Tabular"
                          TextTrimming="CharacterEllipsis"/>
             </DockPanel>
-            <!-- A heading has nothing under Casts, Avg, Min or Max. The
-                 blanks hold the columns' places, and the one that goes in a
-                 narrow pane goes here too. -->
-            <Border/>
+            <!-- A heading's Casts and Avg are over every heal of theirs; Min
+                 and Max a dash. No cell is left blank. -->
+            <TextBlock Text="{Binding Casts}" Style="{StaticResource Fig}"/>
             <TextBlock Text="{Binding Total}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
-            <Border/>
-            <Border Style="{StaticResource Sheds}"/>
-            <Border/>
+            <TextBlock Text="{Binding Avg}" Style="{StaticResource Fig}"/>
+            <TextBlock Text="{Binding Min}" Style="{StaticResource FigSheds}"/>
+            <TextBlock Text="{Binding Max}" Style="{StaticResource Fig}"/>
             <v:SmallBar For="Character" Length="42" Value="{Binding Fraction}" Style="{StaticResource HeadingBar}">
               <TextBlock Text="{Binding Share}" Style="{StaticResource Fig}"/>
             </v:SmallBar>
             <TextBlock Text="{Binding Mp}" Style="{StaticResource Fig}"/>
-            <TextBlock Text="{Binding PerMp}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
-            <!-- A heading has no base. -->
-            <Border/>
+            <!-- FigStrong, not Cell: a dash is in a dash's ink and weight, never the figure's. -->
+            <TextBlock Text="{Binding PerMp}" Style="{StaticResource FigStrong}"/>
+            <!-- A heading has no base: a dash. -->
+            <TextBlock Text="{Binding Base}" Style="{StaticResource Fig}"/>
             <TextBlock Text="{Binding Overcure}" Style="{StaticResource Fig}"/>
-            <TextBlock Text="{Binding OvercurePct}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding OvercurePct}" Style="{StaticResource FigStrong}"/>
           </v:Cells>
         </Grid>
       </Button>
@@ -184,11 +184,11 @@
                 <TextBlock Text="{Binding Share}" Style="{StaticResource Cell}"/>
               </v:SmallBar>
               <TextBlock Text="{Binding Mp}" Style="{StaticResource SubFigQuiet}"/>
-              <TextBlock Text="{Binding PerMp}" Style="{StaticResource Cell}"/>
+              <TextBlock Text="{Binding PerMp}" Style="{StaticResource SubFig}"/>
               <!-- The pointer is told the caster's other bases, if any. -->
               <TextBlock Text="{Binding Base}" Style="{StaticResource SubFigQuiet}" ToolTip="{Binding BaseTip}"/>
               <TextBlock Text="{Binding Overcure}" Style="{StaticResource SubFigQuiet}"/>
-              <TextBlock Text="{Binding OvercurePct}" Style="{StaticResource Cell}"/>
+              <TextBlock Text="{Binding OvercurePct}" Style="{StaticResource SubFig}"/>
             </v:Cells>
           </Grid>
         </Button>
@@ -311,9 +311,11 @@
     </v:Pane.Tools>
 
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="{Binding HealEmptyText}" Style="{StaticResource Label}" FontSize="12"
-                 Margin="0,18,0,8" HorizontalAlignment="Center"
-                 Visibility="{Binding HasHeals, Converter={StaticResource Hidden}}"/>
+      <StackPanel Style="{StaticResource EmptyBlock}" DockPanel.Dock="Top"
+                  Visibility="{Binding HasHeals, Converter={StaticResource Hidden}}">
+        <TextBlock Text="{Binding HealEmptyText}" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Every cure, waltz and pet heal appears here, by caster." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
       <ScrollViewer x:Name="Sideways" HorizontalScrollBarVisibility="Auto" v:Shed.Full="{StaticResource Columns}"
                     v:ColumnSet.Table="{Binding HealsColumns}"
@@ -349,7 +351,7 @@
                            ToolTip="One per cast, however many people it reached. On a person, the casts that reached them"/>
               </v:SortHead>
               <v:SortHead Column="total">
-                <TextBlock Text="Total" Style="{StaticResource Head}"/>
+                <TextBlock Text="Healing" Style="{StaticResource Head}"/>
               </v:SortHead>
               <v:SortHead Column="avg">
                 <TextBlock Text="Avg" Style="{StaticResource Head}" ToolTip="Total divided by casts: on a person, what one cast healed them"/>

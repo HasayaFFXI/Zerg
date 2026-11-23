@@ -38,7 +38,8 @@ namespace Zerg.Views;
 /// the heading's right end says so and is pressed for it (as is the heading
 /// with Shift held, or Shift+Enter); the column's key is then the column's own
 /// with ".delta" after it. The Δ stands in the heading's right padding, which
-/// such a heading keeps for it.</para>
+/// such a heading keeps for it, and is drawn only under the pointer or the
+/// keyboard, or while the table is ordered by that change.</para>
 /// </summary>
 public sealed class SortHead : Decorator
 {
@@ -159,6 +160,19 @@ public sealed class SortHead : Decorator
         InvalidateVisual();
     }
 
+    // The Δ shows while the keyboard is here, as it does under the pointer.
+    protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnGotKeyboardFocus(e);
+        InvalidateVisual();
+    }
+
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        InvalidateVisual();
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key is Key.Enter or Key.Space)
@@ -176,7 +190,9 @@ public sealed class SortHead : Decorator
     {
         // Ink over the whole heading, so all of it can be pressed.
         dc.DrawRectangle(IsMouseOver ? (Brush)GetValue(HoverBrushProperty) : Brushes.Transparent, null, new Rect(RenderSize));
-        if (Change) DrawDelta(dc);
+        // The Δ only where it is wanted: drawn on every compared heading at
+        // once, a row of quiet triangles read as every column sorting.
+        if (Change && (IsMouseOver || IsKeyboardFocused || ByChange)) DrawDelta(dc);
         if (Way is not bool descending || Child is not FrameworkElement words) return;
 
         // Where the words are: a TextBlock is as wide as its words and its
@@ -201,7 +217,8 @@ public sealed class SortHead : Decorator
         dc.DrawGeometry((Brush)GetValue(CaretBrushProperty), null, caret);
     }
 
-    /// <summary>The Δ: quiet, or in the accent on a tint of it while the table is ordered by the change.</summary>
+    /// <summary>The Δ: in a quiet box, a button to press, or in the accent on
+    /// a tint of it while the table is ordered by the change.</summary>
     void DrawDelta(DrawingContext dc)
     {
         var box = DeltaBox;
@@ -209,11 +226,19 @@ public sealed class SortHead : Decorator
         bool on = ByChange;
         var ink = (Brush)GetValue(on ? AccentBrushProperty : QuietBrushProperty);
         double mid = RenderSize.Height / 2;
+        var plate = new Rect(box.X, mid - 8, box.Width, 16);
         if (on && ink is SolidColorBrush accent)
         {
             var tint = new SolidColorBrush(Color.FromArgb(36, accent.Color.R, accent.Color.G, accent.Color.B));
             tint.Freeze();
-            dc.DrawRoundedRectangle(tint, null, new Rect(box.X, mid - 8, box.Width, 16), 3, 3);
+            dc.DrawRoundedRectangle(tint, null, plate, 3, 3);
+        }
+        else
+        {
+            var pen = new Pen(ink, 1);
+            pen.Freeze();
+            plate.Inflate(-0.5, -0.5);
+            dc.DrawRoundedRectangle(null, pen, plate, 3, 3);
         }
         var text = new FormattedText("Δ", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                                      new Typeface(TextElement.GetFontFamily(this), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),

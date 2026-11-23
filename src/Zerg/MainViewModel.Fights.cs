@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
     /// <summary>A fight is isolated: the pane's Clear is shown.</summary>
     [ObservableProperty] private bool fightIsolated;
 
-    const string FightsIdle = "Every kill, newest first. Select one to isolate that fight";
+    const string FightsIdle = "Every kill, newest first · select one to isolate it";
 
     /// <summary>The fight isolated, or null. One at a time: pressing another
     /// isolates it instead. Beside the targets isolated, if any (a row of
@@ -100,7 +100,7 @@ public sealed partial class MainViewModel
             : null;
 
         FightIsolated = fight != null;
-        FightsNote = c.IsolatedFight is { } one ? one.Named + " isolated. Select it again to let it go" : FightsIdle;
+        FightsNote = c.IsolatedFight is { } one ? one.Named + " isolated · select it again to let it go" : FightsIdle;
     }
 
     /// <summary>A kill pressed: its fight isolated, or let go if it was.</summary>

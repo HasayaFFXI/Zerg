@@ -66,7 +66,7 @@ public class CompareTests
         Assert.Equal(new Change("±0.0%", "+2", ChangeTone.Flat), Change.Of(2_606_500, 2_606_502, ChangeKind.Percent, Format.Int, 1));
         Assert.Equal(new Change("±0.0 pt", "", ChangeTone.Flat), Change.Of(0.9, 0.9004, ChangeKind.Points, Format.Int, 1));
         Assert.Equal(new Change("+0.1 pt", "", ChangeTone.Better), Change.Of(0.9, 0.9006, ChangeKind.Points, Format.Int, 1));
-        Assert.Equal(new Change("±0.0s", "", ChangeTone.Flat), Change.Of(60, 60.04, ChangeKind.Time, Format.Int, 1));
+        Assert.Equal(new Change("±0:00.0", "", ChangeTone.Flat), Change.Of(60, 60.04, ChangeKind.Time, Format.Int, 1));
         Assert.Equal(new Change("±0.000", "", ChangeTone.Flat), Change.Of(3.1001, 3.1003, ChangeKind.Plain, CompareSheet.Seconds, -1));
         Assert.Equal(new Change("new", "+5", ChangeTone.Better), Change.Of(0, 5, ChangeKind.Percent, Format.Int, 1));
         Assert.Equal(new Change("±0", "±0", ChangeTone.Flat), Change.Of(0, 0, ChangeKind.Percent, Format.Int, 1));
@@ -142,11 +142,11 @@ public class CompareTests
                         Lines.Hit(30, "Hasaya", 500, kind: "ws", action: "Tachi: Gekko"), Death(31, "Hasaya"));
         var band = Sheet(a, b).DamageBand;
 
-        Assert.Equal(["Length", "Total damage", "Party DPS", "Accuracy", "Crit %", "WS avg", "Kills", "Deaths"],
+        Assert.Equal(["Length", "Total damage", "Party DPS", "Accuracy", "Crit", "WS avg", "Kills", "Deaths"],
                      band.Select(c => c.Label));
         var cells = band.ToDictionary(c => c.Key, c => c.Cell);
         // Length is never coloured.
-        Assert.Equal(("00:20.0", "00:40.0", "+20.0s", ChangeTone.Flat),
+        Assert.Equal(("00:20.0", "00:40.0", "+0:20.0", ChangeTone.Flat),
                      (cells["length"].A, cells["length"].B, cells["length"].Change.Main, cells["length"].Change.Tone));
         // A total is coloured by direction.
         Assert.Equal(("300", "600", "+100.0%", ChangeTone.Better),
@@ -611,7 +611,7 @@ public class CompareTests
 
         Assert.Equal(began.ToString("yyyy'-'MM'-'dd HH':'mm':'ss", CultureInfo.InvariantCulture), info.Started);
         Assert.Equal("01:05.0", info.Length);
-        Assert.Equal("2 characters", info.Party);
+        Assert.Equal("2 in party", info.Party);
     }
 
     [Fact]

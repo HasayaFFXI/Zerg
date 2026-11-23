@@ -909,4 +909,27 @@ public class SplitEditsTests
         Assert.Same(tree, Dropped(1200, 150));
         Assert.Same(tree, Dropped(-20, 300));
     }
+
+    [Fact]
+    public void A_pane_opened_again_is_no_taller_than_it_needs_and_never_shorter_than_its_share()
+    {
+        // Everything over Filters, which was folded with a share that gave
+        // the rest only a quarter: opened as it was, it would take three.
+        var tree = Rows(0.2531, Columns(0.76, Pane("line"), Pane("bars")), Pane("filters", folded: true));
+        var dividers = SplitTree.Arrange(tree, W, H, Limits).Dividers;
+        var opened = SplitTree.Open(tree, "filters", dividers, 250);
+        Assert.False(SplitTree.Leaf(opened, "filters")!.Folded);
+        var placed = SplitTree.Arrange(opened, W, H, Limits).Panes;
+        Assert.InRange(placed["filters"].Height, 249, 251);
+        Assert.InRange(placed["line"].Height, H - 252, H - 248);
+
+        // Wanting more than its share: it keeps the share, and is not grown.
+        var big = SplitTree.Open(tree, "filters", dividers, 650);
+        Assert.Equal(0.2531, ((PaneSplit)big).Ratio);
+
+        // Over and under the other way round: the first half.
+        var top = Rows(0.8, Pane("filters", folded: true), Pane("bars"));
+        var t = SplitTree.Open(top, "filters", SplitTree.Arrange(top, W, H, Limits).Dividers, 200);
+        Assert.InRange(SplitTree.Arrange(t, W, H, Limits).Panes["filters"].Height, 199, 201);
+    }
 }

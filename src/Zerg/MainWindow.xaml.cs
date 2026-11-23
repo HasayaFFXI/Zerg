@@ -57,6 +57,10 @@ public partial class MainWindow : Window
         model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.DrawFrequency)) draw.PerSecond = model.DrawFrequency;
+            // What the page shows changed under a pointer that may not have
+            // moved: a tooltip of what went would otherwise stay (ToolTips).
+            if (e.PropertyName is nameof(MainViewModel.Section) or nameof(MainViewModel.IsDamage) or nameof(MainViewModel.IsHealing))
+                ToolTips.CloseAll();
         };
         IsVisibleChanged += (_, _) => Look();
 

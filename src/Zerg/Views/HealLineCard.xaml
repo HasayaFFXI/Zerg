@@ -25,13 +25,13 @@
             </Style.Triggers>
           </Style>
         </StackPanel.Style>
-        <TextBlock Text="{Binding HealingRangeText}" Style="{StaticResource Label}" FontSize="11" Margin="0,0,8,0"
+        <TextBlock Text="{Binding HealingRangeText}" Style="{StaticResource Label}" FontSize="{StaticResource SmallSize}" Margin="0,0,8,0"
                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
                    ToolTip="The stretch of the session the Healing section is counting"/>
-        <Button Style="{StaticResource AccentButton}" Height="22" Padding="10,0" FontSize="11" Content="Reset range"
+        <Button Style="{StaticResource AccentButton}" Height="22" Padding="10,0" FontSize="{StaticResource SmallSize}" Content="Reset range"
                 Command="{Binding WholeHealCommand}" AutomationProperties.Name="Reset range"
                 ToolTip="Let the range go: count the whole session again"/>
-        <Button Style="{StaticResource GhostButton}" Height="22" Padding="10,0" FontSize="11" Margin="6,0,0,0"
+        <Button Style="{StaticResource GhostButton}" Height="22" Padding="10,0" FontSize="{StaticResource SmallSize}" Margin="6,0,0,0"
                 Content="Export range…" Command="{Binding ExportHealRangeCommand}" AutomationProperties.Name="Export range"
                 ToolTip="Save the range picked to a parse file another copy of Zerg can open with Import or in Compare"/>
       </StackPanel>

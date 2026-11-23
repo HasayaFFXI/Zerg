@@ -29,6 +29,16 @@ public class ChartLayoutTests
     }
 
     [Fact]
+    public void Ticks_on_an_axis_of_counts_are_never_finer_than_one()
+    {
+        // A histogram's tallest column of 2: 0, 0.5, 1, 1.5, 2 would be
+        // labelled 0, 1, 1, 2, 2.
+        Assert.Equal([0, 0.5, 1, 1.5, 2], Ticks.Nice(0, 2, 4));
+        Assert.Equal([0, 1, 2], Ticks.Nice(0, 2, 4, least: 1));
+        Assert.Equal([0, 10, 20, 30], Ticks.Nice(0, 39, 4, least: 1));
+    }
+
+    [Fact]
     public void Nice_ticks_of_an_empty_range_are_its_start()
     {
         Assert.Equal([0], Ticks.Nice(0, 0, 5));
@@ -142,7 +152,7 @@ public class ChartLayoutTests
     {
         var l = Layout(800, 320, [0, 60000], [new("A", [0, 39310]), new("B", [0, 20500])]);
         Assert.Equal(39310, l.YTop);
-        Assert.Equal(["0", "10.0K", "20.0K", "30.0K"], l.YTicks.Select(t => t.Label));
+        Assert.Equal(["0", "10K", "20K", "30K"], l.YTicks.Select(t => t.Label));
         Assert.Equal(l.Plot.Y, l.Py(39310), 9);
         Assert.Equal(l.Plot.Bottom, l.Py(0), 9);
     }

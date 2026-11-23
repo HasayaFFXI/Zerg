@@ -80,7 +80,8 @@ public sealed class HistogramLayout
         if (bins != null)
             foreach (var b in bins) cmax = Math.Max(cmax, b.Count);
         if (cmax == 0) cmax = 1;
-        var yTicks = Ticks.Nice(0, cmax, 4);
+        // Counts: whole steps, or a short column labels 2, 2, 1, 1.
+        var yTicks = Ticks.Nice(0, cmax, 4, least: 1);
 
         // The left margin holds the counts: as wide as the longest of them
         // needs, and never narrower than a count of two figures does.

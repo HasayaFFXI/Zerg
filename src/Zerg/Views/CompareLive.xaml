@@ -26,7 +26,7 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style x:Key="LiveFig" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="Padding" Value="4,0,4,0"/>
       <Setter Property="TextAlignment" Value="Right"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -59,23 +59,23 @@
       <DockPanel Height="24" Margin="7,0,6,2" LastChildFill="False">
         <Border CornerRadius="8" BorderThickness="1" Padding="6,0" Height="16" VerticalAlignment="Center"
                 BorderBrush="{DynamicResource LiveBrush}" SnapsToDevicePixels="True">
-          <TextBlock Text="LIVE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LiveBrush}"
+          <TextBlock Text="LIVE" FontSize="{StaticResource CapsSize}" FontWeight="Bold" Foreground="{DynamicResource LiveBrush}"
                      Style="{StaticResource Still}"/>
         </Border>
         <TextBlock Text="{Binding LiveClock}" Style="{StaticResource LiveFig}" Margin="4,0,8,0"/>
-        <TextBlock Text="Party" FontSize="11.5" Foreground="{DynamicResource Text2Brush}" Style="{StaticResource Still}"/>
+        <TextBlock Text="Party" FontSize="{StaticResource SmallSize}" Foreground="{DynamicResource Text2Brush}" Style="{StaticResource Still}"/>
         <TextBlock Text="{Binding LiveParty.B}" Style="{StaticResource LiveFig}" FontWeight="SemiBold"/>
         <TextBlock Text="{Binding Change.Main}" DataContext="{Binding LiveParty}" Style="{StaticResource LiveChange}"/>
         <TextBlock Text="{Binding LiveParty.A}" Style="{StaticResource LiveFig}" DockPanel.Dock="Right"
                    Foreground="{DynamicResource RunATextBrush}"/>
-        <TextBlock Text="{Binding LiveAgainst}" FontSize="11" DockPanel.Dock="Right" Margin="8,0,0,0"
+        <TextBlock Text="{Binding LiveAgainst}" FontSize="{StaticResource SmallSize}" DockPanel.Dock="Right" Margin="8,0,0,0"
                    Foreground="{DynamicResource RunATextBrush}" TextTrimming="CharacterEllipsis" MaxWidth="140"
                    Style="{StaticResource Still}"/>
       </DockPanel>
       <v:Cells Widths="{StaticResource LiveColumns}" Height="{StaticResource HitRowHeight}" v:ColumnDrag.On="True">
-        <v:Caps Text="CHARACTER" Style="{StaticResource GroupCaps}" HorizontalAlignment="Left" Margin="10,0,4,0"/>
-        <v:Caps Text="{Binding RateWord}" Style="{StaticResource GroupCaps}" HorizontalAlignment="Right" Margin="4,0,4,0"/>
-        <v:Caps Text="&#x394;" Style="{StaticResource GroupCaps}" HorizontalAlignment="Right" Margin="4,0,4,0"/>
+        <TextBlock Text="Character" Style="{StaticResource StripHead}" HorizontalAlignment="Left" Margin="10,0,4,0"/>
+        <TextBlock Text="{Binding RateWord}" Style="{StaticResource StripHead}" Margin="4,0,4,0"/>
+        <TextBlock Text="&#x394;" Style="{StaticResource StripHead}" Margin="4,0,4,0" ToolTip="Change from the other run"/>
       </v:Cells>
       <ItemsControl ItemsSource="{Binding LiveRows}" Focusable="False">
         <ItemsControl.ItemTemplate>
@@ -87,8 +87,8 @@
               <v:TickMark At="{Binding TickA}"/>
               <v:Cells Widths="{StaticResource LiveColumns}">
                 <DockPanel LastChildFill="False" Margin="10,0,4,0">
-                  <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" Style="{StaticResource Still}"/>
-                  <TextBlock x:Name="Tag" Text="{Binding Tag}" FontSize="9.5" FontWeight="SemiBold" Margin="6,0,0,0"
+                  <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodySize}" TextTrimming="CharacterEllipsis" Style="{StaticResource Still}"/>
+                  <TextBlock x:Name="Tag" Text="{Binding Tag}" FontSize="{StaticResource CapsSize}" FontWeight="SemiBold" Margin="6,0,0,0"
                              Foreground="{DynamicResource RunBTextBrush}" Style="{StaticResource Still}"/>
                 </DockPanel>
                 <TextBlock Text="{Binding Rate.B}" Style="{StaticResource LiveFig}" FontWeight="SemiBold"/>

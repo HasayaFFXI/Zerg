@@ -64,7 +64,7 @@
     </TextBox>
 
     <TextBlock x:Name="Says" Margin="124,116,6,0" Height="24" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="0,5,0,0"
-               FontSize="10.5" Typography.NumeralAlignment="Tabular" AutomationProperties.LiveSetting="Polite">
+               FontSize="{StaticResource CaptionSize}" Typography.NumeralAlignment="Tabular" AutomationProperties.LiveSetting="Polite">
       <TextBlock.Style>
         <Style TargetType="TextBlock">
           <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>

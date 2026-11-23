@@ -218,16 +218,21 @@ it. Two copies would let the clock start on a row that is then not drawn.
 Every column but Job and DPS is one of the reference parser's columns, counted
 its way, with percentages to one decimal. Every figure is rounded on its value, halves away from zero, and a figure that rounds to zero has no sign.
 
+A heading names the figure and the value carries the unit (100.0% needs no
+"%" over it), and one figure has one name in every table: Share, Damage (or
+Healing), Acc, Crit. Floating panels use the short forms (Dmg, %, WS Dmg,
+Rng Acc, Dth), in sentence case like every other table heading.
+
 | Column | What it is |
 |---|---|
 | Damage | everything counted: pet, and skillchains when the switch is on |
-| Damage % | share of the party total |
-| Accuracy | own auto-attacks (`melee`: Attack, Offhand Attack) that connected / attempted |
-| Crit % | own auto-attacks that crit / those that dealt damage |
-| Ranged Acc, Ranged Crit % | the same two questions over own `ranged` rows alone |
+| Share | share of the party total |
+| Acc (Accuracy) | own auto-attacks (`melee`: Attack, Offhand Attack) that connected / attempted |
+| Crit | own auto-attacks that crit / those that dealt damage |
+| Ranged Acc, Ranged Crit | the same two questions over own `ranged` rows alone |
 | Delay | the average time from one round of own auto-attacks to the next, in seconds; see "Delay" |
-| WS Damage, WS Avg, WS %, WS Acc | own `ws` rows; Avg over weaponskills that dealt damage; Acc is dealt damage / used |
-| SC Damage, SC % | the chains this character closed; a dash with the switch off |
+| WS Damage, WS Avg, WS Share, WS Acc | own `ws` rows; Avg over weaponskills that dealt damage; Acc is dealt damage / used |
+| SC Damage, SC Share | the chains this character closed; a dash with the switch off |
 | Pet Damage, Pet Acc | rows with an `owner`; the pet's melee swings |
 
 - **Accuracy is `Counting.Connects`, not `Hit`.** `Hit` asks whether damage
@@ -237,7 +242,7 @@ its way, with percentages to one decimal. Every figure is rounded on its value, 
   attempt, and a weaponskill connects only if it dealt damage. The Actions
   table's Hits and Miss columns are damage counts, so a shadowed swing is a
   Miss there and a hit in Accuracy. Two questions, two answers.
-- **Crit % divides by `Hit`, not by `Connects`.** A swing into shadows
+- **Crit divides by `Hit`, not by `Connects`.** A swing into shadows
   connects but deals nothing and cannot crit; counting it would lower a
   character's crit rate for every shadow the monster had. The swings are the
   same ones Accuracy is over (own auto-attacks; no ranged attack,
@@ -246,8 +251,8 @@ its way, with percentages to one decimal. Every figure is rounded on its value, 
 - **Ranged attacks have columns of their own.** A ranged attack's hit and
   crit rates are another weapon's, with another stat behind each; folded
   into Accuracy, a character's one or two shots a fight would move a melee
-  figure that has nothing to do with them. Ranged Acc and Ranged Crit % ask
-  Accuracy's and Crit %'s questions of `ranged` rows (shadows, 31, a hit;
+  figure that has nothing to do with them. Ranged Acc and Ranged Crit ask
+  Accuracy's and Crit's questions of `ranged` rows (shadows, 31, a hit;
   crits are message 353, which the addon marks `crit`). A dash for anyone
   who never shot.
 - **The Actions table's Acc is `Connects` over that action's uses.** A dash
@@ -458,7 +463,7 @@ The Target button counts only the damage dealt to the targets picked
   (the same total, the Party line's figures with it alone isolated) and
   is pressed to show or put away the characters under it. Under it each
   character's row is what their By character row reads with that target
-  alone isolated, folded the same way. A heading's Damage % is its share
+  alone isolated, folded the same way. A heading's Share is its share
   of what every target took; a character's is their share of what that
   target took, from everyone, isolated or not, so the rows under a
   target add to 100% and the row is shaded to their damage out of that
@@ -470,7 +475,7 @@ The Target button counts only the damage dealt to the targets picked
 - **The Overview's By character tab has each character's targets under
   them** (the same `TargetGroups`, read the other way): a heading is
   pressed to show or put away their targets, and each target's row is
-  their row with that target alone isolated. Its Damage % is that
+  their row with that target alone isolated. Its Share is that
   target's share of the character's damage, so the rows under a heading
   add to 100%, and it is shaded in their colour to that target out of
   their largest. No DPS or deaths there either. Every heading starts
@@ -648,8 +653,8 @@ fight, asked of the fight, not a change to what the party was.
   healing section empty.
 - **Everyone stays in the table, with their own figures**; those not
   isolated are dimmed. A row that hid its figures could not be compared
-  with, and one taken out could not be pressed back in. Damage % and
-  Healing % are of everyone's, as a target's Share is of every target's.
+  with, and one taken out could not be pressed back in. A character's
+  Share is of everyone's, as a target's is of every target's.
 - **The Party line is of those isolated**: how many, their total, their
   share of everyone's, and their Accuracy and rates over their own swings.
 - **The total says whose it is**: "Damage by Hasaya", "Melee damage by 2
@@ -695,7 +700,7 @@ a caster casts, a target is healed.
   the spells isolated, every caster at every target, so the next one is
   picked from the same place. A caster's heading is of the targets and
   spells isolated; a target's heading is everything that reached them.
-  Under a caster, a row's Healing % is that target's share of the
+  Under a caster, a row's Share is that target's share of the
   caster's, so the rows add to 100%; under a target, the caster's share of
   what that target got. No pet column under a heading: it is the pet's
   part of the caster's healing, and a row there is one target's.
@@ -738,7 +743,7 @@ credits a pet's heal
 to its owner.
 
 - **A pet's heals are its owner's healing**, as its damage is their damage:
-  in Healing, Healing %, HPS, Casts, Avg, the top healer, the cumulative
+  in Healing, its Share, HPS, Casts, Avg, the top healer, the cumulative
   chart and Compare. Pet Healing is the pet's part of Healing, said apart.
   It once left them out, as the reference parser does, and a dragoon whose
   wyvern did all the healing read 0 under Healing beside a five-figure Pet

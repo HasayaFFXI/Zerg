@@ -150,6 +150,43 @@ public static partial class SplitTree
     public static SplitNode Fold(SplitNode tree, string key, bool folded) =>
         Rebuild(tree, node => node is PaneLeaf leaf && leaf.Key == key && leaf.Folded != folded ? leaf with { Folded = folded } : node)!;
 
+    /// <summary>
+    /// The tree with a folded pane opened again, and no taller than it
+    /// needs. The share of the split a folded pane is a half of says
+    /// nothing while it is folded (its other half has had all the room),
+    /// so opened as it is, a pane of seven short rows could take three
+    /// quarters of the page and squeeze the pane beside it to one row.
+    /// Where the pane is a half of a split over and under, and the share
+    /// would give it more than <paramref name="wanted"/> (its heading and
+    /// everything it holds, at its width), the share is set to give it
+    /// that, and its neighbour has the rest. Given less, it keeps the share
+    /// it has: a pane is never opened shorter than it was left.
+    /// <paramref name="dividers"/> are the rules as they stand, which say
+    /// how tall the split's room is.
+    /// </summary>
+    public static SplitNode Open(SplitNode tree, string key, IReadOnlyList<Divider> dividers, double wanted)
+    {
+        var opened = Fold(tree, key, false);
+        if (PathTo(tree, key, "") is not { Length: > 0 } leafPath) return opened;
+        string path = leafPath[..^1];
+        bool second = leafPath[^1] == '1';
+        if (At(opened, path) is not { Way: SplitWay.Rows } split) return opened;
+        if (dividers.FirstOrDefault(d => d.Path == path) is not { } divider) return opened;
+        double room = divider.Room.Height - divider.Line.Height;
+        if (room <= 0 || double.IsNaN(wanted) || wanted <= 0) return opened;
+        double has = (second ? 1 - split.Ratio : split.Ratio) * room;
+        if (has <= wanted) return opened;
+        return SetRatio(opened, path, second ? 1 - wanted / room : wanted / room);
+    }
+
+    /// <summary>The path to a pane: a '0' or '1' for each split on the way down; null if it is not there.</summary>
+    static string? PathTo(SplitNode node, string key, string path) => node switch
+    {
+        PaneLeaf leaf => leaf.Key == key ? path : null,
+        PaneSplit split => PathTo(split.First, key, path + "0") ?? PathTo(split.Second, key, path + "1"),
+        _ => null,
+    };
+
     // -------------------------------------------------------------- a move
 
     /// <summary>The tree without one pane: the split it was a half of

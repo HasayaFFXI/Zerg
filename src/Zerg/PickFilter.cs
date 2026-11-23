@@ -159,7 +159,7 @@ public sealed partial class PickFilter : ObservableObject
                  (paired ? "whole run’s" : "session’s") + ", not the time a target was fought.",
         new Words("Clear the isolated targets", "Out of the damage dealt to every target",
                   name => "Count only the damage dealt to " + name, "Damage that named no target",
-                  "Party damage dealt to each target name. Select one to isolate it",
+                  "Party damage by target · select one to isolate it",
                   (list, picked) => Targets.Ranked(list, picked)),
         hasFigures: true);
 
@@ -173,7 +173,7 @@ public sealed partial class PickFilter : ObservableObject
         names => "Counting only " + names + " damage.",
         new Words("Clear the isolated types", "Out of the damage of every type",
                   name => "Count only " + name + " damage", "Damage that named no type",
-                  "Where the party’s damage came from. Select a type to isolate it",
+                  "Where the party’s damage came from · select a type to isolate it",
                   (list, picked) => DamageTypes.Listed(list, picked)),
         DamageTypes.Label);
 
@@ -187,7 +187,7 @@ public sealed partial class PickFilter : ObservableObject
         names => "Counting only the damage dealt by " + names + ".",
         new Words("Clear the isolated characters", "Out of the damage of every character",
                   name => "Count only the damage dealt by " + name, "",
-                  "Total dealt since the session started. Select a character to isolate them",
+                  "Total dealt this session · select a character to isolate them",
                   (list, _) => [.. list]),
         called);
 
@@ -200,7 +200,7 @@ public sealed partial class PickFilter : ObservableObject
         names => "Counting only the healing done by " + names + ".",
         new Words("Clear the isolated casters", "Out of the healing of every caster",
                   name => "Count only the healing done by " + name, "",
-                  "Total healed since the session started. Select a caster to isolate them",
+                  "Total healed this session · select a caster to isolate them",
                   (list, _) => [.. list]),
         called, amount: "Healing");
 
@@ -213,7 +213,7 @@ public sealed partial class PickFilter : ObservableObject
         names => "Counting only the healing done to " + names + ".",
         new Words("Clear the isolated targets", "Out of the healing on every target",
                   name => "Count only the healing done to " + name, "",
-                  "Everyone healed. Select one to isolate them",
+                  "Everyone healed · select one to isolate them",
                   (list, _) => [.. list]),
         called, amount: "Healing");
 
@@ -226,7 +226,7 @@ public sealed partial class PickFilter : ObservableObject
         names => "Counting only the healing of " + names + ".",
         new Words("Clear the isolated spells", "Out of the healing of every spell",
                   name => "Count only the healing of " + name, "",
-                  "Every heal by name. Select one to isolate it",
+                  "Every heal by name · select one to isolate it",
                   (list, _) => [.. list]),
         amount: "Healing");
 
@@ -278,7 +278,7 @@ public sealed partial class PickFilter : ObservableObject
     /// is and that its rows pick, or how many of them are isolated.</summary>
     /// <param name="listed">How many lines the table has that can be picked.</param>
     public string NoteOf(int listed) =>
-        picked.Count > 0 ? picked.Count + " of " + listed + " isolated. Select another to add it" : words.Note;
+        picked.Count > 0 ? picked.Count + " of " + listed + " isolated · select another to add it" : words.Note;
 
     /// <summary>What is picked changed, by a press here.</summary>
     public event Action? Changed;

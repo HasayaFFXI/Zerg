@@ -81,7 +81,7 @@ public sealed partial class MainViewModel
             : "";
         // Whoever healed anything, their pet's heals included.
         int n = h.Actors.Count(a => a.Total > 0);
-        HpsNote = n > 0 ? n + " healer" + (n == 1 ? "" : "s") : None;
+        HpsNote = n > 0 ? n + " healed" : None;
 
         var pulse = Shown.Session.StartedAt != null ? BandMarks.Pulse(own, c.HealElapsed, c.HealRange?.From ?? 0) : null;
         HasHealMarks = pulse != null;
@@ -443,8 +443,8 @@ public sealed partial class MainViewModel
         HealOverviewNote = HealOverviewOn
             ? "Isolated: " + Who() + (targets.Count > 0 ? " at " + At() : "")
             : HealOverviewByTarget
-                ? "Everyone healed. Select one for who healed them, and tick to isolate"
-                : "Total healed since the session started. Select a caster for their targets, and tick to isolate";
+                ? "Everyone healed · select one for who healed them, tick to isolate"
+                : "Total healed this session · select a caster for their targets, tick to isolate";
     }
 
     /// <summary>The Overview's Clear: every caster and every target count again.</summary>
@@ -606,9 +606,9 @@ public sealed partial class MainViewModel
     /// <summary>What the Heals pane's heading says it lists, and its first column's heading.</summary>
     public string HealsNote => HealsBy switch
     {
-        HealsByCaster => "Who each character healed. Select a character to show theirs, and a person to see what healed them and drill down",
-        HealsByTarget => "Who was healed. Select a person to show who healed them, and a character to see with what and drill down",
-        _ => "Every cure, waltz and pet heal. Select a character to show theirs, and a heal to see who it reached and drill down",
+        HealsByCaster => "Who each character healed · select a character to show theirs, and a person to see what healed them and drill down",
+        HealsByTarget => "Who was healed · select a person to show who healed them, and a character to see with what and drill down",
+        _ => "Every cure, waltz and pet heal · select a character to show theirs, and a heal to see who it reached and drill down",
     };
     public string HealsNameHead => HealsBy == HealsBySpell ? "Heal" : "Target";
 
@@ -676,7 +676,7 @@ public sealed partial class MainViewModel
     /// <summary>A heading of the Heals table: a character, or (By target) a
     /// person healed. Its total, its share, and what pets healed, apart.</summary>
     readonly record struct HealsHead(string Name, double Total, double? Share, double Pet, double Mp, double? PerMp,
-                                     double Overcure, double? OvercurePct);
+                                     double Overcure, double? OvercurePct, int Casts);
 
     /// <summary>A line of the Heals table under a heading: whose (the
     /// character who cast it), what it is (its pick), the name it is drawn
@@ -707,7 +707,7 @@ public sealed partial class MainViewModel
             foreach (var p in c.Healing.Targets)
             {
                 var head = new HealsHead(p.Name, p.Total, everything != 0 ? p.Total / everything : null, 0, p.Mp, p.PerMp,
-                                         p.Overcure, p.OvercurePct);
+                                         p.Overcure, p.OvercurePct, p.Casts);
                 items.Add((head, null));
                 if (!heads.Contains(p.Name)) continue;
                 double most = RowMarks.Largest(p.Parts.Select(x => x.Total));
@@ -730,7 +730,8 @@ public sealed partial class MainViewModel
             top = RowMarks.Largest(c.Healing.Actors.Select(a => a.Total));
             foreach (var a in c.Healing.Actors)
             {
-                var head = new HealsHead(a.Name, a.Total, a.Share, a.PetTotal, a.Mp, a.PerMp, a.Overcure, a.OvercurePct);
+                var head = new HealsHead(a.Name, a.Total, a.Share, a.PetTotal, a.Mp, a.PerMp, a.Overcure, a.OvercurePct,
+                                         a.Casts);
                 items.Add((head, null));
                 if (!heads.Contains(a.Name)) continue;
                 // Out of everything under this heading, the pet's heals too:
@@ -792,7 +793,14 @@ public sealed partial class MainViewModel
                 row.PanelShade = PanelHeadingShadeOf(h.Name);
                 row.Fraction = RowMarks.Fraction(h.Total, top);
                 row.Job = JobBadge(h.Name);
+                // No cell is left blank: their casts and average over every
+                // heal, a dash where a heading has no figure of its own.
+                row.Casts = h.Casts > 0 ? Format.Int(h.Casts) : None;
                 row.Total = Format.Int(h.Total);
+                row.Avg = h.Casts > 0 ? Format.Int(h.Total / h.Casts) : None;
+                row.Min = None;
+                row.Max = None;
+                row.Base = None;
                 row.Share = Percent(h.Share);
                 row.Pet = h.Pet != 0 ? "incl. " + Format.Int(h.Pet) + " pet" : "";
                 row.Mp = MpText(h.Mp);
@@ -896,7 +904,7 @@ public sealed partial class MainViewModel
         var enfeebles = ByEnfeebles;
         var totals = enfeebles ? c.Enfeebles : c.Support;
         var open = OpenSupport;
-        SupportEmptyText = SessionText.Empty(Shown.Session, Viewing, what: enfeebles ? "enfeebles" : "support");
+        SupportEmptyText = SessionText.Empty(Shown.Session, Viewing, what: enfeebles ? "enfeebles" : "buffs");
         var items = new List<(SupportCaster Caster, SupportAction? Action, SupportTarget? Target)>();
         foreach (var a in totals.Casters)
         {

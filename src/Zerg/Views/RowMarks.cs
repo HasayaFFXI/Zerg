@@ -107,6 +107,19 @@ public sealed class LowMark : Decorator
     {
         base.OnPropertyChanged(e);
         if (e.Property == Shading.LowAccuracyProperty) InvalidateVisual();
+        if (e.Property == Shading.LowAccuracyProperty || e.Property == RateProperty) Explain();
+    }
+
+    /// <summary>A marked cell says why where it is seen ("89.5%, under
+    /// your 90% mark"), not only on the Settings page; an unmarked one has
+    /// no tooltip of the mark's. A rate moves with a count, never with the
+    /// clock, so this is not done per frame.</summary>
+    void Explain()
+    {
+        int under = Shading.GetLowAccuracy(this);
+        if (Rate is { } rate && !Core.LowMark.Of(rate, under).None)
+            ToolTip = $"{Core.Format.Num(rate * 100, 1)}%, under your {under}% mark";
+        else if (ToolTip != null) ClearValue(ToolTipProperty);
     }
 
     protected override void OnRender(DrawingContext dc)

@@ -226,7 +226,7 @@ public sealed class LineLayout
         var yTicks = Ticks.Nice(0, vmax, plot.H < 200 ? 3 : 5);
         l.YTop = Math.Max(vmax, yTicks[^1]);
         foreach (var v in yTicks)
-            l.YTicks.Add(new AxisTick(v, Format.Round(l.Py(v)) + 0.5, Format.Compact(v)));
+            l.YTicks.Add(new AxisTick(v, Format.Round(l.Py(v)) + 0.5, Format.Axis(v)));
 
         l.XTicks = l.TimeTicks();
 

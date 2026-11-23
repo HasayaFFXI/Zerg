@@ -89,6 +89,20 @@ public class FormatTests
     }
 
     [Fact]
+    public void An_axis_reads_in_thousands_from_a_thousand_with_no_empty_decimal()
+    {
+        Assert.Equal("0", Format.Axis(0));
+        Assert.Equal("500", Format.Axis(500));
+        Assert.Equal("5K", Format.Axis(5000));        // a healing axis reads as a damage axis does
+        Assert.Equal("2.5K", Format.Axis(2500));
+        Assert.Equal("20K", Format.Axis(20000));
+        Assert.Equal("500K", Format.Axis(500000));
+        Assert.Equal("1M", Format.Axis(1e6));
+        Assert.Equal("1.5M", Format.Axis(1.5e6));
+        Assert.Equal("-20K", Format.Axis(-20000));
+    }
+
+    [Fact]
     public void Clocks()
     {
         Assert.Equal("0:00", Format.Elapsed(999));

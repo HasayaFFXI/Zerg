@@ -135,7 +135,7 @@ public sealed partial class RunSide : ObservableObject
     {
         Run = parse;
         File = file;
-        Length = Format.Stopwatch(parse.Session.Elapsed(parse.Session.PausedAt), tenths: true);
+        Length = Format.Elapsed(parse.Session.Elapsed(parse.Session.PausedAt), tenths: true);
         Error = "";
         Characters.Clear();
         foreach (var n in parse.Source.Roster.Kinds.Where(k => k.Value == "player").Select(k => k.Key).Order(StringComparer.Ordinal))
@@ -294,26 +294,28 @@ public sealed partial class CompareViewModel : ObservableObject
     void FillEmpty()
     {
         EmptyOptions.Clear();
-        if (CanUseCurrent) EmptyOptions.Add(new SourceOption("Live session", host.ClockText, true, false, null, () => UseLive(B)));
+        if (CanUseCurrent) EmptyOptions.Add(new SourceOption("Live session", host.LiveLength, true, false, null, () => UseLive(B)));
         if (host.Parses.LastOrDefault() is { } tab && !(A.Source == RunSource.Tab && A.Tab == tab))
             EmptyOptions.Add(new SourceOption(tab.Name, tab.IsReplay ? "replay"
-                                                  : Format.Stopwatch(tab.Tracker.Session.Elapsed(tab.Tracker.Session.PausedAt), true),
+                                                  : Format.Elapsed(tab.Tracker.Session.Elapsed(tab.Tracker.Session.PausedAt), true),
                                               true, false, null, () => UseTab(B, tab)));
     }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(BarsTitle), nameof(ActionsTitle),
-                              nameof(PaceTitle), nameof(RateWord), nameof(UsesWord), nameof(ActionWord))]
+                              nameof(PaceTitle), nameof(RateWord), nameof(UsesWord), nameof(ActionWord), nameof(ActionsNote))]
     private string mode;
 
     public bool IsHealing => Mode == Healing;
     public bool IsDamage => !IsHealing;
-    public string BarsTitle => IsHealing ? "Healing by character" : "Overview";
+    public string BarsTitle => "Overview";
     public string ActionsTitle => IsHealing ? "Heals" : "Actions";
-    public string PaceTitle => IsHealing ? "Cumulative healing" : "Cumulative damage";
+    public string PaceTitle => "Timeline";
     public string RateWord => IsHealing ? "HPS" : "DPS";
     public string UsesWord => IsHealing ? "Casts" : "Uses";
     public string ActionWord => IsHealing ? "Heal" : "Action";
+    /// <summary>The Actions (or Heals) pane's note.</summary>
+    public string ActionsNote => (IsHealing ? "Each heal" : "Each action") + ", A against B · select one to drill down";
 
     partial void OnModeChanged(string value)
     {
@@ -465,13 +467,13 @@ public sealed partial class CompareViewModel : ObservableObject
                 ? other.Letter : null;
 
         var liveMark = Mark(RunSource.Live);
-        side.Options.Add(new SourceOption("Live session", CanUseCurrent ? "LIVE " + host.ClockText : "",
+        side.Options.Add(new SourceOption("Live session", CanUseCurrent ? "LIVE " + host.LiveLength : "",
                                           CanUseCurrent && liveMark == null, side.Source == RunSource.Live, liveMark,
                                           () => UseLive(side)));
         foreach (var tab in host.Parses)
         {
             var mark = Mark(RunSource.Tab, tab);
-            side.Options.Add(new SourceOption(tab.Name, tab.IsReplay ? "replay" : Format.Stopwatch(tab.Tracker.Session.Elapsed(tab.Tracker.Session.PausedAt), true),
+            side.Options.Add(new SourceOption(tab.Name, tab.IsReplay ? "replay" : Format.Elapsed(tab.Tracker.Session.Elapsed(tab.Tracker.Session.PausedAt), true),
                                               mark == null, side.Tab == tab, mark, () => UseTab(side, tab)));
         }
         foreach (var path in settings.CompareRecent)
@@ -645,7 +647,7 @@ public sealed partial class CompareViewModel : ObservableObject
                 if (side.IsLive)
                 {
                     side.Run = parse;
-                    side.Length = Format.Stopwatch(parse.Session.Elapsed(parse.Session.PausedAt), tenths: true);
+                    side.Length = Format.Elapsed(parse.Session.Elapsed(parse.Session.PausedAt), tenths: true);
                 }
             if (A.IsLive) lastA = default;
             if (B.IsLive) lastB = default;

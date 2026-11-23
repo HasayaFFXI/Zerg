@@ -22,6 +22,10 @@ public readonly record struct Column(double Size, bool Share, double Least = 0);
 /// share may be (<c>"278*150"</c>): a share that would be narrower is held
 /// there, and the others divide what is left.</para>
 ///
+/// <para>A share written in the sheet's widths stops growing at
+/// <see cref="MostGrowth"/> times them; a row wider than that leaves the
+/// rest empty at its right end.</para>
+///
 /// <para>A column that is not there (its cell is collapsed) takes no room,
 /// and the rest are worked out without it: that is how a table drops a
 /// column.</para>
@@ -109,11 +113,40 @@ public static class Columns
                 again = true;
             }
         }
+        // A share written in the sheet's widths grows no further than
+        // MostGrowth times its drawn width, and the others divide what is
+        // left; again, until none does. What none of them may take is left
+        // empty at the row's right end: in a wide pane the figures stay
+        // beside their names instead of spreading across it.
+        for (bool again = true; again && weights > 0;)
+        {
+            again = false;
+            double one = Math.Max(0, left) / weights;
+            for (int i = 0; i < columns.Length; i++)
+            {
+                if (held[i] || Most(columns[i]) is not { } most || one * columns[i].Size <= most) continue;
+                into[i] = most;
+                left -= most;
+                weights -= columns[i].Size;
+                held[i] = true;
+                again = true;
+            }
+        }
         if (weights <= 0) return;
         double each = Math.Max(0, left) / weights;
         for (int i = 0; i < columns.Length; i++)
             if (!held[i]) into[i] = each * columns[i].Size;
     }
+
+    /// <summary>How far past its drawn width a share written in the
+    /// sheet's widths may grow.</summary>
+    public const double MostGrowth = 1.6;
+
+    /// <summary>A share whose weight is a width on the sheet (20 or more)
+    /// is never wider than <see cref="MostGrowth"/> times it, or its least
+    /// if that is more. A share written as a plain ratio ("*", "2*",
+    /// "1*110") has no width to go by and takes whatever it is given.</summary>
+    static double? Most(Column c) => c.Share && c.Size >= 20 ? Math.Max(c.Least, c.Size * MostGrowth) : null;
 
     /// <summary>
     /// The narrowest a row of these columns can be: the fixed widths and

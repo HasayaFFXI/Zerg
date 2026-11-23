@@ -18,7 +18,7 @@ public static class Tables
         new("hits", "Hits"),
         new("misses", "Miss"),
         new("accuracy", "Acc"),
-        new("total", "Total"),
+        new("total", "Damage"),
         new("avg", "Avg"),
         new("min", "Min"),
         new("max", "Max"),
@@ -68,7 +68,7 @@ public static class Tables
         new("name", "Character", Fixed: true),
         new("job", "Job"),
         new("healing", "Healing"),
-        new("share", "Healing %"),
+        new("share", "Share"),
         new("hps", "HPS"),
         new("casts", "Casts"),
         new("avg", "Avg / cast"),
@@ -84,7 +84,7 @@ public static class Tables
     [
         new("name", "Heal", Fixed: true),
         new("casts", "Casts"),
-        new("total", "Total"),
+        new("total", "Healing"),
         new("avg", "Avg"),
         new("min", "Min"),
         new("max", "Max"),
@@ -170,7 +170,7 @@ public static class Tables
 
     /// <summary>Compare's Overview: the same columns as the Damage section's
     /// (<see cref="CharacterColumns.Table"/>), its own key, and fewer shown
-    /// as installed: Damage %, Ranged, Skillchain, Pet and all but the
+    /// as installed: Share, Ranged, Skillchain, Pet and all but the
     /// weaponskills' average are in the Columns menu.</summary>
     public static ColumnTable CompareBars { get; } = new("cbars", CharacterColumns.Table.All,
         new Dictionary<string, string>
@@ -193,7 +193,7 @@ public static class Tables
         new("name", "Character", Fixed: true),
         new("job", "Job"),
         new("healing", "Healing"),
-        new("share", "Healing %"),
+        new("share", "Share"),
         new("hps", "HPS"),
         new("casts", "Casts"),
         new("avg", "Avg / cast"),
@@ -210,7 +210,7 @@ public static class Tables
         new("name", "Action", Fixed: true),
         new("hits", "Hits"),
         new("accuracy", "Acc"),
-        new("total", "Total"),
+        new("total", "Damage"),
         new("avg", "Avg"),
         new("max", "Max"),
         new("share", "Share"),
@@ -222,7 +222,7 @@ public static class Tables
     [
         new("name", "Heal", Fixed: true),
         new("casts", "Casts"),
-        new("total", "Total"),
+        new("total", "Healing"),
         new("avg", "Avg"),
         new("max", "Max"),
         new("share", "Share"),

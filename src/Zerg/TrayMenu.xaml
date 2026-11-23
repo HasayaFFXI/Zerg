@@ -131,7 +131,7 @@
         </Grid>
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
           <TextBlock Text="Zerg" Style="{StaticResource PaneTitle}"/>
-          <TextBlock FontSize="11" Foreground="{DynamicResource Text3Brush}" Typography.NumeralAlignment="Tabular"
+          <TextBlock FontSize="{StaticResource SmallSize}" Foreground="{DynamicResource Text3Brush}" Typography.NumeralAlignment="Tabular"
                      TextTrimming="CharacterEllipsis"><Run Text="{Binding ClockText, Mode=OneWay}"/><Run Text=" &#xB7; "/><Run Text="{Binding TotalText, Mode=OneWay}"/><Run Text=" damage"/></TextBlock>
         </StackPanel>
         <v:StateTag Grid.Column="2" Style="{StaticResource StateTag}" State="{Binding Tag}" Margin="12,0,8,0"/>

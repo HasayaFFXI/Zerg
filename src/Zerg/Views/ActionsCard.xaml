@@ -60,7 +60,7 @@
                   </Style>
                 </Rectangle.Style>
               </Rectangle>
-              <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <!-- The last in the line: it has what is left, and is cut
                    short with an ellipsis when that is not enough. -->
               <TextBlock Text="{Binding Job}" Style="{StaticResource Badge}" Foreground="{DynamicResource Text2Brush}"
@@ -68,14 +68,16 @@
             </DockPanel>
             <TextBlock Text="{Binding Hits}" Style="{StaticResource Cell}"/>
             <TextBlock Text="{Binding Misses}" Style="{StaticResource SubFigQuietShedsLate}"/>
-            <!-- A heading has nothing under Acc, Avg, Min, Max or the mark.
-                 The blanks hold the columns' places, and the three that go
-                 in a narrow pane go here too. -->
-            <Border Style="{StaticResource ShedsLate}"/>
+            <!-- A heading's Acc, Avg, Min and Max are over every action of
+                 theirs; no cell is left blank. The mark has nothing to say
+                 of a character, and holds its place. -->
+            <v:LowMark Rate="{Binding AccuracyRate}" Raise="1" Style="{StaticResource ShedsLate}">
+              <TextBlock Text="{Binding Accuracy}" Style="{StaticResource Fig}"/>
+            </v:LowMark>
             <TextBlock Text="{Binding Total}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
-            <Border/>
-            <Border Style="{StaticResource ShedsLate}"/>
-            <Border/>
+            <TextBlock Text="{Binding Avg}" Style="{StaticResource Fig}"/>
+            <TextBlock Text="{Binding Min}" Style="{StaticResource SubFigQuietShedsLate}"/>
+            <TextBlock Text="{Binding Max}" Style="{StaticResource SubFigQuiet}"/>
             <Border Style="{StaticResource Sheds}"/>
             <TextBlock Text="{Binding Share}" Style="{StaticResource Cell}"/>
           </v:Cells>
@@ -181,7 +183,7 @@
        Under the least width the columns that are left can have, it
        scrolls sideways. -->
   <v:Pane Title="Actions"
-          Note="Every attack and weaponskill. Select a character to show theirs, and an action to drill down"
+          Note="Every attack and weaponskill · select a character to show theirs, and an action to drill down"
           PopOutCommand="{Binding Panels[actions].PopOutCommand}"
           v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Actions="{Binding ShadeActions}"
           v:Shading.LowAccuracy="{Binding LowAccuracy}">
@@ -189,9 +191,11 @@
       <v:ColumnsButton Table="{Binding ActionsColumns}"/>
     </v:Pane.Tools>
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" Style="{StaticResource Label}" FontSize="12"
-                 Margin="0,18,0,8" HorizontalAlignment="Center"
-                 Visibility="{Binding HasActions, Converter={StaticResource Hidden}}"/>
+      <StackPanel Style="{StaticResource EmptyBlock}" DockPanel.Dock="Top"
+                  Visibility="{Binding HasActions, Converter={StaticResource Hidden}}">
+        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Every attack, weaponskill, ability and spell appears here, by character." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
       <ScrollViewer x:Name="Sideways" HorizontalScrollBarVisibility="Auto" v:Shed.Full="{StaticResource Columns}"
                     v:ColumnSet.Table="{Binding ActionsColumns}"
@@ -236,7 +240,7 @@
                            ToolTip="Uses that got through, out of all attempted: a swing into shadows got through, a weaponskill only if it dealt damage"/>
               </v:SortHead>
               <v:SortHead Column="total">
-                <TextBlock Text="Total" Style="{StaticResource Head}"/>
+                <TextBlock Text="Damage" Style="{StaticResource Head}"/>
               </v:SortHead>
               <v:SortHead Column="avg">
                 <TextBlock Text="Avg" Style="{StaticResource Head}"/>

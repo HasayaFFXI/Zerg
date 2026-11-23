@@ -157,13 +157,13 @@ public sealed class Settings
 
     /// <summary>The colour of Compare's run A, the baseline, as it is
     /// written ("#3987E5"). Null, as installed: the colour the theme in use
-    /// has for it (blue). Once set, the one colour serves both themes. It
+    /// has for it (teal). Once set, the one colour serves both themes. It
     /// belongs to the slot: Swap exchanges the parses, not the colours. A
     /// file from before the key existed has none and gets the installed
     /// colour; so does a value that is not a colour.</summary>
     public string? RunA { get; set; }
 
-    /// <summary>The same for run B, the run compared with it (orange as installed).</summary>
+    /// <summary>The same for run B, the run compared with it (violet as installed).</summary>
     public string? RunB { get; set; }
 
     /// <summary>What a floating panel's backdrop is drawn at until its own

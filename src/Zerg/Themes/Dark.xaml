@@ -150,8 +150,11 @@
        under it. -->
   <SolidColorBrush x:Key="ChartSurfaceBrush" Color="{StaticResource Bg1}"/>
 
-  <!-- The two runs of a comparison, A and B, as installed: blue for the
-       baseline, orange for the run compared with it. They say which run a
+  <!-- The two runs of a comparison, A and B, as installed: teal for the
+       baseline, violet for the run compared with it. A cool pair no job's
+       colour is near, and away from the amber of the accent and the
+       Paused pill, so a run's band never hides a character's swatch and
+       never reads as a state. They say which run a
        mark belongs to and nothing else; a character's swatch keeps the
        character's own colour. Each is the user's to set (settings.json:
        runA, runB), so these are colours only: the brushes a run is drawn
@@ -159,7 +162,7 @@
        by AppTheme from whichever colour is in use, and are not in this
        file. No longer the first two fallback slots, which stay as they
        are for the characters they colour. -->
-  <Color x:Key="RunA">#3987E5</Color>
-  <Color x:Key="RunB">#E8792B</Color>
+  <Color x:Key="RunA">#1FB5A6</Color>
+  <Color x:Key="RunB">#8B6CF6</Color>
 
 </ResourceDictionary>

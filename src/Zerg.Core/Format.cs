@@ -47,6 +47,22 @@ public static class Format
     }
 
     /// <summary>
+    /// A value axis's label: 500, 5K, 2.5K, 20K, 1M, 1.5M. A tick is a
+    /// round number (<c>Ticks.Nice</c>), so a ".0" would say nothing, and
+    /// every chart's axis reads in thousands from a thousand up, whatever
+    /// its top: a healing axis to 5,000 and a damage axis to 20,000 alike.
+    /// </summary>
+    public static string Axis(double n)
+    {
+        var a = Math.Abs(n);
+        if (a >= 1e6) return Trim(Num(n / 1e6, 2)) + "M";
+        if (a >= 1e3) return Trim(Num(n / 1e3, 2)) + "K";
+        return Int(n);
+
+        static string Trim(string s) => s.Contains('.') ? s.TrimEnd('0').TrimEnd('.') : s;
+    }
+
+    /// <summary>
     /// Unix milliseconds as a local date and time, if it is one a
     /// <see cref="DateTimeOffset"/> can hold: the one way in from a time of
     /// the world, so a time read from a damaged file cannot throw.

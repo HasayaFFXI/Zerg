@@ -2,7 +2,7 @@ namespace Zerg.Core.Layout;
 
 /// <summary>One column of a table the player can move and hide.</summary>
 /// <param name="Key">Its key, as settings.json keeps it and its heading sorts by ("damage").</param>
-/// <param name="Name">What the Columns menu calls it ("Damage %"); under a group, its own word ("Acc").</param>
+/// <param name="Name">What the Columns menu calls it ("Share"); under a group, its own word ("Acc").</param>
 /// <param name="Group">The group it belongs to, by key ("weaponskill"); null for a column of its own.</param>
 /// <param name="Fixed">It stays where it is and is always shown: the name a row begins with, a blank
 /// column that ends the row, a column the table never shows.</param>

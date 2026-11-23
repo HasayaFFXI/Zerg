@@ -332,7 +332,7 @@ public sealed partial class MainViewModel
         Say(Hold(chord) ? "" : Taken(chord) + NoKey);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HotKeyChanged))]
     void DefaultHotKey()
     {
         Recording = false;
@@ -356,7 +356,11 @@ public sealed partial class MainViewModel
         else if (wanted != chord && Hold(chord)) Say(Taken(wanted) + $" Still using {chord}.");
         else Say(Taken(wanted) + NoKey);
         HotKeyText = chord.ToString();
+        DefaultHotKeyCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>The keys are not the installed ones: Reset has something to do.</summary>
+    bool HotKeyChanged() => chord != KeyChord.OrDefault(null);
 
     bool Hold(KeyChord keys)
     {
@@ -383,13 +387,33 @@ public sealed partial class MainViewModel
     /// <summary>A character's row is shaded in their colour to the length
     /// of their share. Off, the row is plain and a small bar stands beside
     /// the share's figure.</summary>
-    [ObservableProperty] private bool shadeCharacters = true;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetShadeCharactersCommand))]
+    private bool shadeCharacters = true;
 
     /// <summary>The rows under a character are shaded to their share.</summary>
-    [ObservableProperty] private bool shadeActions;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetShadeActionsCommand))]
+    private bool shadeActions;
 
     /// <summary>The low accuracy mark's threshold, in percent, 50 to 100.</summary>
-    [ObservableProperty] private int lowAccuracy = LowMark.Installed;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetLowAccuracyCommand))]
+    private int lowAccuracy = LowMark.Installed;
+
+    // Each setting's Reset (the Settings page's "Default ..." line): back to
+    // what Zerg is installed with, and not there while it already is.
+    [RelayCommand(CanExecute = nameof(ShadeCharactersSet))]
+    void ResetShadeCharacters() => ShadeCharacters = true;
+    bool ShadeCharactersSet() => !ShadeCharacters;
+
+    [RelayCommand(CanExecute = nameof(ShadeActionsSet))]
+    void ResetShadeActions() => ShadeActions = false;
+    bool ShadeActionsSet() => ShadeActions;
+
+    [RelayCommand(CanExecute = nameof(LowAccuracySet))]
+    void ResetLowAccuracy() => LowAccuracy = LowMark.Installed;
+    bool LowAccuracySet() => LowAccuracy != LowMark.Installed;
 
     partial void OnShadeCharactersChanged(bool value)
     {
@@ -553,7 +577,7 @@ public sealed partial class MainViewModel
     public int RunBBand => AppTheme.RunBand(a: false);
 
     /// <summary>The line under the page's preview of a Compare row.</summary>
-    public string RunBandsNote => $"as set; the bands come out at {RunABand}% and {RunBBand}%";
+    public string RunBandsNote => $"Preview · the bands come out at {RunABand}% and {RunBBand}%";
 
     /// <summary>What the page says of the two colours has changed: one was
     /// set, or the theme was (an installed colour and a band's strength are
@@ -618,7 +642,13 @@ public sealed partial class MainViewModel
 
     /// <summary>How many times a second <see cref="Tick"/> is called: the
     /// main window keeps that beat, and takes up a change at once.</summary>
-    [ObservableProperty] private int drawFrequency = DrawRate.Initial;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetDrawFrequencyCommand))]
+    private int drawFrequency = DrawRate.Initial;
+
+    [RelayCommand(CanExecute = nameof(DrawFrequencySet))]
+    void ResetDrawFrequency() => DrawFrequency = DrawRate.Initial;
+    bool DrawFrequencySet() => DrawFrequency != DrawRate.Initial;
 
     partial void OnDrawFrequencyChanged(int value)
     {

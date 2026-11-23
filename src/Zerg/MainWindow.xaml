@@ -10,7 +10,7 @@
         Title="Zerg" Icon="zerg.ico"
         Width="1280" Height="900" MinWidth="520" MinHeight="360"
         Background="{DynamicResource Bg0Brush}" Foreground="{DynamicResource Text1Brush}"
-        FontFamily="{StaticResource TextFont}" FontSize="12" UseLayoutRounding="True"
+        FontFamily="{StaticResource TextFont}" FontSize="{StaticResource BodySize}" UseLayoutRounding="True"
         TextOptions.TextRenderingMode="Grayscale">
   <!-- FontSize is said here so that text with no size of its own does not
        depend on which theme, if any, is loaded: it is 12 units.
@@ -76,7 +76,7 @@
     </Style>
     <Style x:Key="BandNote" TargetType="TextBlock" BasedOn="{StaticResource Label}">
       <Setter Property="Grid.ColumnSpan" Value="2"/>
-      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontSize" Value="{StaticResource CaptionSize}"/>
       <Setter Property="VerticalAlignment" Value="Top"/>
       <Setter Property="Margin" Value="14,45,14,0"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -123,6 +123,11 @@
       <!-- So the room between the bars shows the tooltip too. -->
       <Setter Property="Background" Value="Transparent"/>
       <Style.Triggers>
+        <!-- A spark with nothing to draw yet (one bar, a flat line): the
+             mark's Tag holds its values (Views/BareMarkConverter). -->
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource Bare}}" Value="True">
+          <Setter Property="Visibility" Value="Collapsed"/>
+        </DataTrigger>
         <DataTrigger Binding="{Binding HasMarks}" Value="False">
           <Setter Property="Visibility" Value="Collapsed"/>
         </DataTrigger>
@@ -148,6 +153,11 @@
       <Setter Property="Margin" Value="0,0,14,0"/>
       <Setter Property="Background" Value="Transparent"/>
       <Style.Triggers>
+        <!-- A spark with nothing to draw yet (one bar, a flat line): the
+             mark's Tag holds its values (Views/BareMarkConverter). -->
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource Bare}}" Value="True">
+          <Setter Property="Visibility" Value="Collapsed"/>
+        </DataTrigger>
         <DataTrigger Binding="{Binding HasHealMarks}" Value="False">
           <Setter Property="Visibility" Value="Collapsed"/>
         </DataTrigger>
@@ -159,7 +169,7 @@
     <!-- What a mark is of: as small as a label, in lower case. -->
     <Style x:Key="BandCaption" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource SmallFont}"/>
-      <Setter Property="FontSize" Value="9.5"/>
+      <Setter Property="FontSize" Value="{StaticResource CapsSize}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
       <Setter Property="HorizontalAlignment" Value="Right"/>
       <Setter Property="VerticalAlignment" Value="Top"/>
@@ -193,6 +203,7 @@
 
     <!-- The leader's name, after the dot: a figure with no place of its own
          (the two share one, and the name is what gives way). -->
+    <!-- A leader's name, in a v:Shrink: a step smaller, twice, before it is cut. -->
     <Style x:Key="BandName" TargetType="TextBlock" BasedOn="{StaticResource BandFigure}">
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
       <Setter Property="Margin" Value="0"/>
@@ -221,8 +232,8 @@
       </Style.Triggers>
     </Style>
 
-    <!-- A parse's tab label: its name, in the face of a file name, in the
-         tab's own ink and weight. The name in SemiBold lies under it unseen
+    <!-- A parse's tab label: its name, in the tab's own face, ink and weight,
+         as the section tabs beside it are. The name in SemiBold lies under it unseen
          (v:Room), as under every tab's label, so the tab is as wide picked
          as not. Cut short with an ellipsis when the tabs run out of room
          (v:TabStrip); the tab's tooltip has it whole. -->
@@ -233,10 +244,8 @@
               StrokeLineJoin="Round" Stroke="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"
               Visibility="{Binding IsReplay, Converter={StaticResource Visible}}"/>
         <Grid>
-          <v:Room Text="{Binding Name}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold"
-                  TextTrimming="CharacterEllipsis"/>
-          <TextBlock Text="{Binding Name}" FontFamily="{StaticResource MonoFont}" FontSize="12"
-                     TextTrimming="CharacterEllipsis"/>
+          <v:Room Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
         </Grid>
       </DockPanel>
     </DataTemplate>
@@ -421,13 +430,20 @@
       </DockPanel>
     </Grid>
 
-    <!-- The command bar, one line: what is measured (the session pair); a
-         parse out to a file and one in from a file; the toggles; what the
-         last Export did, against the right-hand end; and the layout button.
-         A window too narrow for the line wraps it group by group, and the
-         bar grows (v:BarWrap). The Tab key reaches the layout button
-         last, where it stands, though it is written first: the bar is a
-         Tab group of its own that says so. -->
+    <!-- The command bar, one line in four zones that stand where they stand
+         in every section: Session (Start and Pause; in View, the parse
+         that is open, and Open another and Close); File (Export, Import,
+         Replay: Export is there everywhere, greyed with the reason where
+         there is nothing of the page's own to export); This section (in
+         View and Compare the side shown, Damage | Healing, first; then the
+         section's filters and Include Skillchains), the only zone that
+         changes; and Always (Hide names, Click-through), pinned against
+         the right-hand end beside the layout button. What the last Export
+         did stands against the end of the first three. A window too narrow
+         for the line wraps them group by group, and the bar grows
+         (v:BarWrap). The Tab key goes left to right, though Always and the
+         layout button are written first: the bar is a Tab group of its
+         own that says so. -->
     <Border Grid.Row="1" MinHeight="{StaticResource CommandBarHeight}" Background="{DynamicResource Bg1Brush}"
             BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1">
       <DockPanel Margin="12,7,12,0" KeyboardNavigation.TabNavigation="Local">
@@ -439,7 +455,7 @@
              are on screen, and cannot be chosen where there are none (the
              Settings page). No line is checkable: choosing one runs its
              command, and the tick follows what the command did. -->
-        <Button x:Name="LayoutButton" DockPanel.Dock="Right" VerticalAlignment="Top" Width="30" Padding="0" TabIndex="1"
+        <Button x:Name="LayoutButton" DockPanel.Dock="Right" VerticalAlignment="Top" Width="30" Padding="0" TabIndex="2"
                 Margin="12,0,0,6" Click="OnLayout" ToolTip="{Binding LayoutTip}" AutomationProperties.Name="Layout"
                 ContextMenuService.IsEnabled="False">
           <Button.Style>
@@ -468,9 +484,28 @@
           </Canvas>
         </Button>
 
+        <!-- Always: toggles, not actions (the label is fixed and the tick
+             says it is on), about the whole of Zerg whatever section is on
+             screen, so they never move. -->
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,6"
+                    KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+          <ToggleButton Style="{StaticResource SmallToggle}" Content="Hide names" IsChecked="{Binding HideNames}"
+                        ToolTip="{Binding HideNamesTip}" Margin="0,0,6,0"/>
+          <!-- About every panel at once. The hot key does the same from inside
+               the game, and this is where a player finds out which keys those
+               are: on a keycap after the label (the toggle's Tag), and in the
+               tooltip. No keycap while the keys are another program's. -->
+          <ToggleButton Style="{StaticResource SmallToggle}" Content="Click-through" IsChecked="{Binding Panels.ClickThrough}"
+                        ToolTip="{Binding Panels.ClickThroughTip}" Tag="{Binding Panels.HotKey}"
+                        AutomationProperties.Name="Click-through panels"/>
+        </StackPanel>
+
         <v:BarWrap KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0">
-          <!-- One piece, so a narrow window wraps the pair and never parts it. -->
-          <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+          <!-- Session. One piece, so a narrow window wraps the pair and never
+               parts it. Not in View, which measures nothing: there the
+               parse open takes the slot. -->
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
+                      Visibility="{Binding IsView, Converter={StaticResource Hidden}}">
             <Button Style="{StaticResource StartButton}" Command="{Binding StartCommand}" Content="{Binding View.StartText}"
                     ToolTip="{Binding View.StartTip}" IsEnabled="{Binding View.StartEnabled}" Margin="0,0,6,0"
                     AutomationProperties.AutomationId="Start"/>
@@ -478,17 +513,48 @@
                     ToolTip="{Binding View.SecondTip}" IsEnabled="{Binding View.SecondEnabled}"
                     AutomationProperties.AutomationId="Second"/>
           </StackPanel>
+          <!-- In View, the parse whose tab is picked: saved or replayed (the
+               state tag's look), its name, and the way to open another
+               beside it or close it. -->
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
+                      Visibility="{Binding ShowsViewed, Converter={StaticResource Visible}}">
+            <v:StateTag Style="{StaticResource StateTag}" State="Saved"
+                        Visibility="{Binding Viewed.IsReplay, Converter={StaticResource Hidden}}"/>
+            <v:StateTag Style="{StaticResource StateTag}" State="Replay"
+                        Visibility="{Binding Viewed.IsReplay, Converter={StaticResource Visible}}"/>
+            <TextBlock Text="{Binding Viewed.Name}" ToolTip="{Binding Viewed.Tip}" Style="{StaticResource PaneTitle}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Background="Transparent" MaxWidth="320"
+                       Margin="8,0,12,0"/>
+            <Button Style="{StaticResource GhostButton}" Content="Open another…" Command="{Binding OpenParseCommand}"
+                    VerticalAlignment="Center" ToolTip="Open another parse in a tab of its own. This one stays open in its tab"
+                    AutomationProperties.Name="Open another parse to view"/>
+            <Button Style="{StaticResource GhostButton}" Content="Close" Command="{Binding CloseParseCommand}"
+                    VerticalAlignment="Center" ToolTip="Close this parse and its tab" Margin="6,0,0,0"
+                    AutomationProperties.Name="Close the viewed parse"/>
+          </StackPanel>
 
           <Border Style="{StaticResource GroupRule}" Height="20" Margin="12,0,11,6" v:BarWrap.Rule="True"/>
 
           <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-            <!-- The parse on screen saved to a file: the session's, or the one
-                 the View section has open. It wakes only while the clock is
-                 stopped. -->
-            <Button Content="Export…" Command="{Binding ExportCommand}" ToolTip="{Binding ExportTip}"
-                    ToolTipService.ShowOnDisabled="True" VerticalAlignment="Center" Margin="0,0,6,0"
-                    Visibility="{Binding ShowsParse, Converter={StaticResource Visible}}"
-                    AutomationProperties.Name="Export"/>
+            <!-- File. The parse on screen saved to a file: the session's, or
+                 the one the View section has open. It wakes only while the
+                 clock is stopped. On a page with no parse of its own
+                 (Compare, Settings) it stays where it is, greyed, and says
+                 why. -->
+            <Button Content="Export…" Command="{Binding ExportCommand}" ToolTipService.ShowOnDisabled="True"
+                    VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.Name="Export">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                  <Setter Property="ToolTip" Value="{Binding ExportTip}"/>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding ShowsParse}" Value="False">
+                      <Setter Property="IsEnabled" Value="False"/>
+                      <Setter Property="ToolTip" Value="Export saves a parse from the Damage or Healing section, or from a View tab. This page has none of its own"/>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
             <!-- The way into the View section: opens a saved parse in a tab of
                  its own and shows it. No face until pointed at: it stands
                  beside Export and should not compete with it. -->
@@ -505,8 +571,7 @@
                     AutomationProperties.Name="Replay">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Replay" VerticalAlignment="Center"/>
-                <Path Data="M0,0 L3.5,3.5 L7,0" Width="7" Height="4" StrokeThickness="1.2" Margin="7,1,0,0"
-                      VerticalAlignment="Center"
+                <Path Style="{StaticResource MenuChevron}"
                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
               </StackPanel>
             </Button>
@@ -514,6 +579,33 @@
 
           <Border Style="{StaticResource GroupRule}" Height="20" Margin="12,0,11,6" v:BarWrap.Rule="True"/>
 
+          <!-- This section. In View and in Compare it begins with the side on
+               screen, Damage | Healing: the View tab's own (each keeps its
+               side), and Compare's over both runs. -->
+          <Border Style="{StaticResource SegmentGroup}" Margin="0,0,10,6" VerticalAlignment="Center"
+                  ToolTip="Look through the damage of this parse, or its healing"
+                  Visibility="{Binding ShowsViewed, Converter={StaticResource Visible}}">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Style="{StaticResource Segment}" GroupName="viewMode" Content="Damage"
+                           IsChecked="{Binding ViewMode, Converter={StaticResource Equals}, ConverterParameter=Damage}"
+                           AutomationProperties.Name="View damage"/>
+              <RadioButton Style="{StaticResource Segment}" GroupName="viewMode" Content="Healing"
+                           IsChecked="{Binding ViewMode, Converter={StaticResource Equals}, ConverterParameter=Healing}"
+                           AutomationProperties.Name="View healing"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource SegmentGroup}" Margin="0,0,10,6" VerticalAlignment="Center"
+                  ToolTip="Compare the runs' damage, or their healing"
+                  Visibility="{Binding IsCompare, Converter={StaticResource Visible}}">
+            <StackPanel Orientation="Horizontal" DataContext="{Binding Compare}">
+              <RadioButton Style="{StaticResource Segment}" GroupName="compareMode" Content="Damage"
+                           IsChecked="{Binding Mode, Converter={StaticResource Equals}, ConverterParameter=Damage}"
+                           AutomationProperties.Name="Compare damage"/>
+              <RadioButton Style="{StaticResource Segment}" GroupName="compareMode" Content="Healing"
+                           IsChecked="{Binding Mode, Converter={StaticResource Equals}, ConverterParameter=Healing}"
+                           AutomationProperties.Name="Compare healing"/>
+            </StackPanel>
+          </Border>
           <!-- Which characters the damage is isolated to, which targets and
                which damage types, and the way to pick them: filters on what
                damage is counted. In Compare the last two are on the Compare
@@ -542,26 +634,12 @@
             <v:PickButton DataContext="{Binding Compare.TypeFilter}"/>
           </StackPanel>
 
-          <Border Style="{StaticResource GroupRule}" Height="20" Margin="12,0,11,6" v:BarWrap.Rule="True"/>
-
-          <!-- Toggles, not actions: the label is fixed and the tick says it is on.
-               One piece, so a narrow window wraps the group and never parts it.
-               The room at its end keeps the note off it. -->
-          <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
-            <!-- Not offered over healing: it moves no healing figure.
-                 In Compare it is on the Compare card, beside what it changes. -->
+          <!-- Not offered over healing: it moves no healing figure. The room
+               at its end keeps the note off it. -->
+          <StackPanel Orientation="Horizontal" Margin="8,0,12,6"
+                      Visibility="{Binding ShowsSkillchains, Converter={StaticResource Visible}}">
             <ToggleButton Style="{StaticResource SmallToggle}" Content="Include Skillchains" IsChecked="{Binding Skillchains}"
-                          ToolTip="{Binding SkillchainsTip}" Margin="0,0,6,0"
-                          Visibility="{Binding ShowsSkillchains, Converter={StaticResource Visible}}"/>
-            <ToggleButton Style="{StaticResource SmallToggle}" Content="Hide names" IsChecked="{Binding HideNames}"
-                          ToolTip="{Binding HideNamesTip}" Margin="0,0,6,0"/>
-            <!-- About every panel at once. The hot key does the same from inside
-                 the game, and this is where a player finds out which keys those
-                 are: on a keycap after the label (the toggle's Tag), and in the
-                 tooltip. No keycap while the keys are another program's. -->
-            <ToggleButton Style="{StaticResource SmallToggle}" Content="Click-through" IsChecked="{Binding Panels.ClickThrough}"
-                          ToolTip="{Binding Panels.ClickThroughTip}" Tag="{Binding Panels.HotKey}"
-                          AutomationProperties.Name="Click-through panels"/>
+                          ToolTip="{Binding SkillchainsTip}"/>
           </StackPanel>
 
           <!-- What the last Export did. It clears itself. Beside the groups it
@@ -581,10 +659,10 @@
                 </Style.Triggers>
               </Style>
             </DockPanel.Style>
-            <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}" FontSize="11" VerticalAlignment="Top"
+            <TextBlock DockPanel.Dock="Left" FontSize="{StaticResource SmallSize}" VerticalAlignment="Top"
                        Margin="0,3,7,0">
               <TextBlock.Style>
-                <Style TargetType="TextBlock">
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
                   <Setter Property="Text" Value="&#xE73E;"/>
                   <Setter Property="Foreground" Value="{DynamicResource LiveBrush}"/>
                   <Style.Triggers>
@@ -596,7 +674,7 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
-            <TextBlock Text="{Binding ParseNote}" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center"
+            <TextBlock Text="{Binding ParseNote}" FontSize="{StaticResource SmallSize}" TextWrapping="Wrap" VerticalAlignment="Center"
                        AutomationProperties.LiveSetting="Polite">
               <TextBlock.Style>
                 <Style TargetType="TextBlock">
@@ -632,9 +710,9 @@
         </Style>
       </Border.Style>
       <DockPanel>
-        <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="13"
+        <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Icon}" FontSize="13"
                    Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-        <TextBlock Text="{Binding AddonWarning}" Foreground="{DynamicResource AccentBrush}" FontSize="12"
+        <TextBlock Text="{Binding AddonWarning}" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource BodySize}"
                    VerticalAlignment="Center" TextWrapping="Wrap"/>
       </DockPanel>
     </Border>
@@ -645,6 +723,27 @@
          sections' own, drawn from the parse); or, with none open, the place
          to open one. -->
     <v:ViewCard Grid.Row="3" Visibility="{Binding IsView, Converter={StaticResource Visible}}"/>
+
+    <!-- The Settings page's heading, in the band's place so it never
+         scrolls away: Done is always one press off. -->
+    <Border Grid.Row="3" Background="{DynamicResource Bg1Brush}"
+            Visibility="{Binding IsSettings, Converter={StaticResource Visible}}">
+      <Border BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
+        <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition MaxWidth="1100"/>
+        </Grid.ColumnDefinitions>
+        <DockPanel Height="51" Margin="24,0">
+          <Button DockPanel.Dock="Right" Content="Done" FontWeight="SemiBold" MinWidth="64" Margin="16,0,0,0"
+                  Command="{Binding CloseSettingsCommand}" VerticalAlignment="Center"
+                  ToolTip="Back to the section this was opened over" AutomationProperties.Name="Close settings"/>
+          <TextBlock DockPanel.Dock="Left" Text="Settings" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
+          <TextBlock Text="Set once and left alone. The session goes on being measured underneath." Style="{StaticResource Label}"
+                     VerticalAlignment="Center" Margin="10,5,0,0" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        </Grid>
+      </Border>
+    </Border>
 
     <!-- The page: the band of figures, the characters' line, then the
          section, each the window's whole width.
@@ -688,7 +787,7 @@
             <v:Caps Text="{Binding ClockLabel}" Style="{StaticResource BandLabel}"/>
             <!-- The tenths smaller, so the seconds stay what is read. -->
             <TextBlock Style="{StaticResource BandClock}"><Run Text="{Binding ClockText, Mode=OneWay}"/><Run
-                Text="{Binding ClockTenths, Mode=OneWay}" FontSize="15"/></TextBlock>
+                Text="{Binding ClockTenths, Mode=OneWay}" FontSize="{StaticResource SectionSize}"/></TextBlock>
             <v:StateTag Grid.Column="1" Style="{StaticResource StateTag}" State="{Binding Tag}" VerticalAlignment="Top"
                         Margin="0,24,14,0"/>
             <TextBlock Text="{Binding ClockNote}" Style="{StaticResource BandNote}"/>
@@ -702,7 +801,7 @@
                  "Damage to Kirin". -->
             <v:Caps Text="{Binding TotalLabel}" Style="{StaticResource BandLabel}" ToolTip="{Binding TotalTip}"/>
             <TextBlock Text="{Binding TotalText}" Style="{StaticResource BandFigure}"/>
-            <Grid Style="{StaticResource BandMark}"
+            <Grid Style="{StaticResource BandMark}" Tag="{Binding TotalMark}"
                   ToolTip="The party's damage in each stretch of the session, first to last. The last bar is still filling">
               <TextBlock Text="{Binding TotalMarkCaption}" Style="{StaticResource BandCaption}"/>
               <c:Spark Style="{StaticResource BandSpark}" Kind="Bars" Values="{Binding TotalMark}"
@@ -719,7 +818,7 @@
             <!-- A dash while a target is isolated, and its mark gone: the
                  tooltip says why. -->
             <TextBlock Text="{Binding DpsText}" Style="{StaticResource BandFigure}" ToolTip="{Binding DpsTip}"/>
-            <Grid Style="{StaticResource RateMark}"
+            <Grid Style="{StaticResource RateMark}" Tag="{Binding DpsMark}"
                   ToolTip="The party's DPS as it stood through the session: everything dealt so far over the time so far">
               <TextBlock Text="running" Style="{StaticResource BandCaption}"/>
               <c:Spark Style="{StaticResource BandSpark}" Kind="Line" Values="{Binding DpsMark}"
@@ -738,7 +837,7 @@
                        Background="Transparent">
               <Ellipse Style="{StaticResource BandDot}" Fill="{Binding TopSwatch}"
                        Visibility="{Binding HasTop, Converter={StaticResource Visible}}"/>
-              <TextBlock Text="{Binding TopName}" Style="{StaticResource BandName}"/>
+              <v:Shrink><TextBlock Text="{Binding TopName}" Style="{StaticResource BandName}"/></v:Shrink>
             </DockPanel>
             <Grid Style="{StaticResource BandMark}"
                   ToolTip="Each character's share of the party's damage, largest first, in their colour">
@@ -772,7 +871,7 @@
             <v:Caps Text="{Binding HealClockLabel}" Style="{StaticResource BandLabel}"/>
             <!-- The tenths smaller, so the seconds stay what is read. -->
             <TextBlock Style="{StaticResource BandClock}"><Run Text="{Binding HealClockText, Mode=OneWay}"/><Run
-                Text="{Binding HealClockTenths, Mode=OneWay}" FontSize="15"/></TextBlock>
+                Text="{Binding HealClockTenths, Mode=OneWay}" FontSize="{StaticResource SectionSize}"/></TextBlock>
             <v:StateTag Grid.Column="1" Style="{StaticResource StateTag}" State="{Binding Tag}" VerticalAlignment="Top"
                         Margin="0,24,14,0"/>
             <TextBlock Text="{Binding HealClockNote}" Style="{StaticResource BandNote}"/>
@@ -785,7 +884,7 @@
             <!-- With a healer isolated, "Healing by Sylviane". -->
             <v:Caps Text="{Binding HealTotalLabel}" Style="{StaticResource BandLabel}" ToolTip="{Binding HealTotalTip}"/>
             <TextBlock Text="{Binding HealTotalText}" Style="{StaticResource BandFigure}"/>
-            <Grid Style="{StaticResource HealBandMark}"
+            <Grid Style="{StaticResource HealBandMark}" Tag="{Binding HealTotalMark}"
                   ToolTip="The party's healing in each stretch of the session, first to last. The last bar is still filling">
               <TextBlock Text="{Binding HealTotalMarkCaption}" Style="{StaticResource BandCaption}"/>
               <c:Spark Style="{StaticResource BandSpark}" Kind="Bars" Values="{Binding HealTotalMark}"
@@ -800,7 +899,7 @@
             </Grid.ColumnDefinitions>
             <v:Caps Text="Party HPS" Style="{StaticResource BandLabel}"/>
             <TextBlock Text="{Binding HpsText}" Style="{StaticResource BandFigure}"/>
-            <Grid Style="{StaticResource HealBandMark}"
+            <Grid Style="{StaticResource HealBandMark}" Tag="{Binding HpsMark}"
                   ToolTip="The party's HPS as it stood through the session: everything healed so far over the time so far">
               <TextBlock Text="running" Style="{StaticResource BandCaption}"/>
               <c:Spark Style="{StaticResource BandSpark}" Kind="Line" Values="{Binding HpsMark}"
@@ -819,7 +918,7 @@
                        ToolTip="{Binding TopHealerTip}" Background="Transparent">
               <Ellipse Style="{StaticResource BandDot}" Fill="{Binding TopHealerSwatch}"
                        Visibility="{Binding HasTopHealer, Converter={StaticResource Visible}}"/>
-              <TextBlock Text="{Binding TopHealerName}" Style="{StaticResource BandName}"/>
+              <v:Shrink><TextBlock Text="{Binding TopHealerName}" Style="{StaticResource BandName}"/></v:Shrink>
             </DockPanel>
             <Grid Style="{StaticResource HealBandMark}"
                   ToolTip="Each character's share of the party's healing, largest first, in their colour">
@@ -943,21 +1042,19 @@
           <v:Away DataContext="{Binding Panels[filters]}"/>
         </Grid>
 
-        <!-- The drill-down: always a pane, with a place of its own. It is
-             folded to its heading until an action is picked, and while the
-             Actions card floats (its panel shows the drill-down under the
-             action; the heading here says so): then it is as tall as a
-             heading, and the tables above it have its room (or, moved into
-             a column of its own, as wide as one: a rail). The card folds
-             itself; this says so to the panel that arranges it. Popped out
+        <!-- The drill-down: always a pane, with a place of its own. With
+             nothing picked it stays as the player left it, on its empty
+             block (its × puts the action away, its fold mark folds it). It
+             folds itself only while the Actions card floats (its panel shows
+             the drill-down under the action; the heading here says so):
+             then it is as tall as a heading, and the tables above it have
+             its room (or, moved into a column of its own, as wide as one: a
+             rail); this says so to the panel that arranges it. Popped out
              into a panel of its own, it is a stand-in here like any card. -->
         <Grid x:Name="Drill" v:SplitPanel.Key="drill" v:SplitPanel.Title="Drill-down">
           <Grid.Style>
             <Style TargetType="Grid">
               <Style.Triggers>
-                <DataTrigger Binding="{Binding DamageDrill.Open}" Value="False">
-                  <Setter Property="v:SplitPanel.SelfFolded" Value="True"/>
-                </DataTrigger>
                 <DataTrigger Binding="{Binding Panels[actions].IsOut}" Value="True">
                   <Setter Property="v:SplitPanel.SelfFolded" Value="True"/>
                 </DataTrigger>
@@ -1042,9 +1139,6 @@
           <Grid.Style>
             <Style TargetType="Grid">
               <Style.Triggers>
-                <DataTrigger Binding="{Binding HealingDrill.Open}" Value="False">
-                  <Setter Property="v:SplitPanel.SelfFolded" Value="True"/>
-                </DataTrigger>
                 <DataTrigger Binding="{Binding Panels[hactions].IsOut}" Value="True">
                   <Setter Property="v:SplitPanel.SelfFolded" Value="True"/>
                 </DataTrigger>

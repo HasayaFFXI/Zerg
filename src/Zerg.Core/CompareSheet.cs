@@ -73,7 +73,8 @@ public sealed record Change(string Main, string Sub, ChangeTone Tone)
                 none = Format.Round(size * 100, 1) == 0;
                 break;
             case ChangeKind.Time:
-                text = Format.Duration(size);
+                // In the figure's own notation: 1:46:48.4 changed by +27:47.0, not by +27m 47s.
+                text = Format.Elapsed(size * 1000, tenths: true);
                 none = Format.Round(size, 1) == 0;
                 break;
             case ChangeKind.Count:
@@ -551,7 +552,7 @@ public sealed class CompareSheet
         Band("total", DamageTypes.Heading(types, isolated), Has(ma, ma.Total), Has(mb, mb.Total), Whole, ChangeKind.Percent, 1),
         Band("dps", "Party DPS", ma.Dps, mb.Dps, Rate, ChangeKind.Percent, 1),
         Band("accuracy", "Accuracy", ma.Accuracy, mb.Accuracy, Percent, ChangeKind.Points, 1),
-        Band("crit", "Crit %", ma.Agg.Party.AutoCrit, mb.Agg.Party.AutoCrit, Percent, ChangeKind.Points, 1),
+        Band("crit", "Crit", ma.Agg.Party.AutoCrit, mb.Agg.Party.AutoCrit, Percent, ChangeKind.Points, 1),
         Band("wsAvg", "WS avg", ma.WsAvg, mb.WsAvg, Whole, ChangeKind.Percent, 1),
         // A count: not coloured.
         Band("kills", "Kills", Has(ma, ma.Killed.Count), Has(mb, mb.Killed.Count), Whole, ChangeKind.Count, 0),
@@ -1231,7 +1232,7 @@ public sealed class CompareSheet
         return new RunSummary(
             Format.Day(started) + " " + Format.Clock(started),
             Format.Stopwatch(sn.Elapsed(sn.PausedAt), tenths: true),
-            party.ToString(CultureInfo.InvariantCulture) + " character" + (party == 1 ? "" : "s"),
+            party.ToString(CultureInfo.InvariantCulture) + " in party",
             run.Skipped > 0 ? Format.Int(run.Skipped) + " unreadable record" + (run.Skipped == 1 ? "" : "s") + " skipped" : "");
     }
 

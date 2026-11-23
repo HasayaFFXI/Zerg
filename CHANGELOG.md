@@ -7,6 +7,13 @@ takes its number when the version is cut.
 
 ## Unreleased
 
+- Empty panes all say the same way what is missing and what will appear (Overview, Actions, Heals, Filters, Support, Battle Log, Compare's "Choose two runs"). The Drill-down's × puts the action away and leaves the pane open on its empty block; only its fold mark folds it.
+- Unfolding a pane gives it no more height than it needs, so Filters no longer squeezes the Overview. Character counts read the same everywhere ("8 dealt damage", "3 healed", "7 characters (A 5)").
+- A character's Actions and Heals heading fills its Acc, Avg, Min and Max (or Casts and Avg) instead of blank cells; every table row is 24 units but the Battle Log's.
+- Compare's runs are teal (A) and violet (B) as installed; colours already set are kept. The band shows each change beside its figure, and "A" before A's figure.
+- One type ramp (six sizes) and one way to draw icons; monospace only for paths, keycaps and the status line.
+- Settings: every row has a "Default ..." line with Reset once changed, every picture is captioned Preview, and the title and Done stay in view.
+- Wide tables keep their columns together on the left (a share grows to 1.6 times its drawn width at most); band sparklines wait until they have two points; a long Top DPS or Top healer name steps down in size before it is cut; a low-accuracy cell's tooltip says why it is marked.
 - The Healing section filters as the Damage section does. Healing by
   character is now its Overview, with By caster and By target tabs: each
   caster with the targets they healed under them, or each target with
@@ -168,6 +175,55 @@ takes its number when the version is cut.
   default columns. Each table's order and hidden columns are saved
   (settings.json `columns`); the Overview's hidden groups from before are
   kept. A floating panel shows the same order, and is not dragged.
+- A paused session is called paused everywhere, as the button that paused
+  it is: the band's tag says PAUSED (it said HELD), the clock's note
+  "started 21:07:45 · paused" and the total's "paused — not counting". A
+  saved parse no longer says "held" under its clock.
+- An empty pane says what it lacks, not what the session is doing:
+  Support reads "No buffs before the pause" (or "No enfeebles yet"), not
+  "Paused — nothing is being counted" over a session that counted plenty.
+- A tooltip no longer stays on screen after its section is left. One shown
+  under a pointer that never moved (a section changed by a key, the page
+  swapped) stood topmost over whatever came next, the game included.
+- Compare: the Rename button shows its icon (it showed an empty box), and
+  Swap and a cross pair's Clear use the app's icons. Run A's tick on a row
+  stands along the row's bottom edge, where it no longer cuts through the
+  name or figure above it. A compared heading's Δ is shown under the
+  pointer or the keyboard, or while the table is ordered by that change,
+  not on every heading at once. A run's length, and the live session in
+  the picker, read as a list states a time (0:09, 27:47.0), and a change
+  of time in the figure's own notation: +27:47.0, −0:10.0, not +27m 47s.
+  A run's name is typed in the text face.
+- Chart axes read alike: 5K, 10K, 500K, 1M (they read 5,000, 10.0K,
+  500.0K, 1.0M). The drill-down's count axis steps by whole numbers (it
+  could read 2, 2, 1, 1), and its Accuracy has a decimal, as the tables'.
+- Heals: a caster's HP/MP and Overcure % dash is a dash's grey and weight,
+  not the figure's bright SemiBold. A View tab's name is in the tab's own
+  face, as the section tabs beside it are.
+- One name for each column, in every table: Share (was Damage %, Healing
+  %, and % under Weaponskill and Skillchain), Damage or Healing (the
+  Actions, Heals and Compare tables said Total), Acc (Accuracy, said in
+  full in its tooltip) and Crit (was Crit %). Compare's Overview uses the
+  short forms (WS Dmg, Rng Acc, Pet Dmg), and its band says Crit.
+- Floating panels' table headings are in sentence case, as docked ones
+  are, with the short forms (Dmg, %, WS Dmg, Rng Acc, Dth): capitals are
+  kept for a figure's label.
+- The command bar stands still between sections, in four zones: the
+  session (Start and Pause); File (Export, Import, Replay; Export stays,
+  greyed with its reason, in Compare and Settings); the section's own
+  (filters, Include Skillchains; in View and Compare the Damage | Healing
+  switch first); and Hide names and Click-through, pinned at the right.
+  In View the session's slot is the parse open (its Saved or Replay tag,
+  its name, Open another…, Close), so Start and Pause no longer stand
+  there greyed, and the band under the bar keeps only when, how long and
+  who. Compare's Show switch has moved to the bar.
+- Every pane's heading is one line: grip, title, a short note (parts
+  parted by "·", no full stop, cut short first and whole in its tooltip),
+  the pane's switches, fold, pop-out. The Drill-down is called that and
+  says the action, whose and how many on its note line, and its Close is
+  an × at the end of the heading. Compare's Cumulative chart is called
+  Timeline and Healing by character Overview, as in the live sections,
+  and each Compare pane has a note.
 
 ## 2.0.0 — 2026-11-04
 

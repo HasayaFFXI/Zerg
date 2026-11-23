@@ -146,7 +146,10 @@ public sealed class DeltaCell : Grid
 
 /// <summary>
 /// Run A's tick on a Compare row: where A's figure would end the row's shade,
-/// as a short upright mark in A's colour. Paints itself; takes no input.
+/// as a short upright mark in A's colour along the row's bottom edge, under
+/// the text's descenders, the way a ruler marks its scale. Drawn the row's
+/// height it cut through whatever name or figure stood at that point.
+/// Paints itself; takes no input.
 /// </summary>
 public sealed class TickMark : FrameworkElement
 {
@@ -155,6 +158,9 @@ public sealed class TickMark : FrameworkElement
 
     public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill), typeof(Brush),
         typeof(TickMark), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>How tall the tick stands: below a 12-unit figure's baseline in a 22-unit row.</summary>
+    const double TickTall = 5;
 
     public TickMark()
     {
@@ -171,7 +177,8 @@ public sealed class TickMark : FrameworkElement
         double at = At, w = RenderSize.Width, h = RenderSize.Height;
         if (!(at > 0) || Fill is null || w < 2 || h < 6) return;
         double x = Math.Clamp(at * w, 1, w - 1);
-        dc.DrawRectangle(Fill, null, new Rect(x - 1, 3, 2, h - 6));
+        // The bottom TickTall units, clear of the row's rule (its last unit).
+        dc.DrawRectangle(Fill, null, new Rect(x - 1, h - 1 - TickTall, 2, TickTall));
     }
 }
 

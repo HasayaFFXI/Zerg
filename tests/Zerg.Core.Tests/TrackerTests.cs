@@ -1057,11 +1057,11 @@ public class TrackerTests
         Assert.Equal(SessionTag.Idle, SessionView.Of(Session.Idle()).Tag);
         Assert.Equal(SessionTag.Armed, SessionView.Of(Session.Arm(5000)).Tag);
         Assert.Equal(SessionTag.Live, SessionView.Of(Running()).Tag);
-        Assert.Equal(SessionTag.Held, SessionView.Of(Running().Pause(9000)).Tag);
+        Assert.Equal(SessionTag.Paused, SessionView.Of(Running().Pause(9000)).Tag);
 
         // A question about a restart changes the pair, not the state.
         Assert.Equal(SessionTag.Live, SessionView.Of(Running(), asking: true).Tag);
-        Assert.Equal(SessionTag.Held, SessionView.Of(Running().Pause(9000), asking: true).Tag);
+        Assert.Equal(SessionTag.Paused, SessionView.Of(Running().Pause(9000), asking: true).Tag);
         Assert.Equal(SessionTag.Armed, SessionView.Of(Session.Arm(5000), asking: true).Tag);
 
         // A saved parse's clock is stopped, so its light is Held; nobody is
@@ -1069,6 +1069,19 @@ public class TrackerTests
         var saved = SessionView.Of(Running().Pause(9000), imported: true);
         Assert.Equal(SessionLight.Held, saved.Light);
         Assert.Equal(SessionTag.Saved, saved.Tag);
+    }
+
+    [Fact]
+    public void A_held_session_is_called_paused_everywhere_and_a_saved_parse_is_not()
+    {
+        static Session Paused() => Session.Arm(5000).Start(6000).Pause(9000);
+        Assert.Equal("paused — not counting", SessionText.TotalNote(Paused(), anyone: true));
+        Assert.EndsWith(" · paused", SessionText.ClockNote(Paused()));
+        Assert.DoesNotContain("paused", SessionText.ClockNote(Paused(), imported: true));
+
+        // An empty pane says what it lacks; the band says the session is paused.
+        Assert.Equal("No buffs before the pause", SessionText.Empty(Paused(), what: "buffs"));
+        Assert.Equal("No buffs yet", SessionText.Empty(Session.Arm(5000).Start(6000), what: "buffs"));
     }
 
     [Fact]
@@ -1117,9 +1130,9 @@ public class TrackerTests
         Assert.Equal(".7", SessionText.Tenths(live, 71_750));
 
         var held = live.Pause(9000);
-        Assert.Equal("Paused — nothing is being counted", SessionText.Empty(held));
-        Assert.Equal("held — nothing counting", SessionText.TotalNote(held, anyone: true));
-        Assert.Equal("started " + Format.Clock(6000) + " · held", SessionText.ClockNote(held));
+        Assert.Equal("No damage before the pause", SessionText.Empty(held));
+        Assert.Equal("paused — not counting", SessionText.TotalNote(held, anyone: true));
+        Assert.Equal("started " + Format.Clock(6000) + " · paused", SessionText.ClockNote(held));
         Assert.Equal("00:03", SessionText.Stopwatch(held, 71_000));
         Assert.Equal(".0", SessionText.Tenths(held, 71_000));
     }

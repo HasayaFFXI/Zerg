@@ -130,7 +130,7 @@ public sealed class StateTag : FrameworkElement
         }
 
         double middle = h / 2;
-        if (State == SessionTag.Held)
+        if (State == SessionTag.Paused)
         {
             // The pause sign: two bars, 2 by 6, 2 apart.
             dc.DrawRectangle(ink, null, new Rect(MarkAt - 3, middle - 3, 2, 6));

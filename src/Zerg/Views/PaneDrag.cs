@@ -100,7 +100,24 @@ public partial class SplitPanel
     void Fold(string key)
     {
         if (Tree is not { } tree || SplitTree.Leaf(tree, key) is not { } leaf) return;
-        Commit(SplitTree.Fold(tree, key, !leaf.Folded), TitleOf(key) + (leaf.Folded ? " opened" : " folded"));
+        // Opened, a pane is given what it holds and no more (SplitTree.Open).
+        var next = leaf.Folded ? SplitTree.Open(tree, key, Dividers, Wanted(key)) : SplitTree.Fold(tree, key, true);
+        Commit(next, TitleOf(key) + (leaf.Folded ? " opened" : " folded"));
+    }
+
+    /// <summary>
+    /// How tall a folded pane would be open with all it holds shown: its
+    /// heading and what it holds, measured at the pane's width with no
+    /// limit on its height (a list in a scroll viewer is as tall as its
+    /// rows). NaN where that cannot be told.
+    /// </summary>
+    double Wanted(string key)
+    {
+        if (ChildOf(key) is not Pane { Content: UIElement held } pane || pane.ActualWidth <= 0) return double.NaN;
+        held.Measure(new Size(pane.ActualWidth, double.PositiveInfinity));
+        double tall = held.DesiredSize.Height;
+        held.InvalidateMeasure();
+        return tall > 0 ? HeadingHeight + 1 + tall : double.NaN;
     }
 
     // -------------------------------------------------------------- the press

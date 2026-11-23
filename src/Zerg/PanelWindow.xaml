@@ -6,7 +6,7 @@
         ShowInTaskbar="False" Topmost="True" ShowActivated="False" WindowStartupLocation="Manual"
         Foreground="{DynamicResource Text1Brush}"
         MinWidth="250" MinHeight="110"
-        FontFamily="{StaticResource TextFont}" FontSize="12" UseLayoutRounding="True">
+        FontFamily="{StaticResource TextFont}" FontSize="{StaticResource BodySize}" UseLayoutRounding="True">
   <!-- One card, floating over the game.
 
        The window is see-through per pixel: its backdrop is black at the
@@ -38,7 +38,7 @@
       <Setter Property="MinWidth" Value="0"/>
       <Setter Property="Height" Value="20"/>
       <Setter Property="Padding" Value="9,0"/>
-      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="ContentTemplate" Value="{x:Null}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
@@ -46,7 +46,7 @@
       <Setter Property="MinWidth" Value="0"/>
       <Setter Property="Height" Value="20"/>
       <Setter Property="Padding" Value="9,0"/>
-      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="ContentTemplate" Value="{x:Null}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
@@ -117,15 +117,15 @@
                  only while the pointer is over a panel too narrow for them
                  and the tools both. -->
             <StackPanel x:Name="Readouts" Orientation="Horizontal">
-              <TextBlock Style="{StaticResource Clock}" FontSize="12.5"
+              <TextBlock Style="{StaticResource Clock}" FontSize="{StaticResource BodySize}"
                          VerticalAlignment="Center" Background="Transparent" Effect="{StaticResource PanelHalo}"
                          ToolTip="Elapsed session time"><Run Text="{Binding ClockText, Mode=OneWay}"/><Run
-                         Text="{Binding ClockTenths, Mode=OneWay}" FontSize="10.5"/></TextBlock>
+                         Text="{Binding ClockTenths, Mode=OneWay}" FontSize="{StaticResource CaptionSize}"/></TextBlock>
               <!-- Free to grow: it is last, so a seventh digit pushes only
                    the title. The total of what the card is about: a heal
                    panel is given the healing total in its place
                    (PanelWindow.xaml.cs). -->
-              <TextBlock x:Name="BarTotal" Text="{Binding TotalText}" Style="{StaticResource Figure}" FontSize="12.5"
+              <TextBlock x:Name="BarTotal" Text="{Binding TotalText}" Style="{StaticResource Figure}" FontSize="{StaticResource BodySize}"
                          VerticalAlignment="Center" Margin="10,0,0,0" Background="Transparent"
                          Effect="{StaticResource PanelHalo}" ToolTip="Total damage this session"/>
             </StackPanel>
@@ -133,7 +133,7 @@
 
           <!-- The card's name: the one thing on the bar meant to give way
                when the panel is narrow. -->
-          <TextBlock x:Name="BarTitle" Grid.Column="1" FontSize="11" FontWeight="SemiBold" Margin="12,0,0,0"
+          <TextBlock x:Name="BarTitle" Grid.Column="1" FontSize="{StaticResource SmallSize}" FontWeight="SemiBold" Margin="12,0,0,0"
                      HorizontalAlignment="Right" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text3Brush}"
                      Effect="{StaticResource PanelHalo}" ToolTip="Drag to move the panel. Drag an edge to resize it."/>
@@ -141,7 +141,7 @@
           <!-- Click-through: nothing on the panel can be pressed, so the bar
                shows nothing that could be. This says why, at the bar's end. -->
           <TextBlock x:Name="Locked" Grid.Column="1" Visibility="Collapsed" HorizontalAlignment="Right"
-                     VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE72E;" FontSize="11"
+                     VerticalAlignment="Center" Style="{StaticResource Icon}" Text="&#xE72E;" FontSize="11"
                      Margin="0,1,1,0" Foreground="{DynamicResource Text3Brush}" Effect="{StaticResource PanelHalo}"
                      AutomationProperties.Name="Click-through: clicks pass through this panel"/>
 
@@ -168,7 +168,7 @@
                     IsSnapToTickEnabled="True" TickFrequency="1" Value="{Binding Opacity}"
                     AutomationProperties.Name="Panel opacity"
                     ToolTip="How solid this panel's backdrop is. Drag left to see more of the game through it."/>
-            <TextBlock Grid.Column="2" Text="{Binding Opacity, StringFormat={}{0}%}" FontSize="10.5" TextAlignment="Right"
+            <TextBlock Grid.Column="2" Text="{Binding Opacity, StringFormat={}{0}%}" FontSize="{StaticResource CaptionSize}" TextAlignment="Right"
                        VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
                        Foreground="{DynamicResource Text2Brush}"/>
             <Button Grid.Column="3" Style="{StaticResource BarTool}" Command="{Binding DockCommand}" Margin="7,0,0,0"

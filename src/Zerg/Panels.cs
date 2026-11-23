@@ -98,7 +98,15 @@ public sealed partial class PanelSet : ObservableObject
 
     /// <summary>What a panel is drawn at until its own slider is moved: the
     /// Settings page's slider, which can be reached with no panel open.</summary>
-    [ObservableProperty] private int defaultOpacity;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetOpacityCommand))]
+    private int defaultOpacity;
+
+    /// <summary>The default opacity back to the installed one (the
+    /// Settings page's Reset); not there while it is.</summary>
+    [RelayCommand(CanExecute = nameof(OpacitySet))]
+    void ResetOpacity() => DefaultOpacity = Core.PanelOpacities.Initial;
+    bool OpacitySet() => DefaultOpacity != Core.PanelOpacities.Initial;
 
     public PanelSet(Settings settings)
     {

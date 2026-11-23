@@ -62,7 +62,7 @@
          tall as a row under a character is: it has one line of figures,
          not a line for each run. -->
     <Style x:Key="Pick" TargetType="Button" BasedOn="{StaticResource SidePick}">
-      <Setter Property="Height" Value="{StaticResource SubRowHeight}"/>
+      <Setter Property="Height" Value="{StaticResource RowHeight}"/>
     </Style>
 
     <!-- The row is the bar, as in the tables beside this one: shaded from
@@ -121,9 +121,11 @@
        panel's height. The pane says how its rows are drawn and under what
        accuracy is marked (v:Shading). -->
   <DockPanel v:TallyCard.Figures="{Binding Filter.HasFigures, ElementName=Self}">
-    <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" Style="{StaticResource Label}" FontSize="12"
-               Margin="12,18,12,8" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
-               Visibility="{Binding Filter.HasTable, ElementName=Self, Converter={StaticResource Hidden}}"/>
+    <StackPanel Style="{StaticResource EmptyBlock}" DockPanel.Dock="Top"
+                  Visibility="{Binding Filter.HasTable, ElementName=Self, Converter={StaticResource Hidden}}">
+        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Each target and damage type appears here as damage is dealt; select one to isolate it." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
     <Grid Style="{StaticResource TableRoom}" v:ColumnSet.Table="{Binding Filter.Columns, ElementName=Self}"
           Visibility="{Binding Filter.HasTable, ElementName=Self, Converter={StaticResource Visible}}">
@@ -133,7 +135,7 @@
       </Grid.RowDefinitions>
       <!-- 14 units are kept clear at the right of the headings and of
            every row's cells: the room the list's scroll bar is drawn in. -->
-      <Grid Height="{StaticResource SubRowHeight}">
+      <Grid Height="{StaticResource RowHeight}">
         <!-- Each heading orders the table (v:SortHead); the line for
              what named nothing stays last. A heading is dragged to move its
              column (v:ColumnDrag): each tab's order is its own

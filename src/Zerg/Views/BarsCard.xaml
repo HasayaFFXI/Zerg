@@ -133,15 +133,8 @@
         </Trigger>
       </Style.Triggers>
     </Style>
-    <!-- A column's heading in the strip: small capitals, set against the
-         column's right-hand end as its figures are. -->
-    <Style x:Key="StripHead" TargetType="v:Caps" BasedOn="{StaticResource GroupCaps}">
-      <Setter Property="Tracking" Value="0.6"/>
-      <Setter Property="HorizontalAlignment" Value="Right"/>
-      <Setter Property="Margin" Value="4,0,2,0"/>
-    </Style>
     <Style x:Key="StripCell" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="Padding" Value="4,0,2,0"/>
       <Setter Property="TextAlignment" Value="Right"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -159,7 +152,7 @@
     <!-- The job beside the name: quieter than the name (and gone where
          there is none to show, as any badge). -->
     <Style x:Key="StripJob" TargetType="TextBlock" BasedOn="{StaticResource Badge}">
-      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="FontSize" Value="{StaticResource CaptionSize}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text2Brush}"/>
     </Style>
 
@@ -186,7 +179,14 @@
                               ToolTip="{Binding TickName}" AutomationProperties.Name="{Binding TickName}"/>
                 <Path x:Name="Caret" Style="{StaticResource RowCaret}" Margin="1,0,5,0"/>
                 <Rectangle x:Name="Swatch" Style="{StaticResource Swatch}" Fill="{Binding Swatch}" Margin="0,0,6,0"/>
-                <TextBlock x:Name="Name" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                <TextBlock x:Name="Name" FontSize="{StaticResource BodySize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                  <!-- A row that opens is SemiBold, as the Actions table's are; a
+                       row under a heading is not (the trigger below). -->
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="FontWeight" Value="SemiBold"/>
+                    </Style>
+                  </TextBlock.Style>
                   <Run Text="{Binding Name, Mode=OneWay}"/><Run Text="{Binding Tag, Mode=OneWay}" FontWeight="Normal"
                        Foreground="{DynamicResource Text3Brush}"/>
                 </TextBlock>
@@ -241,6 +241,7 @@
         <DataTrigger Binding="{Binding Nested}" Value="True">
           <Setter TargetName="NameCell" Property="Margin" Value="30,0,8,0"/>
           <Setter TargetName="Caret" Property="Visibility" Value="Collapsed"/>
+          <Setter TargetName="Name" Property="FontWeight" Value="Normal"/>
         </DataTrigger>
         <!-- A target's heading. -->
         <MultiDataTrigger>
@@ -380,64 +381,64 @@
            beside the name. -->
       <StackPanel Style="{StaticResource StripRoom}" v:ColumnSet.Table="{Binding BarsColumns}"
                   Visibility="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}, Converter={StaticResource Visible}}">
-        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Label}" FontSize="12" Margin="13,8,13,0"
+        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Label}" FontSize="{StaticResource BodySize}" Margin="13,8,13,0"
                    Visibility="{Binding HasActors, Converter={StaticResource Hidden}}"/>
         <v:Cells Style="{StaticResource Strip}" Height="{StaticResource HitRowHeight}" Margin="3,0" v:ColumnDrag.On="True"
                  Visibility="{Binding HasActors, Converter={StaticResource Visible}}">
-          <v:Caps Text="CHARACTER" Style="{StaticResource StripHead}" HorizontalAlignment="Left" Margin="10,0,4,0"/>
+          <TextBlock Text="Character" Style="{StaticResource StripHead}" HorizontalAlignment="Left" Margin="10,0,4,0"/>
           <Border/>
           <!-- Each a border, so the whole of the column's heading shows the
                tooltip and takes the press that drags it. -->
           <Border Background="Transparent" ToolTip="Everything this character dealt">
-            <v:Caps Text="DAMAGE" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Dmg" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="This character's damage out of the whole party's">
-            <v:Caps Text="%" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="%" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Damage divided by the session clock">
-            <v:Caps Text="DPS" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="DPS" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Auto-attacks that connected, out of all attempted">
-            <v:Caps Text="ACC%" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Acc" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Auto-attacks that landed a critical hit, out of those that dealt damage">
-            <v:Caps Text="CRIT%" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Crit" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="The average time from one round of auto-attacks to the next, in seconds">
-            <v:Caps Text="DELAY" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Delay" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Ranged attacks that connected, out of all attempted" AutomationProperties.Name="Ranged accuracy">
-            <v:Caps Text="R.ACC%" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Rng Acc" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Ranged attacks that landed a critical hit, out of those that dealt damage" AutomationProperties.Name="Ranged crit">
-            <v:Caps Text="R.CRIT%" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Rng Crit" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Total weaponskill damage. Skillchain damage is not part of it" AutomationProperties.Name="Weaponskill damage">
-            <v:Caps Text="WS DMG" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="WS Dmg" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Average damage of the weaponskills that dealt damage" AutomationProperties.Name="Weaponskill average">
-            <v:Caps Text="WS AVG" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="WS Avg" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Weaponskill damage out of this character's damage" AutomationProperties.Name="Weaponskill share">
-            <v:Caps Text="WS%" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="WS %" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Weaponskills that dealt damage, out of all used" AutomationProperties.Name="Weaponskill accuracy">
-            <v:Caps Text="WS ACC" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="WS Acc" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Total damage of the skillchains this character closed. Empty while Include Skillchains is off" AutomationProperties.Name="Skillchain damage">
-            <v:Caps Text="SC DMG" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="SC Dmg" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Skillchain damage out of this character's damage" AutomationProperties.Name="Skillchain share">
-            <v:Caps Text="SC%" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="SC %" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Everything this character's pet dealt. Already part of Damage" AutomationProperties.Name="Pet damage">
-            <v:Caps Text="PET DMG" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Pet Dmg" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="The pet's melee attacks that connected, out of all attempted" AutomationProperties.Name="Pet accuracy">
-            <v:Caps Text="PET ACC" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Pet Acc" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="How many times this character died in the session" AutomationProperties.Name="Deaths">
-            <v:Caps Text="DTH" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Dth" Style="{StaticResource StripHead}"/>
           </Border>
         </v:Cells>
         <ItemsControl ItemsSource="{Binding Strip}" Focusable="False">
@@ -455,12 +456,12 @@
                       Visibility="{Binding IsOwner, Converter={StaticResource Visible}}"/>
                 <v:Cells Style="{StaticResource Strip}">
                   <DockPanel LastChildFill="False" Margin="10,0,4,0">
-                    <TextBlock x:Name="Name" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center"
+                    <TextBlock x:Name="Name" Text="{Binding Name}" FontSize="{StaticResource BodySize}" VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding Job}" Style="{StaticResource StripJob}"/>
                   </DockPanel>
                   <Border/>
-                  <TextBlock Text="{Binding Damage}" Style="{StaticResource StripCell}" FontSize="12" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Damage}" Style="{StaticResource StripCell}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold"/>
                   <v:SmallBar For="Character" Length="36" Inset="8" Value="{Binding Fraction}" Fill="{Binding Edge}">
                     <TextBlock Text="{Binding Share}" Style="{StaticResource StripCell}"/>
                   </v:SmallBar>
@@ -497,9 +498,11 @@
       <!-- The docked form: not in a floating panel. -->
       <Grid Style="{StaticResource TableRoom}" v:ColumnSet.Table="{Binding BarsColumns}"
             Visibility="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}, Converter={StaticResource Hidden}}">
-        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Label}" FontSize="12" Margin="0,18,0,8"
-                   HorizontalAlignment="Center" VerticalAlignment="Top"
-                   Visibility="{Binding HasActors, Converter={StaticResource Hidden}}"/>
+  <StackPanel Style="{StaticResource EmptyBlock}"
+                  Visibility="{Binding HasActors, Converter={StaticResource Hidden}}">
+        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Each character’s damage, DPS and accuracy appear here as the party fights." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
         <!-- Sideways, the table scrolls only in a pane too narrow for the
              five columns it keeps last: their leasts and the 14 units kept
@@ -592,19 +595,19 @@
                              ToolTip="Everything this character dealt: attacks, weaponskills, job abilities, magic, additional effects, counters and spikes, their pet, and the skillchains they closed while Include Skillchains is on"/>
                 </v:SortHead>
                 <v:SortHead Column="share">
-                  <TextBlock Text="Damage %" Style="{StaticResource Head}" Padding="0,0,8,0"
+                  <TextBlock Text="Share" Style="{StaticResource Head}" Padding="0,0,8,0"
                              ToolTip="This character's damage out of the whole party's"/>
                 </v:SortHead>
                 <v:SortHead Column="dps">
                   <TextBlock Text="DPS" Style="{StaticResource Head}" Padding="0,0,8,0" ToolTip="Damage divided by the session clock"/>
                 </v:SortHead>
                 <v:SortHead Column="accuracy" Style="{StaticResource ShedsLate}">
-                  <TextBlock Text="Accuracy" Style="{StaticResource Head}" Padding="0,0,8,0"
-                             ToolTip="Auto-attacks (Attack and Offhand Attack) that connected, out of all attempted. A swing taken by shadows counts as a hit and a Perfect Dodge is not counted. Ranged attacks, weaponskills, job abilities and the pet are not included"/>
+                  <TextBlock Text="Acc" Style="{StaticResource Head}" Padding="0,0,8,0"
+                             ToolTip="Accuracy: auto-attacks (Attack and Offhand Attack) that connected, out of all attempted. A swing taken by shadows counts as a hit and a Perfect Dodge is not counted. Ranged attacks, weaponskills, job abilities and the pet are not included"/>
                 </v:SortHead>
                 <v:SortHead Column="crit" Style="{StaticResource ShedsLate}">
-                  <TextBlock Text="Crit %" Style="{StaticResource Head}" Padding="0,0,8,0"
-                             ToolTip="Auto-attacks (Attack and Offhand Attack) that landed a critical hit, out of those that dealt damage. A swing taken by shadows is not counted. Ranged attacks, weaponskills, job abilities and the pet are not included"/>
+                  <TextBlock Text="Crit" Style="{StaticResource Head}" Padding="0,0,8,0"
+                             ToolTip="Crit rate: auto-attacks (Attack and Offhand Attack) that landed a critical hit, out of those that dealt damage. A swing taken by shadows is not counted. Ranged attacks, weaponskills, job abilities and the pet are not included"/>
                 </v:SortHead>
                 <v:SortHead Column="delay" Style="{StaticResource ShedsLate}">
                   <TextBlock Text="Delay" Style="{StaticResource Head}" Padding="0,0,8,0"
@@ -612,11 +615,11 @@
                 </v:SortHead>
                 <v:SortHead Column="rangedAccuracy" Style="{StaticResource Sheds}" AutomationProperties.Name="Ranged accuracy">
                   <TextBlock Text="Acc" Style="{StaticResource Head}" Padding="0,0,8,0"
-                             ToolTip="Ranged attacks that connected, out of all attempted. A shot taken by shadows counts as a hit"/>
+                             ToolTip="Ranged accuracy: ranged attacks that connected, out of all attempted. A shot taken by shadows counts as a hit"/>
                 </v:SortHead>
                 <v:SortHead Column="rangedCrit" Style="{StaticResource Sheds}" AutomationProperties.Name="Ranged crit">
-                  <TextBlock Text="Crit %" Style="{StaticResource Head}" Padding="0,0,8,0"
-                             ToolTip="Ranged attacks that landed a critical hit, out of those that dealt damage. A shot taken by shadows is not counted"/>
+                  <TextBlock Text="Crit" Style="{StaticResource Head}" Padding="0,0,8,0"
+                             ToolTip="Ranged crit rate: ranged attacks that landed a critical hit, out of those that dealt damage. A shot taken by shadows is not counted"/>
                 </v:SortHead>
                 <v:SortHead Column="wsDamage" Style="{StaticResource ShedsLate}" AutomationProperties.Name="Weaponskill damage">
                   <TextBlock Text="Damage" Style="{StaticResource Head}" Padding="0,0,8,0"
@@ -627,7 +630,7 @@
                              ToolTip="Average damage of the weaponskills that dealt damage"/>
                 </v:SortHead>
                 <v:SortHead Column="wsShare" Style="{StaticResource ShedsLate}" AutomationProperties.Name="Weaponskill share">
-                  <TextBlock Text="%" Style="{StaticResource Head}" Padding="0,0,8,0"
+                  <TextBlock Text="Share" Style="{StaticResource Head}" Padding="0,0,8,0"
                              ToolTip="Weaponskill damage out of this character's damage"/>
                 </v:SortHead>
                 <v:SortHead Column="wsAccuracy" Style="{StaticResource ShedsLate}" AutomationProperties.Name="Weaponskill accuracy">
@@ -639,7 +642,7 @@
                              ToolTip="Total damage of the skillchains this character closed. Empty while Include Skillchains is off"/>
                 </v:SortHead>
                 <v:SortHead Column="scShare" Style="{StaticResource Sheds}" AutomationProperties.Name="Skillchain share">
-                  <TextBlock Text="%" Style="{StaticResource Head}" Padding="0,0,8,0"
+                  <TextBlock Text="Share" Style="{StaticResource Head}" Padding="0,0,8,0"
                              ToolTip="Skillchain damage out of this character's damage"/>
                 </v:SortHead>
                 <v:SortHead Column="petDamage" Style="{StaticResource Sheds}" AutomationProperties.Name="Pet damage">
@@ -664,7 +667,7 @@
                  which counts are dimmed, with their own figures. Back to
                  front: the shade and the cells (what dims), the rule, the
                  owner's mark, then what the row wears under the pointer. A rate that is low has its mark under it
-                 (v:LowMark); the Damage % has a small bar beside it only
+                 (v:LowMark); the Share has a small bar beside it only
                  while the row is not shaded (v:SmallBar). -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           v:WheelChain.On="True" Focusable="False">
@@ -699,7 +702,7 @@
               </v:Cells>
               <v:Cells Style="{StaticResource Table}" Margin="0,1,14,0">
                 <TextBlock Text="Party" Style="{StaticResource CellText}" Padding="12,0,8,0" FontWeight="SemiBold"/>
-                <TextBlock Text="{Binding Party.Count}" Style="{StaticResource CellText}" FontSize="11"
+                <TextBlock Text="{Binding Party.Count}" Style="{StaticResource CellText}" FontSize="{StaticResource SmallSize}"
                            Foreground="{DynamicResource Text3Brush}" Background="Transparent"
                            ToolTip="The characters listed above"
                            Visibility="{Binding ShowJob, Converter={StaticResource Visible}}"/>

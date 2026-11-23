@@ -103,7 +103,7 @@
       <DockPanel x:Name="Holder" Margin="10,0,8,0" LastChildFill="False">
         <Path x:Name="Caret" Style="{StaticResource RowCaret}" Margin="0,0,6,0" Visibility="Collapsed"/>
         <Rectangle Style="{StaticResource Swatch}" Fill="{Binding Swatch}" Margin="0,0,7,0"/>
-        <TextBlock x:Name="Words" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="Words" Text="{Binding Name}" FontSize="{StaticResource BodySize}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         <Border Style="{StaticResource Tag}">
           <TextBlock Text="{Binding Tag}" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </Border>
@@ -127,7 +127,7 @@
       <StackPanel Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
         <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0" VerticalAlignment="Center"
                  Visibility="{Binding JobChanged, Converter={StaticResource Visible}}"/>
-        <TextBlock Text="{Binding Job}" FontSize="11" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Center"
+        <TextBlock Text="{Binding Job}" FontSize="{StaticResource SmallSize}" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis"/>
       </StackPanel>
     </DataTemplate>
@@ -196,11 +196,11 @@
         <DockPanel x:Name="Plain" Margin="10,0,8,0" LastChildFill="False">
           <Path x:Name="Caret" Style="{StaticResource RowCaret}" Margin="0,0,6,0" Visibility="Collapsed"/>
           <Rectangle x:Name="Swatch" Style="{StaticResource Swatch}" Fill="{Binding Swatch}" Margin="0,0,7,0" Visibility="Collapsed"/>
-          <TextBlock x:Name="Words" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="Words" Text="{Binding Name}" FontSize="{StaticResource BodySize}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           <StackPanel x:Name="JobOf" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
             <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,5,0" VerticalAlignment="Center"
                      Visibility="{Binding JobChanged, Converter={StaticResource Visible}}"/>
-            <TextBlock Text="{Binding Job}" FontSize="10.5" Foreground="{DynamicResource Text3Brush}" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding Job}" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource Text3Brush}" VerticalAlignment="Center"/>
           </StackPanel>
           <Border Style="{StaticResource Tag}">
             <TextBlock Text="{Binding Tag}" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -209,11 +209,11 @@
         <StackPanel x:Name="Pair" Margin="22,0,8,0" VerticalAlignment="Center" Visibility="Collapsed">
           <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
             <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagA}" Margin="0,0,5,0"/>
-            <TextBlock Text="{Binding NameA}" FontSize="11.5" Foreground="{DynamicResource RunATextBrush}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding NameA}" FontSize="{StaticResource SmallSize}" Foreground="{DynamicResource RunATextBrush}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal">
             <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagB}" Margin="0,0,5,0"/>
-            <TextBlock Text="{Binding NameB}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding NameB}" FontSize="{StaticResource SmallSize}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </StackPanel>
       </Grid>
@@ -239,7 +239,7 @@
       <Button Style="{StaticResource IconButton}" Width="20" Height="20" Command="{Binding ClearCommand}"
               ToolTip="Clear" AutomationProperties.Name="Clear the pair"
               Visibility="{Binding IsCross, Converter={StaticResource Visible}}">
-        <TextBlock Text="&#x00D7;" FontSize="14" Foreground="{DynamicResource Text3Brush}"/>
+        <TextBlock Text="&#xE8BB;" Style="{StaticResource Icon}" FontSize="9" Foreground="{DynamicResource Text3Brush}"/>
       </Button>
     </DataTemplate>
 
@@ -290,7 +290,7 @@
     <!-- A's figure in A's ink; its dash stays a dash. -->
     <Style x:Key="DeltaPrev" TargetType="TextBlock" BasedOn="{StaticResource FigSheds}">
       <Setter Property="Foreground" Value="{DynamicResource RunATextBrush}"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="Padding" Value="2,0,8,0"/>
     </Style>
     <Style x:Key="HeadShedsLate" TargetType="TextBlock" BasedOn="{StaticResource Head}">
@@ -314,7 +314,7 @@
       </Style.Triggers>
     </Style>
     <Style x:Key="DeltaFig" TargetType="TextBlock" BasedOn="{StaticResource Fig}">
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="Padding" Value="0"/>
     </Style>
     <Style x:Key="DeltaChange" TargetType="TextBlock" BasedOn="{StaticResource DeltaFig}">
@@ -322,7 +322,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Text2Brush}"/>
     </Style>
     <Style x:Key="DeltaAside" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontSize" Value="{StaticResource CaptionSize}"/>
       <Setter Property="Margin" Value="4,0,0,0"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
@@ -347,10 +347,10 @@
               <DockPanel x:Name="Holder" Margin="10,0,8,0" LastChildFill="False">
                 <Path x:Name="Caret" Style="{StaticResource RowCaret}" Margin="0,0,6,0" Visibility="Hidden"/>
                 <Rectangle x:Name="Swatch" Style="{StaticResource Swatch}" Fill="{Binding Swatch}" Margin="0,0,7,0"/>
-                <TextBlock x:Name="Words" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Words" Text="{Binding Name}" FontSize="{StaticResource BodySize}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="6,0,0,0" VerticalAlignment="Center"
                          Visibility="{Binding JobChanged, Converter={StaticResource Visible}}"/>
-                <TextBlock Text="{Binding Job}" FontSize="10.5" Foreground="{DynamicResource Text3Brush}"
+                <TextBlock Text="{Binding Job}" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource Text3Brush}"
                            Margin="6,0,0,0" VerticalAlignment="Center"/>
                 <Border Style="{StaticResource Tag}">
                   <TextBlock Text="{Binding Tag}" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -378,13 +378,13 @@
         <Grid x:Name="Caption" Height="20" Visibility="Collapsed" Background="{DynamicResource Bg0Brush}">
           <v:Cells Widths="{StaticResource DeltaColumns}" Margin="0,0,14,1">
             <TextBlock Text="{Binding DataContext.ActionWord, RelativeSource={RelativeSource AncestorType=v:ComparePanes}}"
-                       Style="{StaticResource HeadText}" FontSize="10.5" Padding="30,0,8,0"/>
+                       Style="{StaticResource HeadText}" FontSize="{StaticResource CaptionSize}" Padding="30,0,8,0"/>
             <Border/>
             <Border Style="{StaticResource Sheds}"/>
-            <TextBlock Text="Average" Style="{StaticResource Head}" FontSize="10.5" Padding="2,0,8,0"/>
-            <TextBlock Text="Change" Style="{StaticResource Head}" FontSize="10.5" Padding="2,0,8,0"/>
+            <TextBlock Text="Average" Style="{StaticResource Head}" FontSize="{StaticResource CaptionSize}" Padding="2,0,8,0"/>
+            <TextBlock Text="Change" Style="{StaticResource Head}" FontSize="{StaticResource CaptionSize}" Padding="2,0,8,0"/>
             <TextBlock Text="{Binding DataContext.UsesWord, RelativeSource={RelativeSource AncestorType=v:ComparePanes}}"
-                       Style="{StaticResource HeadShedsLate}" FontSize="10.5" Padding="2,0,8,0"/>
+                       Style="{StaticResource HeadShedsLate}" FontSize="{StaticResource CaptionSize}" Padding="2,0,8,0"/>
           </v:Cells>
           <Rectangle Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource LineBrush}" SnapsToDevicePixels="True"/>
         </Grid>
@@ -478,11 +478,11 @@
         <StackPanel Margin="10,7,6,0">
           <v:Caps Text="{Binding Label}" Style="{StaticResource Caps}" HorizontalAlignment="Left"/>
           <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
-            <TextBlock Text="{Binding Cell.B}" FontSize="15" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+            <TextBlock Text="{Binding Cell.B}" FontSize="{StaticResource SectionSize}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
             <TextBlock Text="{Binding Change.Main}" Style="{StaticResource Tone}" DataContext="{Binding Cell}"
-                       FontSize="10.5" Margin="5,0,0,0"/>
+                       FontSize="{StaticResource CaptionSize}" Margin="5,0,0,0"/>
           </StackPanel>
-          <TextBlock Text="{Binding Cell.A}" FontSize="10.5" Foreground="{DynamicResource RunATextBrush}"
+          <TextBlock Text="{Binding Cell.A}" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource RunATextBrush}"
                      Typography.NumeralAlignment="Tabular"/>
         </StackPanel>
       </Grid>
@@ -503,14 +503,14 @@
     <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
       <Setter Property="Height" Value="22"/>
       <Setter Property="Padding" Value="9,0"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="Margin" Value="0,0,6,0"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
   </v:SplitPanel.Resources>
 
   <!-- ================================================================ Overview -->
-  <v:Pane v:SplitPanel.Key="cbars" Title="{Binding BarsTitle}">
+  <v:Pane v:SplitPanel.Key="cbars" Title="{Binding BarsTitle}" Note="Each character, A against B">
     <v:Pane.Tools>
       <StackPanel Orientation="Horizontal">
         <Border Style="{StaticResource SegmentGroup}" Margin="0,0,8,0" VerticalAlignment="Center"
@@ -549,20 +549,20 @@
               <TextBlock Text="Job" Style="{StaticResource HeadText}" Padding="8,0,0,0"/>
             </v:SortHead>
             <v:SortHead Column="damage" Change="True"><TextBlock Text="Damage" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="share" Change="True"><TextBlock Text="Damage %" Style="{StaticResource DHead}"/></v:SortHead>
+            <v:SortHead Column="share" Change="True"><TextBlock Text="Share" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="dps" Change="True"><TextBlock Text="DPS" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="accuracy" Change="True" Style="{StaticResource ShedsLate}"><TextBlock Text="Accuracy" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="crit" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Crit %" Style="{StaticResource DHead}"/></v:SortHead>
+            <v:SortHead Column="accuracy" Change="True" Style="{StaticResource ShedsLate}"><TextBlock Text="Acc" Style="{StaticResource DHead}" ToolTip="Accuracy"/></v:SortHead>
+            <v:SortHead Column="crit" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Crit" Style="{StaticResource DHead}" ToolTip="Crit rate"/></v:SortHead>
             <v:SortHead Column="delay" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Delay" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="rangedAccuracy" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Ranged Acc" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="rangedCrit" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Ranged Crit" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="wsDamage" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="WS Damage" Style="{StaticResource DHead}"/></v:SortHead>
+            <v:SortHead Column="rangedAccuracy" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Rng Acc" Style="{StaticResource DHead}" ToolTip="Ranged accuracy"/></v:SortHead>
+            <v:SortHead Column="rangedCrit" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Rng Crit" Style="{StaticResource DHead}" ToolTip="Ranged crit rate"/></v:SortHead>
+            <v:SortHead Column="wsDamage" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="WS Dmg" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="wsAvg" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="WS Avg" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="wsShare" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="WS %" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="wsAccuracy" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="WS Acc" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="scDamage" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="SC Damage" Style="{StaticResource DHead}"/></v:SortHead>
+            <v:SortHead Column="scDamage" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="SC Dmg" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="scShare" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="SC %" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="petDamage" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Pet Damage" Style="{StaticResource DHead}"/></v:SortHead>
+            <v:SortHead Column="petDamage" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Pet Dmg" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="petAccuracy" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Pet Acc" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="deaths" Change="True" Style="{StaticResource ShedsLate}"><TextBlock Text="Deaths" Style="{StaticResource DHead}"/></v:SortHead>
           </v:Cells>
@@ -578,9 +578,9 @@
           <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>
           <v:Cells Widths="{StaticResource BarsColumns}" Margin="0,1,14,0">
             <TextBlock Text="Party" Style="{StaticResource CellText}" Padding="10,0,8,0"/>
-            <TextBlock Style="{StaticResource CellText}" FontWeight="Normal" FontSize="11" Padding="8,0,0,0"
+            <TextBlock Style="{StaticResource CellText}" FontWeight="Normal" FontSize="{StaticResource SmallSize}" Padding="8,0,0,0"
                        Foreground="{DynamicResource Text2Brush}">
-              <Run Text="{Binding Cells[job].A, Mode=OneWay}" Foreground="{DynamicResource RunATextBrush}"/><Run Text=" · "/><Run Text="{Binding Cells[job].B, Mode=OneWay}"/>
+              <Run Text="{Binding Cells[job].B, Mode=OneWay}"/><Run Text=" characters ("/><Run Text="A " Foreground="{DynamicResource RunATextBrush}"/><Run Text="{Binding Cells[job].A, Mode=OneWay}" Foreground="{DynamicResource RunATextBrush}"/><Run Text=")"/>
             </TextBlock>
             <v:DeltaCell Cell="{Binding Cells[damage]}"/>
             <v:DeltaCell Cell="{Binding Cells[share]}"/>
@@ -620,7 +620,7 @@
               <TextBlock Text="Job" Style="{StaticResource HeadText}" Padding="8,0,0,0"/>
             </v:SortHead>
             <v:SortHead Column="healing" Change="True"><TextBlock Text="Healing" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="share" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Healing %" Style="{StaticResource DHead}"/></v:SortHead>
+            <v:SortHead Column="share" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Share" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="hps" Change="True"><TextBlock Text="HPS" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="casts" Change="True"><TextBlock Text="Casts" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="avg" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Avg / cast" Style="{StaticResource DHead}"/></v:SortHead>
@@ -642,9 +642,9 @@
           <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>
           <v:Cells Widths="{StaticResource HealerColumns}" Margin="0,1,14,0">
             <TextBlock Text="Party" Style="{StaticResource CellText}" Padding="10,0,8,0"/>
-            <TextBlock Style="{StaticResource CellText}" FontWeight="Normal" FontSize="11" Padding="8,0,0,0"
+            <TextBlock Style="{StaticResource CellText}" FontWeight="Normal" FontSize="{StaticResource SmallSize}" Padding="8,0,0,0"
                        Foreground="{DynamicResource Text2Brush}">
-              <Run Text="{Binding Cells[job].A, Mode=OneWay}" Foreground="{DynamicResource RunATextBrush}"/><Run Text=" · "/><Run Text="{Binding Cells[job].B, Mode=OneWay}"/>
+              <Run Text="{Binding Cells[job].B, Mode=OneWay}"/><Run Text=" characters ("/><Run Text="A " Foreground="{DynamicResource RunATextBrush}"/><Run Text="{Binding Cells[job].A, Mode=OneWay}" Foreground="{DynamicResource RunATextBrush}"/><Run Text=")"/>
             </TextBlock>
             <v:DeltaCell Cell="{Binding Cells[healing]}"/>
             <v:DeltaCell Cell="{Binding Cells[share]}" Style="{StaticResource Sheds}"/>
@@ -663,7 +663,7 @@
   </v:Pane>
 
   <!-- ================================================================= Actions -->
-  <v:Pane v:SplitPanel.Key="cactions" Title="{Binding ActionsTitle}">
+  <v:Pane v:SplitPanel.Key="cactions" Title="{Binding ActionsTitle}" Note="{Binding ActionsNote}">
     <v:Pane.Tools>
       <StackPanel Orientation="Horizontal">
         <Border Style="{StaticResource SegmentGroup}" Margin="0,0,8,0" VerticalAlignment="Center"
@@ -694,7 +694,7 @@
             </v:SortHead>
             <v:SortHead Column="hits" Change="True"><TextBlock Text="Hits" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="accuracy" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Acc" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="total" Change="True"><TextBlock Text="Total" Style="{StaticResource DHead}"/></v:SortHead>
+            <v:SortHead Column="total" Change="True"><TextBlock Text="Damage" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="avg" Change="True"><TextBlock Text="Avg" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="max" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Max" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="share"><TextBlock Text="Share" Style="{StaticResource Head}" Padding="2,0,8,0"/></v:SortHead>
@@ -720,7 +720,7 @@
               <TextBlock Text="Heal" Style="{StaticResource HeadText}" Padding="10,0,8,0"/>
             </v:SortHead>
             <v:SortHead Column="casts" Change="True"><TextBlock Text="Casts" Style="{StaticResource DHead}"/></v:SortHead>
-            <v:SortHead Column="total" Change="True"><TextBlock Text="Total" Style="{StaticResource DHead}"/></v:SortHead>
+            <v:SortHead Column="total" Change="True"><TextBlock Text="Healing" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="avg" Change="True"><TextBlock Text="Avg" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="max" Change="True" Style="{StaticResource Sheds}"><TextBlock Text="Max" Style="{StaticResource DHead}"/></v:SortHead>
             <v:SortHead Column="share"><TextBlock Text="Share" Style="{StaticResource Head}" Padding="2,0,8,0"/></v:SortHead>
@@ -743,7 +743,7 @@
   </v:Pane>
 
   <!-- ================================================================== Deltas -->
-  <v:Pane v:SplitPanel.Key="cdeltas" Title="Deltas">
+  <v:Pane v:SplitPanel.Key="cdeltas" Title="Deltas" Note="What changed most, A against B">
     <Grid v:Shed.Full="{StaticResource DeltaColumns}" v:Shed.Less="{StaticResource DeltaLess}">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
@@ -769,10 +769,10 @@
           <TextBlock Text="Party" Style="{StaticResource CellText}" FontWeight="SemiBold" Padding="10,0,8,0"/>
           <v:DeltaBar Delta="{Binding DeltaPartyBar}" Scale="{Binding DeltaPartyScale}" Grey="{Binding IsHealing}"/>
           <TextBlock Text="{Binding DeltaParty.A}" Style="{StaticResource DeltaPrev}" FontWeight="SemiBold"/>
-          <TextBlock Text="{Binding DeltaParty.B}" Style="{StaticResource Fig}" FontSize="11.5" FontWeight="SemiBold" Padding="2,0,8,0"/>
+          <TextBlock Text="{Binding DeltaParty.B}" Style="{StaticResource Fig}" FontSize="{StaticResource SmallSize}" FontWeight="SemiBold" Padding="2,0,8,0"/>
           <StackPanel Style="{StaticResource DeltaFigs}" DataContext="{Binding DeltaParty}">
-            <TextBlock Text="{Binding Change.Sub}" Style="{StaticResource Tone}" FontSize="11.5"/>
-            <TextBlock Text="{Binding Change.Main}" Style="{StaticResource Tone}" FontSize="10.5" FontWeight="Normal" Margin="4,0,0,0"/>
+            <TextBlock Text="{Binding Change.Sub}" Style="{StaticResource Tone}" FontSize="{StaticResource SmallSize}"/>
+            <TextBlock Text="{Binding Change.Main}" Style="{StaticResource Tone}" FontSize="{StaticResource CaptionSize}" FontWeight="Normal" Margin="4,0,0,0"/>
           </StackPanel>
           <Border Style="{StaticResource ShedsLate}"/>
         </v:Cells>
@@ -786,8 +786,8 @@
     </Grid>
   </v:Pane>
 
-  <!-- ============================================================== Cumulative -->
-  <v:Pane v:SplitPanel.Key="cpace" Title="{Binding PaceTitle}">
+  <!-- ================================================================ Timeline -->
+  <v:Pane v:SplitPanel.Key="cpace" Title="{Binding PaceTitle}" Note="Running total, A against B">
     <v:Pane.Tools>
       <Border Style="{StaticResource SegmentGroup}" VerticalAlignment="Center" Margin="0,0,6,0">
         <StackPanel Orientation="Horizontal">
@@ -806,7 +806,7 @@
   </v:Pane>
 
   <!-- ============================================================== Battle Log -->
-  <v:Pane v:SplitPanel.Key="cfights" Title="Battle Log">
+  <v:Pane v:SplitPanel.Key="cfights" Title="Battle Log" Note="Kills by monster, A against B">
     <v:Pane.Tools>
       <v:ColumnsButton Table="{Binding FightsColumns}" Extra="{Binding ShowAWords}" ExtraPath="ShowA"/>
     </v:Pane.Tools>
@@ -844,7 +844,7 @@
   </v:Pane>
 
   <!-- ================================================================= Filters -->
-  <v:Pane v:SplitPanel.Key="cfilters" Title="Filters">
+  <v:Pane v:SplitPanel.Key="cfilters" Title="Filters" Note="Where the damage went, A against B">
     <v:Pane.Tools>
       <Border Style="{StaticResource SegmentGroup}" VerticalAlignment="Center" Margin="0,0,6,0">
         <StackPanel Orientation="Horizontal">
@@ -898,13 +898,25 @@
   </v:Pane>
 
   <!-- ============================================================== Drill-down -->
-  <v:Pane v:SplitPanel.Key="cdrill" Title="Drill-down">
+  <v:Pane v:SplitPanel.Key="cdrill" Title="Drill-down" CloseName="Close drill-down"
+          CloseTip="Put the actions away">
+    <v:Pane.Style>
+      <Style TargetType="v:Pane" BasedOn="{StaticResource ZPane}">
+        <Setter Property="CloseCommand" Value="{Binding CloseDrillCommand}"/>
+        <Setter Property="Note" Value="Two actions, A against B"/>
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding DrillOpen}" Value="False">
+            <Setter Property="CloseCommand" Value="{x:Null}"/>
+            <Setter Property="Note" Value=""/>
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </v:Pane.Style>
     <v:Pane.Tools>
       <StackPanel Orientation="Horizontal" Visibility="{Binding DrillOpen, Converter={StaticResource Visible}}">
-        <Button Style="{StaticResource ToolButton}" Content="&#x21C4;" Command="{Binding SwapDrillCommand}"
-                AutomationProperties.Name="Swap the two ends"/>
+        <Button Style="{StaticResource ToolButton}" Content="&#xE8AB;" FontFamily="{DynamicResource IconFont}" FontSize="11"
+                Command="{Binding SwapDrillCommand}" ToolTip="Swap the two ends" AutomationProperties.Name="Swap the two ends"/>
         <Button Style="{StaticResource ToolButton}" Content="Reset" Command="{Binding ResetDrillCommand}"/>
-        <Button Style="{StaticResource ToolButton}" Content="Close" Command="{Binding CloseDrillCommand}"/>
       </StackPanel>
     </v:Pane.Tools>
     <DockPanel Visibility="{Binding DrillOpen, Converter={StaticResource Visible}}">
@@ -913,14 +925,14 @@
         <StackPanel>
           <StackPanel Orientation="Horizontal" Height="28">
             <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagA}" Margin="0,0,8,0"/>
-            <TextBlock Text="{Binding A.Called}" Width="96" FontSize="11.5" VerticalAlignment="Center"
+            <TextBlock Text="{Binding A.Called}" Width="96" FontSize="{StaticResource SmallSize}" VerticalAlignment="Center"
                        Foreground="{DynamicResource RunATextBrush}" TextTrimming="CharacterEllipsis"/>
             <v:PairPicker DataContext="{Binding DrillWhoA}" Margin="0,0,8,0"/>
             <v:PairPicker DataContext="{Binding DrillWhatA}"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Height="28">
             <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagB}" Margin="0,0,8,0"/>
-            <TextBlock Text="{Binding B.Called}" Width="96" FontSize="11.5" VerticalAlignment="Center"
+            <TextBlock Text="{Binding B.Called}" Width="96" FontSize="{StaticResource SmallSize}" VerticalAlignment="Center"
                        Foreground="{DynamicResource Text2Brush}" TextTrimming="CharacterEllipsis"/>
             <v:PairPicker DataContext="{Binding DrillWhoB}" Margin="0,0,8,0"/>
             <v:PairPicker DataContext="{Binding DrillWhatB}"/>

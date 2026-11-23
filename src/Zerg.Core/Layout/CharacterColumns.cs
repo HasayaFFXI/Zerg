@@ -15,7 +15,7 @@ namespace Zerg.Core.Layout;
 /// <para>When even the leasts do not fit, the table drops columns, a group
 /// at a time (<c>Views/Shed</c>): Ranged, Skillchain, Pet and Deaths first;
 /// then, when what is left (<see cref="Less"/>) does not fit either,
-/// Weaponskill, Accuracy, Crit % and Delay, leaving the name, the job and
+/// Weaponskill, Accuracy, Crit and Delay, leaving the name, the job and
 /// the three that say who did the most. Under those the table scrolls. A
 /// column the player has hidden needs no room in either
 /// (<see cref="ColumnLayout.Needs"/>), so hiding one gives the others the
@@ -29,7 +29,7 @@ public static class CharacterColumns
         "134*90,70*62,68*64,64*62,58*58,62*56,58*54,58*54,58*56,58*54,68*62,52*52,54*56,58*56,64*58,54*56,66*58,58*56,56*54";
 
     /// <summary>With "shade characters" off the share is a small bar beside
-    /// the Damage % figure, which needs the room: the name gives it up.</summary>
+    /// the Share figure, which needs the room: the name gives it up.</summary>
     public const string Unshaded =
         "94*90,70*62,68*64,104*100,58*58,62*56,58*54,58*54,58*56,58*54,68*62,52*52,54*56,58*56,64*58,54*56,66*58,58*56,56*54";
 
@@ -42,19 +42,19 @@ public static class CharacterColumns
         new("name", "Character", Fixed: true),
         new("job", "Job"),
         new("damage", "Damage"),
-        new("share", "Damage %"),
+        new("share", "Share"),
         new("dps", "DPS"),
         new("accuracy", "Accuracy"),
-        new("crit", "Crit %"),
+        new("crit", "Crit"),
         new("delay", "Delay"),
         new("rangedAccuracy", "Acc", Ranged),
-        new("rangedCrit", "Crit %", Ranged),
+        new("rangedCrit", "Crit", Ranged),
         new("wsDamage", "Damage", Weaponskill),
         new("wsAvg", "Avg", Weaponskill),
-        new("wsShare", "%", Weaponskill),
+        new("wsShare", "Share", Weaponskill),
         new("wsAccuracy", "Acc", Weaponskill),
         new("scDamage", "Damage", Skillchain),
-        new("scShare", "%", Skillchain),
+        new("scShare", "Share", Skillchain),
         new("petDamage", "Damage", Pet),
         new("petAccuracy", "Acc", Pet),
         new("deaths", "Deaths"),

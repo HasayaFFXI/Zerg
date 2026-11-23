@@ -39,6 +39,9 @@ public sealed partial class MainViewModel : ObservableObject
     readonly EventFeed feed;
     /// <summary>The session being followed. Fed by every poll, whatever is on screen.</summary>
     readonly Tracker live = new();
+    /// <summary>The session's length as a list states it (Compare's run
+    /// picker): <c>0:09</c>, not the band's watched, fixed-width <c>00:09</c>.</summary>
+    internal string LiveLength => Format.Elapsed(live.Session.StartedAt != null ? live.Session.Elapsed(Session.Now()) : 0);
     /// <summary>The last count, which the clock re-divides between polls.</summary>
     Snapshot? snapshot;
     /// <summary>What the last count was of: the session, or a saved parse.</summary>
@@ -64,7 +67,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     // -------------------------------------------------------------- settings
 
-    [ObservableProperty] private string theme;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetThemeCommand))]
+    private string theme;
+
+    /// <summary>The theme Zerg is installed with.</summary>
+    const string InstalledTheme = "Dark";
+
+    [RelayCommand(CanExecute = nameof(ThemeSet))]
+    void ResetTheme() => Theme = InstalledTheme;
+    bool ThemeSet() => Theme != InstalledTheme;
 
     /// <summary>
     /// The section on screen. Damage and Healing are both counted on every
@@ -73,7 +85,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(IsView), nameof(IsCompare), nameof(ShowsParse),
-                              nameof(FillsPage), nameof(HideNamesTip), nameof(IsSettings), nameof(ShowsSkillchains))]
+                              nameof(FillsPage), nameof(HideNamesTip), nameof(IsSettings), nameof(ShowsSkillchains),
+                              nameof(ShowsViewed))]
     private string section;
 
     public const string DamageSection = "Damage", HealingSection = "Healing", ViewSection = "View", CompareSection = "Compare";
@@ -95,6 +108,12 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Include Skillchains is offered: over damage, and in Compare,
     /// whose runs it counts as the live sections do.</summary>
     public bool ShowsSkillchains => IsDamage || IsCompare;
+
+    /// <summary>The View section is on screen with a parse open: the command
+    /// bar's first group is that parse (its tag, its name, Open another and
+    /// Close) where the live sections have Start and Pause, and the side it
+    /// shows (Damage | Healing) leads the section's own group.</summary>
+    public bool ShowsViewed => Viewing;
 
     /// <summary>Ctrl+Shift+S: Compare's runs change places. Nothing elsewhere.</summary>
     [RelayCommand]
@@ -815,8 +834,8 @@ public sealed partial class MainViewModel : ObservableObject
         // when the session's state changes: on every other beat this is the
         // value it already had, and nothing is told or redrawn.
         Tag = View.Tag;
-        (ClockLabel, ClockText, ClockTenths, ClockNote) = BandClock(DamageRange, secs * 1000, s, now);
-        (HealClockLabel, HealClockText, HealClockTenths, HealClockNote) = BandClock(HealingRange, healSecs * 1000, s, now);
+        (ClockLabel, ClockText, ClockTenths, ClockNote) = BandClock(DamageRange, secs * 1000, s, now, Viewing);
+        (HealClockLabel, HealClockText, HealClockTenths, HealClockNote) = BandClock(HealingRange, healSecs * 1000, s, now, Viewing);
         bool replay = Viewing && Shown.Replayed;
         TotalNote = totalShare + (DamageRange != null ? InRange
             : SessionText.TotalNote(s, agg is { Actors.Count: > 0 }, Viewing, replay: replay));

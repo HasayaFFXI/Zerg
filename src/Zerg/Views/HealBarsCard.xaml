@@ -6,7 +6,7 @@
   <UserControl.Resources>
     <!-- Character, Job, then ten figures: the widths the design draws them
          at in a table 1,340 wide, as shares. The heading and every row share
-         them. The Healing % column is wide enough for the small bar an
+         them. The Share column is wide enough for the small bar an
          unshaded row has beside its figure, so there is one set. -->
     <sys:String x:Key="Columns">190*,100*,104*,105*,96*,96*,115*,112*,96*,96*,104*,124*</sys:String>
 
@@ -39,15 +39,8 @@
         </Trigger>
       </Style.Triggers>
     </Style>
-    <!-- A column's heading in the strip: small capitals, set against the
-         column's right-hand end as its figures are. -->
-    <Style x:Key="StripHead" TargetType="v:Caps" BasedOn="{StaticResource GroupCaps}">
-      <Setter Property="Tracking" Value="0.6"/>
-      <Setter Property="HorizontalAlignment" Value="Right"/>
-      <Setter Property="Margin" Value="4,0,2,0"/>
-    </Style>
     <Style x:Key="StripCell" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="Padding" Value="4,0,2,0"/>
       <Setter Property="TextAlignment" Value="Right"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -62,7 +55,7 @@
     <!-- The job beside the name: quieter than the name (and gone where
          there is none to show, as any badge). -->
     <Style x:Key="StripJob" TargetType="TextBlock" BasedOn="{StaticResource Badge}">
-      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="FontSize" Value="{StaticResource CaptionSize}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text2Brush}"/>
     </Style>
 
@@ -87,8 +80,16 @@
                               ToolTip="{Binding TickName}" AutomationProperties.Name="{Binding TickName}"/>
                 <Path x:Name="Caret" Style="{StaticResource RowCaret}" Margin="1,0,5,0"/>
                 <Rectangle x:Name="Swatch" Style="{StaticResource Swatch}" Fill="{Binding Swatch}" Margin="0,0,6,0"/>
-                <TextBlock x:Name="Name" Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis"
-                           VerticalAlignment="Center"/>
+                <TextBlock x:Name="Name" Text="{Binding Name}" FontSize="{StaticResource BodySize}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center">
+                  <!-- A row that opens is SemiBold, as the Heals table's are; a
+                       row under a heading is not (the trigger below). -->
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="FontWeight" Value="SemiBold"/>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
               </DockPanel>
               <TextBlock Text="{Binding Job}" Style="{StaticResource JobCell}" ToolTip="{Binding JobTip}"
                          Visibility="{Binding ShowJob, Converter={StaticResource Visible}}"/>
@@ -122,6 +123,7 @@
         <DataTrigger Binding="{Binding Nested}" Value="True">
           <Setter TargetName="NameCell" Property="Margin" Value="30,0,8,0"/>
           <Setter TargetName="Caret" Property="Visibility" Value="Collapsed"/>
+          <Setter TargetName="Name" Property="FontWeight" Value="Normal"/>
         </DataTrigger>
         <!-- A target's heading. -->
         <MultiDataTrigger>
@@ -216,41 +218,41 @@
            BarsCard.xaml says how). -->
       <StackPanel Style="{StaticResource StripRoom}" v:ColumnSet.Table="{Binding HealersColumns}"
                   Visibility="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}, Converter={StaticResource Visible}}">
-        <TextBlock Text="{Binding HealEmptyText}" Style="{StaticResource Label}" FontSize="12" Margin="13,8,13,0"
+        <TextBlock Text="{Binding HealEmptyText}" Style="{StaticResource Label}" FontSize="{StaticResource BodySize}" Margin="13,8,13,0"
                    Visibility="{Binding HasHealers, Converter={StaticResource Hidden}}"/>
         <v:Cells Style="{StaticResource Strip}" Height="{StaticResource HitRowHeight}" Margin="3,0" v:ColumnDrag.On="True"
                  Visibility="{Binding HasHealers, Converter={StaticResource Visible}}">
-          <v:Caps Text="CHARACTER" Style="{StaticResource StripHead}" HorizontalAlignment="Left" Margin="10,0,4,0"/>
+          <TextBlock Text="Character" Style="{StaticResource StripHead}" HorizontalAlignment="Left" Margin="10,0,4,0"/>
           <Border/>
           <Border Background="Transparent" ToolTip="Everything this character healed">
-            <v:Caps Text="HEALING" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Healing" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="This character's healing out of the whole party's">
-            <v:Caps Text="%" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="%" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Healing divided by the session clock">
-            <v:Caps Text="HPS" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="HPS" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="One per cast, however many people it reached">
-            <v:Caps Text="CASTS" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Casts" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Healing divided by casts" AutomationProperties.Name="Average per cast">
-            <v:Caps Text="AVG" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Avg" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="{StaticResource MpTip}">
-            <v:Caps Text="MP SPENT" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="MP Spent" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="{StaticResource PerMpTip}">
-            <v:Caps Text="HP/MP" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="HP/MP" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="{StaticResource OvercureTip}" AutomationProperties.Name="Overcure">
-            <v:Caps Text="OVER" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Over" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="{StaticResource OvercurePctTip}" AutomationProperties.Name="Overcure %">
-            <v:Caps Text="OVER %" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Over %" Style="{StaticResource StripHead}"/>
           </Border>
           <Border Background="Transparent" ToolTip="Everything this character's pet healed. Part of Healing" AutomationProperties.Name="Pet healing">
-            <v:Caps Text="PET" Style="{StaticResource StripHead}"/>
+            <TextBlock Text="Pet" Style="{StaticResource StripHead}"/>
           </Border>
         </v:Cells>
         <ItemsControl ItemsSource="{Binding HealStrip}" Focusable="False">
@@ -268,12 +270,12 @@
                       Visibility="{Binding IsOwner, Converter={StaticResource Visible}}"/>
                 <v:Cells Style="{StaticResource Strip}">
                   <DockPanel LastChildFill="False" Margin="10,0,4,0">
-                    <TextBlock x:Name="Name" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center"
+                    <TextBlock x:Name="Name" Text="{Binding Name}" FontSize="{StaticResource BodySize}" VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding Job}" Style="{StaticResource StripJob}"/>
                   </DockPanel>
                   <Border/>
-                  <TextBlock Text="{Binding Healing}" Style="{StaticResource StripCell}" FontSize="12" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Healing}" Style="{StaticResource StripCell}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold"/>
                   <v:SmallBar For="Character" Length="36" Inset="8" Value="{Binding Fraction}" Fill="{Binding Edge}">
                     <TextBlock Text="{Binding Share}" Style="{StaticResource StripCell}"/>
                   </v:SmallBar>
@@ -305,9 +307,11 @@
            hidden (v:ColumnSet). -->
       <Grid v:ColumnSet.Table="{Binding HealersColumns}"
             Visibility="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}, Converter={StaticResource Hidden}}">
-        <TextBlock Text="{Binding HealEmptyText}" Style="{StaticResource Label}" FontSize="12" Margin="0,18,0,8"
-                   HorizontalAlignment="Center" VerticalAlignment="Top"
-                   Visibility="{Binding HasHealers, Converter={StaticResource Hidden}}"/>
+  <StackPanel Style="{StaticResource EmptyBlock}"
+                  Visibility="{Binding HasHealers, Converter={StaticResource Hidden}}">
+        <TextBlock Text="{Binding HealEmptyText}" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Each caster’s healing, casts and MP appear here as they heal." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
         <!-- Sideways, the table scrolls only in a pane too narrow for its
              columns. -->
@@ -362,7 +366,7 @@
                              ToolTip="Every cure, waltz and healing ability this character used, and everything their pet healed"/>
                 </v:SortHead>
                 <v:SortHead Column="share">
-                  <TextBlock Text="Healing %" Style="{StaticResource Head}"
+                  <TextBlock Text="Share" Style="{StaticResource Head}"
                              ToolTip="This character's healing out of the whole party's"/>
                 </v:SortHead>
                 <v:SortHead Column="hps">
@@ -399,7 +403,7 @@
                  under it, a row under one to tick its box; the boxes
                  isolate, and while anything is isolated the rows none of
                  which counts are dimmed, with their own figures. The
-                 Healing % has a small bar beside it only while the row is
+                 Share has a small bar beside it only while the row is
                  not shaded. -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           v:WheelChain.On="True" Focusable="False">
@@ -418,7 +422,7 @@
               <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>
               <v:Cells Widths="{StaticResource Columns}" Margin="0,1,14,0">
                 <TextBlock Text="Party" Style="{StaticResource CellText}" Padding="12,0,8,0" FontWeight="SemiBold"/>
-                <TextBlock Text="{Binding HealParty.Count}" Style="{StaticResource CellText}" FontSize="11"
+                <TextBlock Text="{Binding HealParty.Count}" Style="{StaticResource CellText}" FontSize="{StaticResource SmallSize}"
                            Foreground="{DynamicResource Text3Brush}" Background="Transparent"
                            ToolTip="The characters listed above"
                            Visibility="{Binding ShowJob, Converter={StaticResource Visible}}"/>

@@ -109,7 +109,7 @@ public sealed partial class MainViewModel
         int n = agg.Actors.Count;
         bool isolated = c.Scope.Count > 0;
         TotalText = Format.Int(agg.Total);
-        DpsNote = isolated ? "no rate for a target" : n > 0 ? n + " character" + (n == 1 ? "" : "s") : None;
+        DpsNote = isolated ? "no rate for a target" : n > 0 ? n + " dealt damage" : None;
 
         // Nothing before the clock starts. The rows are the ones the
         // cumulative chart is drawn from, so the bars add up to its lines.
@@ -569,8 +569,8 @@ public sealed partial class MainViewModel
         OverviewNote = OverviewOn
             ? "Isolated: " + Who() + (targets.Count > 0 ? " at " + At() : "")
             : OverviewByTarget
-                ? "Party damage dealt to each target name. Select one for its characters, and tick to isolate"
-                : "Total dealt since the session started. Select a character for their targets, and tick to isolate";
+                ? "Party damage by target · select one for its characters, tick to isolate"
+                : "Total dealt this session · select a character for their targets, tick to isolate";
     }
 
     /// <summary>The Overview's Clear: every character and every target count again.</summary>
@@ -876,7 +876,15 @@ public sealed partial class MainViewModel
                 row.Job = JobBadge(a.Name);
                 row.Hits = Format.Int(a.Hits);
                 row.Misses = a.Misses != 0 ? Format.Int(a.Misses) : None;
+                // Their figures over every action, so no cell is left blank:
+                // accuracy over every use, and their average, least and
+                // greatest hit of any kind.
+                row.AccuracyRate = Tried(a);
+                row.Accuracy = Percent(row.AccuracyRate);
                 row.Total = Format.Int(a.Total);
+                row.Avg = a.Hits != 0 ? Format.Int(a.Avg) : None;
+                row.Min = a.Hits != 0 ? Format.Int(a.Min) : None;
+                row.Max = a.Hits != 0 ? Format.Int(a.Max) : None;
                 row.Share = Format.Num(a.Share * 100, 1) + "%";
                 row.Open = openActions.Contains(a.Name);
                 row.Label = "Actions of " + NameOf(a.Name);
@@ -969,7 +977,7 @@ public sealed partial class MainViewModel
                    Dot + Format.Int(d.Total) + " total damage";
         // The same question the per-character table's Accuracy asks, so
         // drilling into "Attack" agrees with that cell.
-        var tiles = DrillTiles(d, new StatTile("Accuracy", Format.Num(d.Accuracy * 100, 0) + "%"));
+        var tiles = DrillTiles(d, new StatTile("Accuracy", Format.Num(d.Accuracy * 100, 1) + "%"));
         var caption = DrillCaption("Damage distribution", d) +
                       (d.Crits != 0 ? Dot + Format.Num(d.CritRate * 100, 0) + "% crit" : "") +
                       (d.Bursts != 0 ? Dot + d.Bursts.ToString(CultureInfo.InvariantCulture) + " magic burst" : "");

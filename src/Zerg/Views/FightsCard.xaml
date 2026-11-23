@@ -19,7 +19,7 @@
       <Setter Property="Margin" Value="0,0,0,1"/>
     </Style>
     <Style x:Key="Pick" TargetType="Button" BasedOn="{StaticResource SidePick}">
-      <Setter Property="Height" Value="{StaticResource SubRowHeight}"/>
+      <Setter Property="Height" Value="{StaticResource ListRowHeight}"/>
     </Style>
     <!-- The clock at the kill: quieter than the figures, read down the edge. -->
     <Style x:Key="When" TargetType="TextBlock" BasedOn="{StaticResource FigQuiet}">
@@ -55,7 +55,7 @@
     <!-- One of the party who died, between the kills around it: who, in
          Crit. The event file says nothing more, so neither does the line. -->
     <DataTemplate DataType="{x:Type z:DeathRow}">
-      <Border Height="{StaticResource SubRowHeight}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+      <Border Height="{StaticResource ListRowHeight}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
               Background="Transparent" ToolTip="{Binding Tip}" SnapsToDevicePixels="True">
         <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,0">
           <TextBlock Text="{Binding When}" Style="{StaticResource When}"/>
@@ -95,9 +95,11 @@
       </StackPanel>
     </v:Pane.Tools>
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="No kills yet" Style="{StaticResource Label}" FontSize="12"
-                 Margin="12,18,12,8" HorizontalAlignment="Center"
-                 Visibility="{Binding HasFights, Converter={StaticResource Hidden}}"/>
+      <StackPanel DockPanel.Dock="Top" Style="{StaticResource EmptyBlock}"
+                  Visibility="{Binding HasFights, Converter={StaticResource Hidden}}">
+        <TextBlock Text="No kills yet" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Each monster the party kills appears here, newest first; select one to isolate its fight." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
       <Grid v:Shed.Full="{StaticResource Columns}" v:ColumnSet.Table="{Binding FightsColumns}"
             Visibility="{Binding HasFights, Converter={StaticResource Visible}}">
@@ -108,7 +110,7 @@
         </Grid.RowDefinitions>
         <!-- A heading is dragged to move its column (v:ColumnDrag); the
              clock stays first. -->
-        <Grid Height="{StaticResource SubRowHeight}">
+        <Grid Height="{StaticResource ListRowHeight}">
           <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1" v:ColumnDrag.On="True">
             <TextBlock Text="When" Style="{StaticResource Head}" Padding="0,0,8,0"
                        ToolTip="The session clock at the killing blow"/>
@@ -129,7 +131,7 @@
           </ScrollViewer>
         </Grid>
         <!-- The kills together, on the raised surface, as a Party line is. -->
-        <Grid Grid.Row="2" Height="{StaticResource SubRowHeight}" Background="{DynamicResource Bg2Brush}"
+        <Grid Grid.Row="2" Height="{StaticResource ListRowHeight}" Background="{DynamicResource Bg2Brush}"
               ToolTip="{Binding FightsTip}">
           <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>
           <v:Cells Widths="{StaticResource Columns}" Margin="0,1,14,0">

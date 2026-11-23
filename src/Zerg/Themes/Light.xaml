@@ -147,17 +147,16 @@
        under it. -->
   <SolidColorBrush x:Key="ChartSurfaceBrush" Color="{StaticResource Bg1}"/>
 
-  <!-- The two runs of a comparison, A and B, as installed: blue for the
-       baseline, orange for the run compared with it, each a step deeper
-       than the dark theme's, for a white page. They say which run a mark
+  <!-- The two runs of a comparison, A and B, as installed: teal for the
+       baseline, violet for the run compared with it (Dark.xaml says why),
+       each a step deeper than the dark theme's, for a white page. They say which run a mark
        belongs to and nothing else; a character's swatch keeps the
        character's own colour. Each is the user's to set (settings.json:
        runA, runB), so these are colours only: the brushes a run is drawn
        with (RunABrush, RunABandBrush, RunAInkBrush and B's three) are made
        by AppTheme from whichever colour is in use, and are not in this
-       file. The values are those of the first two fallback slots, which
-       this theme's pair has always been. -->
-  <Color x:Key="RunA">#2A78D6</Color>
-  <Color x:Key="RunB">#C94F18</Color>
+       file. -->
+  <Color x:Key="RunA">#0E8C80</Color>
+  <Color x:Key="RunB">#6A4AD9</Color>
 
 </ResourceDictionary>

@@ -66,7 +66,7 @@ public sealed class GapLayout
         return new GapLayout
         {
             Stretches = stretches, ZeroY = zero, Left = left, Right = right, Top = top, Bottom = bottom, Times = ticks,
-            Values = [new GapTick(Y(scale), "+" + Format.Compact(scale)), new GapTick(zero, "0"), new GapTick(Y(-scale), "−" + Format.Compact(scale))],
+            Values = [new GapTick(Y(scale), "+" + Format.Axis(scale)), new GapTick(zero, "0"), new GapTick(Y(-scale), "−" + Format.Axis(scale))],
         };
     }
 

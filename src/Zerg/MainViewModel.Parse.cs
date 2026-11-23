@@ -48,7 +48,8 @@ public sealed partial class MainViewModel
 
     /// <summary>A parse is open in the View section, whichever section is on screen.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(ShowsParse), nameof(FillsPage), nameof(HideNamesTip), nameof(ShowsSkillchains))]
+    [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(ShowsParse), nameof(FillsPage), nameof(HideNamesTip), nameof(ShowsSkillchains),
+                              nameof(ShowsViewed))]
     private bool hasParse;
 
     /// <summary>The parse whose tab is picked: what the View section's band

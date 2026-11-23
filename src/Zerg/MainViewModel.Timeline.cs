@@ -99,9 +99,10 @@ public sealed partial class MainViewModel
 
     /// <summary>A band's clock: the session's, or over a range its length,
     /// called "Range", with the range dragged under it.</summary>
-    static (string Label, string Text, string Tenths, string Note) BandClock(ClockRange? pick, double ms, Session s, double now) =>
+    static (string Label, string Text, string Tenths, string Note) BandClock(ClockRange? pick, double ms, Session s, double now,
+                                                                            bool imported) =>
         pick is null
-            ? ("Elapsed", SessionText.Stopwatch(s, now), SessionText.Tenths(s, now), SessionText.ClockNote(s))
+            ? ("Elapsed", SessionText.Stopwatch(s, now), SessionText.Tenths(s, now), SessionText.ClockNote(s, imported))
             : ("Range", Format.Stopwatch(ms), Format.Tenths(ms), pick.Text);
 
     /// <summary>Kills an hour of the Healing section's range, as the beat writes it.</summary>
