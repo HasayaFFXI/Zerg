@@ -368,6 +368,67 @@ public sealed partial class CompareViewModel : ObservableObject
         if (sheet != null) DrawPace(sheet);
     }
 
+    // ----------------------------------------------------------------- range
+
+    /// <summary>A stretch dragged across the Timeline (or the Gap view), on
+    /// its one clock: milliseconds from each run's first hit. Both runs are
+    /// cut to it, in Damage and Healing alike (RULES.md, "Compare"); null for
+    /// the whole runs. Goes when a side takes another run. Never saved.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRange), nameof(RangeText))]
+    private ClockRange? range;
+
+    public bool HasRange => Range != null;
+    /// <summary>"00:08.0 – 00:14.2", in the Timeline's heading.</summary>
+    public string RangeText => Range?.Text ?? "";
+
+    /// <summary>A range dragged across the chart: measured as the drag goes
+    /// (at most every <see cref="RangeGap"/>), and at once when it is let go.</summary>
+    [RelayCommand]
+    void PickRange(Charts.RangePick? pick)
+    {
+        if (pick == null || (!pick.Settled && pick.Range == Range)) return;
+        Range = pick.Range;
+        if (pick.Settled) Log.Write($"compare range {pick.Range.Text}");
+        RedrawSoon(now: pick.Settled);
+    }
+
+    /// <summary>Reset range, or a click outside it: the whole runs again.</summary>
+    [RelayCommand]
+    void WholeRange()
+    {
+        if (Range == null) return;
+        Range = null;
+        Log.Write("compare range cleared");
+        Redraw();
+    }
+
+    static readonly TimeSpan RangeGap = TimeSpan.FromMilliseconds(250);
+    DateTime redrawnAt;
+    DispatcherTimer? rangeTimer;
+
+    /// <summary>A redraw now, or as soon as <see cref="RangeGap"/> has gone by
+    /// since the last: a drag hands on a range at every step.</summary>
+    void RedrawSoon(bool now)
+    {
+        var since = DateTime.UtcNow - redrawnAt;
+        if (now || since >= RangeGap)
+        {
+            rangeTimer?.Stop();
+            redrawnAt = DateTime.UtcNow;
+            Redraw();
+            return;
+        }
+        if (rangeTimer is { IsEnabled: true }) return;
+        if (rangeTimer == null)
+        {
+            rangeTimer = new DispatcherTimer(DispatcherPriority.Normal);
+            rangeTimer.Tick += (_, _) => RedrawSoon(now: true);
+        }
+        rangeTimer.Interval = RangeGap - since;
+        rangeTimer.Start();
+    }
+
     /// <summary>The Heals pane's tab. Not saved.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HealsBySpellOn), nameof(HealsByCasterOn), nameof(HealsByTargetOn))]
@@ -612,6 +673,8 @@ public sealed partial class CompareViewModel : ObservableObject
         healPairs.Clear();
         drill = null;
         lastA = lastB = default;
+        // A range is on the clock of the runs it was picked over.
+        Range = null;
         TargetFilter.Reset();
         TypeFilter.Reset();
         CharacterFilter.Reset();
@@ -735,13 +798,14 @@ public sealed partial class CompareViewModel : ObservableObject
         Matches = matches.Count > 0 ? new Dictionary<string, string>(matches, StringComparer.Ordinal) : null,
         ScopeA = A.Scope,
         ScopeB = B.Scope,
+        Range = Range,
     };
 
     static string KeyOf(CompareOptions o) =>
         string.Join("|", o.ByJob, o.Skillchains, string.Join(",", o.Targets ?? new HashSet<string>()),
                     string.Join(",", o.Types ?? new HashSet<string>()), string.Join(",", o.Characters ?? new HashSet<string>()),
                     string.Join(",", (o.Matches ?? new Dictionary<string, string>()).Select(p => p.Key + ">" + p.Value)),
-                    o.ScopeA, o.ScopeB);
+                    o.ScopeA, o.ScopeB, o.Range is { } r ? r.From + "-" + r.To : "");
 
     /// <summary>Measures both runs again (off the UI thread) and draws them.</summary>
     internal async void Redraw()

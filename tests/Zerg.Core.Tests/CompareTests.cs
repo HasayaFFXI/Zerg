@@ -500,6 +500,76 @@ public class CompareTests
         Assert.Equal(("Olivia", 15_000d), (p.DeathsB.Single().Name, p.DeathsB.Single().At));
     }
 
+    // ------------------------------------------------------------- a range
+
+    [Fact]
+    public void A_range_cuts_both_runs_to_it_each_over_its_own_clock()
+    {
+        // From each run's first hit: A's rows at 0, 4, 10 s; B's at 0, 3, 7, 25 s.
+        var a = Run(60, Lines.Hit(10, "Hasaya", 100), Lines.Hit(14, "Hasaya", 200), Lines.Hit(20, "Hasaya", 400));
+        var b = Run(60, Lines.Hit(5, "Hasaya", 100), Lines.Hit(8, "Hasaya", 50), Lines.Hit(12, "Hasaya", 70),
+                        Lines.Hit(30, "Hasaya", 1000));
+        var s = Sheet(a, b, new CompareOptions { Range = new ClockRange(3000, 11000) });
+
+        // Each clock runs from the first row in the range to the last.
+        Assert.Equal((600d, 6d, 100d), (s.A.Total, s.A.Duration, s.A.Dps));
+        Assert.Equal((120d, 4d, 30d), (s.B.Total, s.B.Duration, s.B.Dps));
+        Assert.Equal("Range", s.DamageBand.Single(c => c.Key == "length").Label);
+        Assert.Equal("Length", Sheet(a, b).DamageBand.Single(c => c.Key == "length").Label);
+    }
+
+    [Fact]
+    public void Under_a_range_the_chart_stays_whole()
+    {
+        var a = Run(60, Lines.Hit(10, "Hasaya", 100), Lines.Hit(14, "Hasaya", 200), Lines.Hit(20, "Hasaya", 400));
+        var whole = Sheet(a, a).DamagePace;
+        var cut = Sheet(a, a, new CompareOptions { Range = new ClockRange(3000, 5000) }).DamagePace;
+
+        Assert.Equal(whole.Times, cut.Times);
+        Assert.Equal(whole.A, cut.A);
+        Assert.Equal(700, cut.B.Where(double.IsFinite).Last());
+    }
+
+    [Fact]
+    public void A_kill_is_in_a_range_when_its_killing_blow_is_and_a_death_when_its_time_is()
+    {
+        // From the first hit: Tiger's killing blow at 8 s, Olivia dead at 15 s, Crab's at 20 s.
+        var a = Run(60, Swing(10, "Hasaya", 100, "Tiger", 1), Swing(18, "Hasaya", 100, "Tiger", 1), Kill(20, "Tiger", 1),
+                        Death(25, "Olivia"), Swing(30, "Hasaya", 50, "Crab", 2), Kill(31, "Crab", 2));
+        var s = Sheet(a, a, new CompareOptions { Range = new ClockRange(9000, 25000) });
+
+        // Measured from the only row in it, at 20 s: Olivia's death is before that.
+        Assert.Equal(["Crab"], s.A.Killed.Select(f => f.Target));
+        Assert.Empty(s.A.Kills.Deaths);
+        Assert.Equal(["Crab"], s.Tally.Select(l => l.Name));
+        // The chart marks every kill and death of the run.
+        Assert.Equal(2, s.DamagePace.KillsA.Count);
+        Assert.Single(s.DamagePace.DeathsA);
+    }
+
+    [Fact]
+    public void A_heal_is_in_a_range_when_it_is_before_the_last_damage_row_in_it()
+    {
+        // From the first hit: hits at 0, 4 and 15 s; heals at 2 and 10 s.
+        var a = Run(60, Lines.Hit(10, "Hasaya", 100), Lines.Heal(12, "Mage", 300), Lines.Hit(14, "Hasaya", 100),
+                        Lines.Heal(20, "Mage", 500), Lines.Hit(25, "Hasaya", 100));
+        var s = Sheet(a, a, new CompareOptions { Range = new ClockRange(0, 5000) });
+
+        Assert.Equal(300, s.A.Heal.Total);
+        Assert.Equal(800, s.HealPace.A.Where(double.IsFinite).Last());
+    }
+
+    [Fact]
+    public void A_range_with_no_row_in_it_counts_nothing()
+    {
+        var a = Run(60, Lines.Hit(10, "Hasaya", 100), Lines.Hit(14, "Hasaya", 200));
+        var s = Sheet(a, a, new CompareOptions { Range = new ClockRange(20_000, 30_000) });
+
+        Assert.Equal((0d, 0d, true), (s.A.Total, s.A.Duration, s.A.Ranged));
+        Assert.Null(s.A.Cut);
+        Assert.Equal(300, s.DamagePace.A.Where(double.IsFinite).Last());
+    }
+
     // ------------------------------------------------------------- healing
 
     /// <summary>A Cure IV of <paramref name="hp"/> by <paramref name="mage"/>

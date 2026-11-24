@@ -11,8 +11,12 @@ namespace Zerg.Charts;
 /// the better colour where B is ahead and the worse where it is behind. At the
 /// line's end, which run is ahead, by its name. Where everything goes is
 /// <see cref="GapLayout"/>'s; this only paints it.
+///
+/// <para>A range is picked on it as on the Timeline beside it
+/// (<see cref="RangeChart"/>), on the same clock, so the range picked on
+/// either is lit on both.</para>
 /// </summary>
-public sealed class GapChart : Chart
+public sealed class GapChart : RangeChart
 {
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(nameof(Model), typeof(GapModel),
         typeof(GapChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -22,10 +26,11 @@ public sealed class GapChart : Chart
     public static readonly DependencyProperty ZeroInkProperty = RegisterInk(nameof(ZeroInk), typeof(GapChart));
 
     readonly DrawingVisual plot = new();
+    GapLayout? layout;
 
     public GapChart()
     {
-        Layers(plot);
+        Layers(plot, RangeLayer);
         SetResourceReference(AheadInkProperty, "LiveBrush");
         SetResourceReference(BehindInkProperty, "CritBrush");
         SetResourceReference(ZeroInkProperty, "Line3Brush");
@@ -36,7 +41,19 @@ public sealed class GapChart : Chart
     public Brush BehindInk { get => Get(BehindInkProperty); set => SetValue(BehindInkProperty, value); }
     public Brush ZeroInk { get => Get(ZeroInkProperty); set => SetValue(ZeroInkProperty, value); }
 
+    protected override PickSpan? Span =>
+        layout is { } l ? new PickSpan(new Box(l.Left, l.Top, l.Right - l.Left, l.Bottom - l.Top), 0, l.End) : null;
+
+    protected override double Below => 4;
+
     protected override void Paint(double w, double h)
+    {
+        layout = null;
+        PaintGap(w, h);
+        DrawRange();
+    }
+
+    void PaintGap(double w, double h)
     {
         using var dc = plot.RenderOpen();
         if (w < 1 || h < 1) return;
@@ -45,7 +62,7 @@ public sealed class GapChart : Chart
             DrawEmpty(dc, w, h, "Nothing to compare");
             return;
         }
-        var l = GapLayout.Compute(m.Times, m.Gap, w, h);
+        var l = layout = GapLayout.Compute(m.Times, m.Gap, w, h);
 
         var grid = Hairline(GridInk);
         foreach (var v in l.Values)

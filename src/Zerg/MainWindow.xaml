@@ -346,52 +346,40 @@
         <Border DockPanel.Dock="Left" Style="{StaticResource GroupRule}" Margin="16,0,9,1"/>
 
         <!-- Which section is on screen. Not the Settings page: the gear is
-             lit for that, and no tab is picked. The last of them, View, is
-             there only while it has something to show: a parse open, or
-             the section itself on screen with none. -->
+             lit for that, and no tab is picked. Parse is the session, its
+             damage or its healing, switched on the command bar as a View
+             tab's side is; it opens on the side it showed last. View and
+             Replay are always there: their tabs are pages, where a parse is
+             opened or dropped, or an event file replayed, and each is lit
+             only there, not while a parse's tab is. -->
         <DockPanel HorizontalAlignment="Left" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0">
-          <RadioButton DockPanel.Dock="Left" Style="{StaticResource SectionTab}" GroupName="section" Content="Damage"
-                       IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=Damage}"
-                       ToolTip="The damage dealt in the session being measured"
-                       AutomationProperties.Name="Damage section" WindowChrome.IsHitTestVisibleInChrome="True"/>
-          <RadioButton DockPanel.Dock="Left" Style="{StaticResource SectionTab}" GroupName="section" Content="Healing"
-                       IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=Healing}"
-                       ToolTip="The healing done in the same session"
-                       AutomationProperties.Name="Healing section" WindowChrome.IsHitTestVisibleInChrome="True"/>
+          <RadioButton DockPanel.Dock="Left" Style="{StaticResource SectionTab}" GroupName="section" Content="Parse"
+                       IsChecked="{Binding ParsePage}"
+                       ToolTip="The session being measured: its damage or its healing"
+                       AutomationProperties.Name="Parse section" WindowChrome.IsHitTestVisibleInChrome="True"/>
+          <RadioButton DockPanel.Dock="Left" Style="{StaticResource SectionTab}" GroupName="section" Content="View"
+                       IsChecked="{Binding ViewPage}"
+                       ToolTip="Open a saved parse in a tab of its own. The session goes on being measured underneath"
+                       AutomationProperties.Name="View section" WindowChrome.IsHitTestVisibleInChrome="True"/>
           <RadioButton DockPanel.Dock="Left" Style="{StaticResource SectionTab}" GroupName="section" Content="Compare"
                        IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=Compare}"
                        ToolTip="Two saved parses side by side. The session goes on being measured underneath"
                        AutomationProperties.Name="Compare section" WindowChrome.IsHitTestVisibleInChrome="True"/>
+          <RadioButton DockPanel.Dock="Left" Style="{StaticResource SectionTab}" GroupName="section" Content="Replay"
+                       IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=Replay}"
+                       ToolTip="Read an addon event file into a tab of its own, crop it to the stretch wanted and export that as a parse. The session goes on being measured underneath"
+                       AutomationProperties.Name="Replay section" WindowChrome.IsHitTestVisibleInChrome="True"/>
 
           <!-- The parses open in the View section, a tab each, ruled off
-               from the three because they are not the session. A tab's
+               from the four because they are not the session. A tab's
                label is the parse's name; the mark after it closes that
-               parse. With none open, while the View section is on screen,
-               one tab stands for it, "View". Import, on the command bar,
-               opens a parse into a tab of its own. Each mark is written
-               before the tab it closes and reached after it. The tabs share
-               what room the bar has, and their names give way when it runs
-               out (v:TabStrip). -->
-          <DockPanel KeyboardNavigation.TabNavigation="Local">
-            <DockPanel.Style>
-              <Style TargetType="DockPanel">
-                <Setter Property="Visibility" Value="Collapsed"/>
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding HasParse}" Value="True">
-                    <Setter Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding IsView}" Value="True">
-                    <Setter Property="Visibility" Value="Visible"/>
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </DockPanel.Style>
+               parse. The View page opens a parse into a tab of its own.
+               Each mark is written before the tab it closes and reached
+               after it. The tabs share what room the bar has, and their
+               names give way when it runs out (v:TabStrip). -->
+          <DockPanel KeyboardNavigation.TabNavigation="Local"
+                     Visibility="{Binding HasParse, Converter={StaticResource Visible}}">
             <Border DockPanel.Dock="Left" Style="{StaticResource GroupRule}" Margin="2,0,5,1"/>
-            <RadioButton DockPanel.Dock="Left" Style="{StaticResource SectionTab}" GroupName="section" Content="View"
-                         IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=View}"
-                         Visibility="{Binding HasParse, Converter={StaticResource Hidden}}"
-                         ToolTip="Open a saved parse to look through. The session goes on being measured underneath"
-                         AutomationProperties.Name="View section" WindowChrome.IsHitTestVisibleInChrome="True"/>
             <ItemsControl ItemsSource="{Binding Parses}" Focusable="False" IsTabStop="False">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -432,8 +420,8 @@
 
     <!-- The command bar, one line in four zones that stand where they stand
          in every section: Session (Start and Pause; in View, the parse
-         that is open, and Open another and Close); File (Export, Import,
-         Replay: Export is there everywhere, greyed with the reason where
+         that is open, and Open another and Close); File (Export, Replay:
+         Export is there everywhere, greyed with the reason where
          there is nothing of the page's own to export); This section (in
          View and Compare the side shown, Damage | Healing, first; then the
          section's filters and Include Skillchains), the only zone that
@@ -539,49 +527,44 @@
             <!-- File. The parse on screen saved to a file: the session's, or
                  the one the View section has open. It wakes only while the
                  clock is stopped. On a page with no parse of its own
-                 (Compare, Settings) it stays where it is, greyed, and says
-                 why. -->
+                 (Compare, Replay, Settings) it stays where it is, greyed,
+                 and says why. An event file is replayed from the Replay
+                 tab. -->
             <Button Content="Export…" Command="{Binding ExportCommand}" ToolTipService.ShowOnDisabled="True"
-                    VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.Name="Export">
+                    VerticalAlignment="Center" AutomationProperties.Name="Export">
               <Button.Style>
                 <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                   <Setter Property="ToolTip" Value="{Binding ExportTip}"/>
                   <Style.Triggers>
                     <DataTrigger Binding="{Binding ShowsParse}" Value="False">
                       <Setter Property="IsEnabled" Value="False"/>
-                      <Setter Property="ToolTip" Value="Export saves a parse from the Damage or Healing section, or from a View tab. This page has none of its own"/>
+                      <Setter Property="ToolTip" Value="Export saves a parse from the Parse tab, or from a View tab. This page has none of its own"/>
                     </DataTrigger>
                   </Style.Triggers>
                 </Style>
               </Button.Style>
             </Button>
-            <!-- The way into the View section: opens a saved parse in a tab of
-                 its own and shows it. No face until pointed at: it stands
-                 beside Export and should not compete with it. -->
-            <Button Content="Import…" Command="{Binding ImportCommand}"
-                    ToolTip="Open a parse exported from Zerg in a tab of its own, to look through its damage and its healing. The session goes on being measured underneath"
-                    Style="{StaticResource GhostButton}" VerticalAlignment="Center"
-                    AutomationProperties.Name="Import"/>
-            <!-- An addon event file read whole into a tab of its own, to be
-                 cropped and exported: a press opens the newest files in
-                 the events folder, and Browse for any other (OnReplay). -->
-            <Button x:Name="ReplayButton" Click="OnReplay" Style="{StaticResource GhostButton}" VerticalAlignment="Center"
-                    Margin="6,0,0,0" Padding="12,0,10,0" ContextMenuService.IsEnabled="False"
-                    ToolTip="Read an addon event file into a tab of its own, crop it to the stretch wanted and export that as a parse. The session goes on being measured underneath"
-                    AutomationProperties.Name="Replay">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Replay" VerticalAlignment="Center"/>
-                <Path Style="{StaticResource MenuChevron}"
-                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-              </StackPanel>
-            </Button>
           </StackPanel>
 
           <Border Style="{StaticResource GroupRule}" Height="20" Margin="12,0,11,6" v:BarWrap.Rule="True"/>
 
-          <!-- This section. In View and in Compare it begins with the side on
-               screen, Damage | Healing: the View tab's own (each keeps its
-               side), and Compare's over both runs. -->
+          <!-- This section. In Parse, View and Compare it begins with the side
+               on screen, Damage | Healing: the session's (the Damage and
+               Healing sections, so these keep the sections' names to UI
+               Automation), the View tab's own (each keeps its side), and
+               Compare's over both runs. -->
+          <Border Style="{StaticResource SegmentGroup}" Margin="0,0,10,6" VerticalAlignment="Center"
+                  ToolTip="Look through the session's damage, or its healing"
+                  Visibility="{Binding IsParse, Converter={StaticResource Visible}}">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Style="{StaticResource Segment}" GroupName="parseMode" Content="Damage"
+                           IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=Damage}"
+                           AutomationProperties.Name="Damage section"/>
+              <RadioButton Style="{StaticResource Segment}" GroupName="parseMode" Content="Healing"
+                           IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=Healing}"
+                           AutomationProperties.Name="Healing section"/>
+            </StackPanel>
+          </Border>
           <Border Style="{StaticResource SegmentGroup}" Margin="0,0,10,6" VerticalAlignment="Center"
                   ToolTip="Look through the damage of this parse, or its healing"
                   Visibility="{Binding ShowsViewed, Converter={StaticResource Visible}}">
@@ -720,8 +703,8 @@
     <!-- The View section's band, under the command bar and never
          scrolling: the parse that is open and which side of it the figures
          and panes below are showing (they are the Damage and Healing
-         sections' own, drawn from the parse); or, with none open, the place
-         to open one. -->
+         sections' own, drawn from the parse). With none picked it is
+         empty, and the View page stands in the page below. -->
     <v:ViewCard Grid.Row="3" Visibility="{Binding IsView, Converter={StaticResource Visible}}"/>
 
     <!-- The Settings page's heading, in the band's place so it never
@@ -1171,6 +1154,12 @@
       </Grid>
     </v:PageStack>
     </v:PageView>
+
+    <!-- The View page (no parse picked) and the Replay page: over the page,
+         which has nothing of its own to show under them, each one column
+         centred in all of it (v:EmptyPage). -->
+    <v:OpenPage Grid.Row="4" Visibility="{Binding ViewPage, Converter={StaticResource Visible}}"/>
+    <v:ReplayCard Grid.Row="4" Visibility="{Binding IsReplay, Converter={StaticResource Visible}}"/>
 
     <!-- The status line: the session's dot, which file (in the face of a
          file name), how much of it and the session; and at the right-hand

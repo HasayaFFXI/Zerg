@@ -199,15 +199,16 @@ src/Zerg/               net10.0-windows WPF exe
   CompareRows           CompareRow, DeltaRow, LiveRow, BandItem: what Compare's rows bind to
   PickFilter            target / type / character filters and their tables
   PairPick              what one side of a pair is set to (Views/PairPicker draws it)
-  ReplayRange, ReplayMenu   a replay tab's range (Views/RangeBand, Charts/RangeStrip);
-                        the command bar's Replay menu
+  ReplayRange           a replay tab's range (Views/RangeBand, Charts/RangeStrip);
+                        the Replay page is Views/ReplayCard (.Replay lists its files)
   Rows, DrillView, ViewedParse, Panels, PanelWindow, TrayMenu, EventFeed, Settings,
   AppTheme, Inks, Debouncer, Log
   Views/                one UserControl per card, plus the panels Zerg lays out with
                         (Pane, SplitPanel, PageStack, FigureBand, TabStrip, ...);
                         CompareSection (runs band, figures), ComparePanes (its seven panes),
                         CompareLive (the live panel), CompareMarks (DeltaCell, DeltaBar, TickMark)
-  Charts/               chart elements that only paint (GapChart: Compare's Gap view)
+  Charts/               chart elements that only paint (GapChart: Compare's Gap view;
+                        RangeChart: a range dragged across a chart over time)
   Themes/               Dark.xaml, Light.xaml (tokens), Panel.xaml, Controls.xaml (every control's look)
   Native/               Win32: TaskDialog, WindowPlacement, Overlay, SingleInstance,
                         FileAssociation, HotKey, TrayIcon, Metronome, WindowFrame, InFront
@@ -242,14 +243,27 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   repaint, never a count or a new row. A drill-down's hit list takes new hits
   at the top.
 - **Sections.** `MainViewModel.Section`: Damage, Healing, View, Compare,
-  Settings (never saved). `IsDamage`/`IsHealing` mean those cards are on screen
-  (including View showing that side). View has a tab per opened parse
+  Replay, Settings (never saved; View and Replay aren't restored at a start).
+  The tabs are Parse, View, Compare, Replay: Parse (`ParsePage`, `IsParse`)
+  is Damage or Healing, switched by a Damage | Healing segment on the
+  command bar bound to `Section`, and opens on `parseSide`, the side shown
+  last. `IsDamage`/`IsHealing` mean those cards are on screen
+  (including View showing that side). The View tab is always there and is
+  the View page (`ViewPage`: View on screen, no parse picked), where parses
+  are opened or dropped (`Views/OpenPage`). The Replay tab is the Replay page
+  (`Views/ReplayCard`, `IsReplay`): the newest event files
+  (`EventFileList`, listed again on each visit), Browse and a drop zone; a
+  replay opens a View tab, and a refused one comes back to the page
+  (`ReplayFile`). Both pages stand in row 4 over the empty page, on
+  `Views/EmptyPage` (style `EmptyPage` in App.xaml: a centred column,
+  the whole page a drop target; a Group to UI Automation named by its
+  title); `ViewCard` is only the open parse's band. View has a tab per opened parse
   (`ViewedParse`, its own read-only `Tracker`); `live` is always fed, `Shown` is
   what's drawn. Each parse and the session keep their own drill-downs and
   filters (`looking`). A replay is a View tab too (`ViewedParse.Range`):
   `Tracker.Replaying`, filled once the file is read off the UI thread
   (`Load`), its session given again on each move of the range (`Crop`,
-  from `Replay.Crop`); a `.jsonl` opened or dropped there is replayed.
+  from `Replay.Crop`); a `.jsonl` opened or dropped on View is replayed too.
 - **Panes.** Each section's cards are `Views/Pane`s in a `Views/SplitPanel`,
   placed by a tree of splits (`Zerg.Core/Layout/SplitTree`, installed trees in
   `PaneLayouts`). Edits (drag a rule, fold, carry a pane by its heading) are
@@ -309,7 +323,11 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   outside the range raises `LineChart.ResetCommand` (Reset range). Export
   range is `Tracker.ExportRange` (cut as `Replay.Crop` cuts). Kept per
   parse in `Looking`, dropped when the session changes (`KeepRanges`).
-  Never saved. `RULES.md`, "A range on the Timeline".
+  Never saved. `RULES.md`, "A range on the Timeline". The drag itself is
+  `Charts/RangeChart`, the base of `LineChart` and `GapChart`. Compare has
+  one range for both runs (`CompareViewModel.Range` → `CompareOptions.Range`,
+  on the chart's clock from each run's first hit; `Measurement.Line*` keep
+  the chart whole), picked on either view, dropped by `Forget`.
 - **Filters.** Target, Type and Character (`PickFilter`) cut together;
   each list shows what the others leave. Characters are isolated by the
   Overview's tick boxes (`ActorRow.Ticked`, which set the character and
@@ -425,8 +443,10 @@ Under `%LOCALAPPDATA%\VibeXI\zerg\`:
      `MenuItem`.
    - Useful names: a pane is `Group '<title>'`; its heading has `Move <pane>`,
      `Fold <pane>`, `Pop out <pane>`; rules are `Divider between <a> and <b>`
-     (`set` moves one); tabs are `"Damage section"`, `"Healing section"`,
-     `"Compare section"`, `"View <file name>"`; the gear is `Settings`; a
+     (`set` moves one); tabs are `"Parse section"`, `"View section"`,
+     `"Compare section"`, `"Replay section"`, `"View <file name>"`; Parse's
+     segment is `"Damage section"` / `"Healing section"`; a Replay page row
+     is `"Replay <file name>"`; the gear is `Settings`; a
      character's actions open with `Actions of <character>`.
    - **UI Automation toggles a toggle without clicking it**: bind `IsChecked`
      and act on the change, never a `Click` handler or `Command`.
@@ -477,6 +497,9 @@ Under `%LOCALAPPDATA%\VibeXI\zerg\`:
 - **An inherited attached property reaches a nested table**: `Views/Shed` sets
   its answer outright.
 - **A figure wider than its cell is silently ellipsized.** Test long figures.
+- **A list's automation peers are kept by item**: a C# record in a list
+  that is replaced with equal records gets the old rows' peers, and its
+  controls vanish from UI Automation. List classes, not records.
 - **A record in a list is named to UI Automation by `ToString()`.** Text in a
   control's template is not a control to UI Automation (`Views/Pane` has its own
   peer). A custom peer must not claim to be a control unconditionally.

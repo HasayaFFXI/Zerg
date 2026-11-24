@@ -64,7 +64,7 @@ One line is one `(action, target, result)` row. A field of the wrong JSON type (
   and as milliseconds January 1970 to September 2001, when no addon wrote.
   Read as milliseconds such a file would be counted, dated 1970; refused,
   its lines are counted as unreadable on the status line, a replay of it
-  says "invalid format, check VibeXI version", and the Replay menu gives
+  says "invalid format, check VibeXI version", and the Replay page gives
   it no times. Smaller times are left alone: no addon writes them either,
   but neither are they a misread format.
 - The generator `tools/gen-test-events.py` must stay field for field what
@@ -949,7 +949,7 @@ the people a buff reached.
 - **An import is locked** (no Start, no Pause) and takes nothing from the live
   session, which goes on being read and measured underneath.
 - **An import lives in the View section** and is counted only while that
-  section is on screen. Damage and Healing are always the session; leaving
+  section is on screen. The Parse tab (Damage and Healing) is always the session; leaving
   View keeps the parse open for the way back.
 - **A file that is not a parse this Zerg reads is refused with one message**,
   whatever the reason (`ParseImportException.Invalid`): "Unable to load
@@ -1044,7 +1044,8 @@ cumulative chart), and that section counted over it alone (`ClockRange`,
   kills, deaths and delay, and nothing of healing; the Healing section's
   cuts heals and support, and nothing of damage. The Kills / Deaths cell is
   in both bands, and is of the range of the section on screen. Each View tab
-  has its own pair, kept with its filters. Never saved.
+  has its own pair, kept with its filters. Never saved. Compare has one of
+  its own, which cuts both its runs (see "Compare").
 - **Measured as a replay's range is**: its clock runs from the first row the
   session counts at or after its start to the last at or before its end
   (`ClockRange.Measure`), so the quiet either side of a drag is no time
@@ -1153,6 +1154,21 @@ the one pipeline (`Compare.Measure`) and set side by side (`CompareSheet`).
 - **One clock for the cumulative chart**: both runs from their own zero,
   each line ending where its run ends, with each run's kills on it. Gap
   is B − A on that clock, even about zero.
+- **A range picked on it cuts both runs** (`CompareOptions.Range`,
+  `Compare.Measure`'s `range`), dragged across either view, as a live
+  section's Timeline is (see "A range on the Timeline"): the same stretch
+  of that one clock in each run, from each run's first hit, measured as a
+  live range is, over every row the run counts whoever is isolated or
+  scoped, so each run's figures are over its own clock from the first row
+  in it to the last. One range for Damage and Healing: the mode only
+  changes which figures are shown, not the stretch they are of. Its
+  kills, deaths, heals and delay go by the live range's rules; a kill's
+  rate and healing in the Battle Log are its whole fight's, as its length
+  is. The lines, kills and deaths on the chart stay whole. The band's
+  Length is then called Range. It goes when a side takes another run (the
+  clock it was picked on is gone), not on a swap or a live side's
+  recount. No Export range: a range of two runs is no one parse. Never
+  saved.
 - **Deltas are totals: who did more, and with what.** Each character's
   damage (or healing) in each run and the change, coloured by which way it
   went; under them each action's change in total, B's average with its

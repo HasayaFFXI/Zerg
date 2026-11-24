@@ -83,7 +83,7 @@ public sealed record SessionView(
         if (imported)
         {
             string why = (replay ? "Viewing a replayed event file; its clock is the range picked over it."
-                                 : "Viewing a saved parse.") + " Switch to Damage or Healing to measure your own.";
+                                 : "Viewing a saved parse.") + " Switch to the Parse tab to measure your own.";
             return new SessionView("Start", why, StartLook.Locked, false, false,
                                    "Pause", why, SecondLook.Off, false, SessionLight.Held)
             {

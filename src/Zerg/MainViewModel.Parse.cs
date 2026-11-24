@@ -27,8 +27,8 @@ public sealed partial class MainViewModel
     /// coming back finds them still open.</summary>
     public ObservableCollection<ViewedParse> Parses { get; } = [];
 
-    /// <summary>The parse whose tab was picked last, or null with none open:
-    /// the one on screen while the View section is.</summary>
+    /// <summary>The parse whose tab was picked last: the one on screen while
+    /// the View section is. Null with none open, and on the View page.</summary>
     ViewedParse? viewed;
     DispatcherTimer? noteTimer;
 
@@ -97,14 +97,34 @@ public sealed partial class MainViewModel
     Task OpenParse() => Read(() => Picker?.Invoke());
 
     /// <summary>
-    /// Import, on the command bar: the way into the View section. It opens a
-    /// parse in a tab of its own and shows it. A parse already open is gone
-    /// back to by its tab.
+    /// The View page is on screen: the View tab's own, where a parse is
+    /// opened, dropped or replayed. No parse is picked there, so the session
+    /// is what floating panels show. The View tab is bound to it both ways,
+    /// as a parse's tab is to <see cref="ViewedParse.IsPicked"/>: checked, it
+    /// asks for the page; unchecked, it changes nothing.
     /// </summary>
-    [RelayCommand]
-    async Task Import()
+    public bool ViewPage
     {
-        if (await Read(() => Picker?.Invoke())) Section = ViewSection;
+        get => IsView && viewed == null;
+        set
+        {
+            if (value) ShowViewPage();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>To the View page, from another section or from a parse's tab.
+    /// The parses stay open in their tabs.</summary>
+    void ShowViewPage()
+    {
+        if (viewed != null)
+        {
+            viewed = null;
+            Picked();
+            // Within the section, what is counted changes hands all the same.
+            if (IsView) Recount();
+        }
+        if (!IsView) Section = ViewSection;
     }
 
     /// <summary>A file dropped on the section's card.</summary>
@@ -218,6 +238,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowsParse));
         OnPropertyChanged(nameof(FillsPage));
         OnPropertyChanged(nameof(HideNamesTip));
+        OnPropertyChanged(nameof(ShowsViewed));
+        OnPropertyChanged(nameof(ViewPage));
         MarkTabs();
     }
 
@@ -246,7 +268,7 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Closes a parse's tab: the mark on the tab, or the band's Close, which
     /// closes the one on screen. The tab after it is picked in its place, or
-    /// the one before; with none left the View section is empty. The
+    /// the one before; with none left, the View page is. The
     /// session was never touched.
     /// </summary>
     [RelayCommand]
@@ -307,10 +329,10 @@ public sealed partial class MainViewModel
         var s = Shown.Session;
         CanExport = Shown.CanExport;
         ExportTip = Shown.Replayed
-            ? CanExport ? "Save the range picked to a parse file another copy of Zerg can open with Import or in Compare"
+            ? CanExport ? "Save the range picked to a parse file another copy of Zerg can open from its View tab or in Compare"
               : viewed?.Range is { Reading: true } ? "Still reading the event file"
               : "Nothing to export — no party damage falls in the range picked"
-            : CanExport ? "Save this parse to a file another copy of Zerg can open with Import or in Compare"
+            : CanExport ? "Save this parse to a file another copy of Zerg can open from its View tab or in Compare"
             : s.StartedAt != null ? "Pause first — a parse is exported once its clock has stopped"
             : "Nothing to export yet — Start, then Pause, to export a pull";
     }

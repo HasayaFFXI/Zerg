@@ -1,0 +1,135 @@
+<UserControl x:Class="Zerg.Views.ReplayCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:Zerg.Views">
+  <UserControl.Resources>
+
+    <!-- A cell of a file's line: figures in step, cut short with an ellipsis. -->
+    <Style x:Key="Cell" TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+    </Style>
+    <Style x:Key="QuietCell" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+      <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+    </Style>
+
+  </UserControl.Resources>
+
+  <!-- The Replay page: the newest event files in the folder being followed,
+       in a card, a line each (whose, when, how long, how big), a press
+       replaying one in a tab of its own; and under it a place to drop or
+       browse for any other. Read again each time the page opens. The
+       column and its heading are v:EmptyPage's, as the View page's are.
+       Its data context is the MainViewModel. -->
+  <v:EmptyPage Glyph="&#xE768;" Title="Replay an event file" Replays="True"
+               Text="Read an addon event file into a tab of its own, crop it to the stretch wanted and export that as a parse. The session goes on being measured underneath.">
+    <StackPanel>
+      <Border Background="{DynamicResource Bg1Brush}" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1"
+              CornerRadius="8" SnapsToDevicePixels="True">
+        <StackPanel Margin="4">
+          <!-- The card's columns, its heading's and every line's: the play
+               mark, who, when, how long, how big. -->
+          <Grid Margin="10,6,10,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="18"/>
+              <ColumnDefinition Width="80"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="58"/>
+              <ColumnDefinition Width="62"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.ColumnSpan="3" Text="Recent event files" Style="{StaticResource Label}"/>
+            <TextBlock Grid.Column="3" Text="Length" Style="{StaticResource Label}" HorizontalAlignment="Right"/>
+            <TextBlock Grid.Column="4" Text="Size" Style="{StaticResource Label}" HorizontalAlignment="Right"/>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding EventFileList}" Focusable="False" IsTabStop="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel>
+                  <Rectangle Height="1" Fill="{DynamicResource Line2Brush}" Margin="6,0" SnapsToDevicePixels="True"/>
+                  <Button x:Name="Line" Style="{StaticResource GhostButton}" BorderBrush="Transparent" Height="32"
+                          Padding="10,0" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource Text1Brush}"
+                          Command="{Binding DataContext.ReplayFileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                          CommandParameter="{Binding Path}" ToolTip="{Binding Path}"
+                          AutomationProperties.Name="{Binding FileName, StringFormat=Replay {0}}">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="18"/>
+                        <ColumnDefinition Width="80"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="58"/>
+                        <ColumnDefinition Width="62"/>
+                      </Grid.ColumnDefinitions>
+                      <!-- The play mark: on the line under the pointer, or
+                           the one the keyboard is on. -->
+                      <TextBlock Text="&#xE768;" FontSize="10" Foreground="{DynamicResource AccentBrush}">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                            <Setter Property="Opacity" Value="0"/>
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                <Setter Property="Opacity" Value="1"/>
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                <Setter Property="Opacity" Value="1"/>
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                      <TextBlock Grid.Column="1" Text="{Binding Owner}" FontWeight="SemiBold" Style="{StaticResource Cell}"/>
+                      <TextBlock Grid.Column="2" Text="{Binding WhenText}" Margin="0,0,8,0">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Followed}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                      <TextBlock Grid.Column="3" Text="{Binding Length}" Style="{StaticResource QuietCell}"/>
+                      <TextBlock Grid.Column="4" Text="{Binding Size}" Style="{StaticResource QuietCell}"/>
+                    </Grid>
+                  </Button>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <!-- With no files, what the card says in their place. -->
+          <StackPanel>
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding NoEventFiles}" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <Rectangle Height="1" Fill="{DynamicResource Line2Brush}" Margin="6,0" SnapsToDevicePixels="True"/>
+            <TextBlock Text="{Binding NoEventFiles}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="10,9,10,9"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- The place for any other file: one line under the card, outlined
+           as the View page's is, whole and amber while a file is held over
+           the page. -->
+      <Grid Height="46" Margin="0,12,0,0">
+        <Rectangle Style="{StaticResource DropOutline}"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Text="&#xE898;" Style="{StaticResource Icon}" FontSize="13" Foreground="{DynamicResource Text3Brush}"
+                     Margin="0,0,8,0"/>
+          <TextBlock Text="Drop an event file (.jsonl) anywhere, or" Style="{StaticResource Label}"
+                     FontSize="{StaticResource BodySize}" VerticalAlignment="Center"/>
+          <Button Content="Browse…" Command="{Binding BrowseReplayCommand}" Height="26" Margin="10,0,0,0"
+                  ToolTip="Replay any event file (.jsonl)" AutomationProperties.Name="Browse for an event file to replay"/>
+        </StackPanel>
+      </Grid>
+      <v:Refusal Margin="0,12,0,0"/>
+    </StackPanel>
+  </v:EmptyPage>
+</UserControl>

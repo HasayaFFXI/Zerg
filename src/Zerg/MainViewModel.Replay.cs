@@ -1,31 +1,75 @@
 using System.Globalization;
 using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Zerg.Core;
 
 namespace Zerg;
 
-/// <summary>One of the newest event files, as the Replay menu lists it.</summary>
-/// <param name="Followed">The file the session is following now.</param>
-public sealed record EventFileEntry(string Path, string Owner, string When, string Length, string Size, bool Followed);
+/// <summary>One of the newest event files, as the Replay page lists it. A
+/// class, not a record: the list is made again each time the page opens, and
+/// a list's automation peers are kept by item, so a new line equal to an old
+/// one would be handed the old line's peer, whose row is gone.</summary>
+/// <param name="followed">The file the session is following now.</param>
+public sealed class EventFileEntry(string path, string owner, string when, string length, string size, bool followed)
+{
+    public string Path { get; } = path;
+    public string Owner { get; } = owner;
+    public string When { get; } = when;
+    public string Length { get; } = length;
+    public string Size { get; } = size;
+    public bool Followed { get; } = followed;
+
+    /// <summary>The file's own name, which UI Automation calls its line by.</summary>
+    public string FileName => System.IO.Path.GetFileName(Path);
+
+    /// <summary>When, and that the file being followed is still being written:
+    /// what it holds now.</summary>
+    public string WhenText => Followed ? (When.Length > 0 ? When + " · followed" : "being followed") : When;
+
+    public override string ToString() => FileName;
+}
 
 // Replay: an addon event file read whole into a View tab of its own, cropped
 // to the range wanted, and exported as a parse. The tab is a parse's in every
 // other way: its tracker is read only, it is counted and drawn by the code
-// that draws the session, and the session goes on underneath.
+// that draws the session, and the session goes on underneath. The Replay
+// page, the Replay tab's own, is where one is started.
 public sealed partial class MainViewModel
 {
-    /// <summary>How many event files the Replay menu lists.</summary>
+    /// <summary>How many event files the Replay page lists.</summary>
     const int RecentFiles = 8;
 
     /// <summary>Picks an event file off the disk, starting in the folder
     /// given. The main window supplies it.</summary>
     public Func<string, string?>? EventPicker { get; set; }
 
-    /// <summary>The newest event files in the folder being followed, for the
-    /// Replay menu: who, when, how long and how big. Read when the menu
-    /// opens, from each file's ends alone.</summary>
-    public IReadOnlyList<EventFileEntry> RecentEventFiles()
+    /// <summary>The newest event files in the folder being followed, as the
+    /// Replay page lists them. Read each time the page opens.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoEventFiles))]
+    private IReadOnlyList<EventFileEntry> eventFileList = [];
+
+    /// <summary>What the Replay page says in place of a list with nothing in
+    /// it; empty while there is a list.</summary>
+    public string NoEventFiles => EventFileList.Count == 0 ? "No event files in " + EventsFolder : "";
+
+    void ListEventFiles()
+    {
+        try
+        {
+            EventFileList = RecentEventFiles();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            EventFileList = [];
+            Log.Write($"could not list event files: {e.Message}");
+        }
+    }
+
+    /// <summary>The newest event files in the folder being followed: who,
+    /// when, how long and how big, from each file's ends alone.</summary>
+    IReadOnlyList<EventFileEntry> RecentEventFiles()
     {
         var list = new List<EventFileEntry>();
         foreach (var f in EventFiles.Recent(feed.Directory, RecentFiles))
@@ -51,20 +95,24 @@ public sealed partial class MainViewModel
         : bytes >= 1024 * 1024 ? Format.Num(bytes / (1024.0 * 1024), 1) + " MB"
         : Format.Int(Math.Max(1, Math.Ceiling(bytes / 1024.0))) + " KB";
 
-    /// <summary>Replays an event file from the Replay menu, in a tab of its own.</summary>
+    /// <summary>Replays an event file from the Replay page, in a tab of its
+    /// own: the tab is shown at once. A file refused brings the Replay page
+    /// back, saying why, unless another tab was picked while it was read.</summary>
     [RelayCommand]
     async Task ReplayFile(string? path)
     {
-        if (path != null && await Read(() => ParseDialog.Read(path))) Section = ViewSection;
+        if (path == null) return;
+        await Read(() => ParseDialog.Read(path));
+        if (IsView && !Parses.Any(p => p.IsFile(path))) Section = ReplaySection;
     }
 
     /// <summary>Picks any event file to replay.</summary>
     [RelayCommand]
-    async Task BrowseReplay()
-    {
-        if (await Read(() => EventPicker?.Invoke(EventsFolder) is { } path ? ParseDialog.Read(path) : null))
-            Section = ViewSection;
-    }
+    Task BrowseReplay() => EventPicker?.Invoke(EventsFolder) is { } path ? ReplayFile(path) : Task.CompletedTask;
+
+    /// <summary>A file dropped on the Replay page. A parse (.zerg) opens as
+    /// it would on the View page.</summary>
+    public void TakeReplay(string path) => _ = ReplayFile(path);
 
     /// <summary>Replays an event file for Compare: in a View tab of its own,
     /// as Replay does, without leaving the section on screen. The tab, once

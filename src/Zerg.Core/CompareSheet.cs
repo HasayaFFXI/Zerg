@@ -232,6 +232,9 @@ public sealed record CompareOptions
     /// <summary>One character of a run as the whole of it, or null for the party.</summary>
     public string? ScopeA { get; init; }
     public string? ScopeB { get; init; }
+    /// <summary>A range picked on the cumulative chart's one clock (ms from
+    /// each run's first hit): both runs are cut to it. Null: the whole runs.</summary>
+    public ClockRange? Range { get; init; }
 }
 
 /// <summary>
@@ -475,12 +478,12 @@ public sealed class CompareSheet
         // One character of each run against one of the other: A's is B's.
         if (!o.ByJob && o.ScopeA is { } sa && o.ScopeB is { } sb && sa != sb)
             matches = new Dictionary<string, string>(matches ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [sa] = sb };
-        return Compare.Measure(a, o.Skillchains, o.ByJob, o.Targets, o.Types, o.Characters, matches, o.ScopeA);
+        return Compare.Measure(a, o.Skillchains, o.ByJob, o.Targets, o.Types, o.Characters, matches, o.ScopeA, o.Range);
     }
 
     /// <summary>Run B measured as a comparison measures it.</summary>
     public static Measurement MeasureB(ImportedParse? b, CompareOptions o) =>
-        b != null ? Compare.Measure(b, o.Skillchains, o.ByJob, o.Targets, o.Types, o.Characters, null, o.ScopeB)
+        b != null ? Compare.Measure(b, o.Skillchains, o.ByJob, o.Targets, o.Types, o.Characters, null, o.ScopeB, o.Range)
                   : Measurement.Absent();
 
     /// <summary>The same over two runs already measured.</summary>
@@ -545,10 +548,14 @@ public sealed class CompareSheet
 
     static double? Has(Measurement m, double? v) => m.Present ? v : null;
 
+    /// <summary>"Length", or "Range" while the runs are cut to one, as a
+    /// live section's band calls its clock.</summary>
+    static string LengthLabel(Measurement ma, Measurement mb) => ma.Ranged || mb.Ranged ? "Range" : "Length";
+
     static List<BandCell> DamageBandOf(Measurement ma, Measurement mb, IReadOnlyList<string> isolated, IReadOnlyList<string> types) =>
     [
         // Not coloured: a shorter run is not obviously a better one.
-        Band("length", "Length", Has(ma, ma.Duration), Has(mb, mb.Duration), Clock, ChangeKind.Time, 0),
+        Band("length", LengthLabel(ma, mb), Has(ma, ma.Duration), Has(mb, mb.Duration), Clock, ChangeKind.Time, 0),
         Band("total", DamageTypes.Heading(types, isolated), Has(ma, ma.Total), Has(mb, mb.Total), Whole, ChangeKind.Percent, 1),
         Band("dps", "Party DPS", ma.Dps, mb.Dps, Rate, ChangeKind.Percent, 1),
         Band("accuracy", "Accuracy", ma.Accuracy, mb.Accuracy, Percent, ChangeKind.Points, 1),
@@ -569,7 +576,7 @@ public sealed class CompareSheet
         var deaths = Change.Of(Has(ma, ma.Kills.Deaths.Count), Has(mb, mb.Kills.Deaths.Count), ChangeKind.Count, Whole, -1);
         return
         [
-            Band("length", "Length", Has(ma, ma.Duration), Has(mb, mb.Duration), Clock, ChangeKind.Time, 0),
+            Band("length", LengthLabel(ma, mb), Has(ma, ma.Duration), Has(mb, mb.Duration), Clock, ChangeKind.Time, 0),
             // Healing amounts are never coloured.
             Band("total", "Total healing", Has(ma, ma.Heal.Total), Has(mb, mb.Heal.Total), Whole, ChangeKind.Percent, 0),
             Band("hps", "Party HPS", Hps(ma), Hps(mb), Rate, ChangeKind.Percent, 0),
@@ -1046,7 +1053,9 @@ public sealed class CompareSheet
         {
             if (f.Length is not double l) return 0;
             double from = f.At - l, sum = 0;
-            foreach (var h in m.HealEvents) if (h.T >= from && h.T <= f.At) sum += h.Dmg;
+            // A kill's damage and length are its whole fight's, under a range
+            // too (a kill is in one when its killing blow is): so is its healing.
+            foreach (var h in m.LineHeals) if (h.T >= from && h.T <= f.At) sum += h.Dmg;
             return sum;
         }
         static double? Time(List<Fight> fights) => KillTotals.AverageLength(fights) is double ms ? ms / 1000 : null;

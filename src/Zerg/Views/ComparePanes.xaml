@@ -787,20 +787,37 @@
   </v:Pane>
 
   <!-- ================================================================ Timeline -->
-  <v:Pane v:SplitPanel.Key="cpace" Title="{Binding PaceTitle}" Note="Running total, A against B">
+  <!-- Dragged across (either view), it picks a range on the chart's one
+       clock, and both runs are counted over that stretch alone, Damage and
+       Healing alike: the heading says which, and Reset range (or a click
+       outside the range) gives the whole runs back. The lines stay whole. -->
+  <v:Pane v:SplitPanel.Key="cpace" Title="{Binding PaceTitle}" Note="Running total, A against B · drag to pick a range"
+          Hint="Each run's running total from its own first hit. Drag across it to compare only that stretch of both runs; drag an edge of the range to move that edge alone. Reset range, or a click outside the range, compares the whole runs again.">
     <v:Pane.Tools>
-      <Border Style="{StaticResource SegmentGroup}" VerticalAlignment="Center" Margin="0,0,6,0">
-        <StackPanel Orientation="Horizontal">
-          <RadioButton Style="{StaticResource Segment}" Content="Both" IsChecked="{Binding PaceBothOn}" GroupName="comparePace"/>
-          <RadioButton Style="{StaticResource Segment}" Content="Gap" IsChecked="{Binding PaceGapOn}" GroupName="comparePace"/>
+      <StackPanel Orientation="Horizontal">
+        <StackPanel Orientation="Horizontal" Margin="0,0,8,0" Visibility="{Binding HasRange, Converter={StaticResource Visible}}">
+          <TextBlock Text="{Binding RangeText}" Style="{StaticResource Label}" FontSize="{StaticResource SmallSize}" Margin="0,0,8,0"
+                     VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                     ToolTip="The stretch of both runs being compared, from each run's first hit"/>
+          <Button Style="{StaticResource AccentButton}" Height="22" Padding="10,0" FontSize="{StaticResource SmallSize}" Content="Reset range"
+                  Command="{Binding WholeRangeCommand}" AutomationProperties.Name="Reset range"
+                  ToolTip="Let the range go: compare the whole runs again"/>
         </StackPanel>
-      </Border>
+        <Border Style="{StaticResource SegmentGroup}" VerticalAlignment="Center" Margin="0,0,6,0">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton Style="{StaticResource Segment}" Content="Both" IsChecked="{Binding PaceBothOn}" GroupName="comparePace"/>
+            <RadioButton Style="{StaticResource Segment}" Content="Gap" IsChecked="{Binding PaceGapOn}" GroupName="comparePace"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
     </v:Pane.Tools>
     <Grid Margin="6,4,6,6" MinHeight="120">
       <c:LineChart Model="{Binding Pace}" EndLabels="True" EmptyText="Nothing to compare"
+                   Picked="{Binding Range}" PickCommand="{Binding PickRangeCommand}" ResetCommand="{Binding WholeRangeCommand}"
                    AutomationProperties.Name="Cumulative chart of both runs"
                    Visibility="{Binding PaceBothOn, Converter={StaticResource Visible}}"/>
       <c:GapChart Model="{Binding Gap}" AutomationProperties.Name="Gap between the runs"
+                  Picked="{Binding Range}" PickCommand="{Binding PickRangeCommand}" ResetCommand="{Binding WholeRangeCommand}"
                   Visibility="{Binding PaceGapOn, Converter={StaticResource Visible}}"/>
     </Grid>
   </v:Pane>

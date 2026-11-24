@@ -20,6 +20,8 @@ public sealed class GapLayout
     public double Right { get; private init; }
     public double Top { get; private init; }
     public double Bottom { get; private init; }
+    /// <summary>The time at the plot's right edge, in ms; its left is 0.</summary>
+    public double End { get; private init; }
     public IReadOnlyList<GapTick> Times { get; private init; } = [];
     public IReadOnlyList<GapTick> Values { get; private init; } = [];
 
@@ -65,7 +67,7 @@ public sealed class GapLayout
 
         return new GapLayout
         {
-            Stretches = stretches, ZeroY = zero, Left = left, Right = right, Top = top, Bottom = bottom, Times = ticks,
+            Stretches = stretches, ZeroY = zero, Left = left, Right = right, Top = top, Bottom = bottom, End = end, Times = ticks,
             Values = [new GapTick(Y(scale), "+" + Format.Axis(scale)), new GapTick(zero, "0"), new GapTick(Y(-scale), "−" + Format.Axis(scale))],
         };
     }

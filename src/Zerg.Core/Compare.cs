@@ -74,6 +74,22 @@ public sealed class Measurement
     /// <summary>The session-clock time of the run's first counted hit, in ms:
     /// where its line starts on the cumulative chart's one clock.</summary>
     public double First { get; set; }
+    /// <summary>The range the run was cut to, on its session clock as
+    /// measured (<see cref="ClockRange.Measure"/>); null for the whole run,
+    /// or for a range nothing of the run fell in (see <see cref="Ranged"/>).</summary>
+    public ClockRange? Cut { get; set; }
+    /// <summary>A range was asked for: the figures are of <see cref="Cut"/> alone.</summary>
+    public bool Ranged { get; set; }
+    /// <summary>The run's whole clock in seconds, whatever the range: where its line ends.</summary>
+    public double WholeDuration { get; set; }
+    /// <summary>The rows the cumulative chart draws: <see cref="Events"/>,
+    /// but over the whole run. The chart stays whole under a range.</summary>
+    public List<CombatEvent> LineEvents { get; set; } = [];
+    /// <summary>The heal points the chart draws, over the whole run.</summary>
+    public List<CombatEvent> LineHeals { get; set; } = [];
+    /// <summary>The kills and deaths the chart marks, over the whole run.</summary>
+    public IReadOnlyList<Fight> LineKilled { get; set; } = [];
+    public IReadOnlyList<PartyDeath> LineDeaths { get; set; } = [];
     /// <summary>False for the side of a comparison that holds no run yet.</summary>
     public bool Present { get; set; } = true;
 
@@ -223,10 +239,16 @@ public static class Compare
     /// row is then the other's. Not by job.</param>
     /// <param name="scope">One character of this run, by their own name, as
     /// the whole of it; null for the whole party.</param>
+    /// <param name="range">A range picked on the cumulative chart, on its one
+    /// clock: milliseconds from the run's first counted hit (<see cref="Measurement.First"/>).
+    /// Every figure is then of that stretch alone, over its own clock, as a
+    /// live section's range is (RULES.md, "A range on the Timeline"); the
+    /// chart's rows stay whole. Null: the whole run.</param>
     public static Measurement Measure(ImportedParse run, bool skillchains = true, bool byJob = false,
                                       IReadOnlySet<string>? targets = null, IReadOnlySet<string>? types = null,
                                       IReadOnlySet<string>? characters = null,
-                                      IReadOnlyDictionary<string, string>? rename = null, string? scope = null)
+                                      IReadOnlyDictionary<string, string>? rename = null, string? scope = null,
+                                      ClockRange? range = null)
     {
         var roster = run.Source.Roster;
         var sn = run.Session;
@@ -239,19 +261,41 @@ public static class Compare
         var scoped = Counting.Filter(run.Source.Events,
             new FilterOptions { Session = sn, Roster = roster, Skillchains = skillchains, Characters = own });
 
+        var only = Targets.Only(targets);
+        var onlyTypes = Targets.Only(types);
+
+        // The chart's rows, and its zero: the first hit of what it draws.
+        var line = only != null || onlyTypes != null
+            ? Counting.Filter(scoped, new FilterOptions { Targets = only, Types = onlyTypes }) : scoped;
+        double first = double.PositiveInfinity;
+        foreach (var e in line) if (e.Hit && e.Dmg > 0) { first = e.T; break; }
+        if (double.IsInfinity(first)) first = 0;
+
+        // The export's own clock, frozen at its Pause: the fixed denominator
+        // the exporter was looking at.
+        var wholeSecs = sn.Elapsed(sn.PausedAt) / 1000;
+        var secs = wholeSecs;
+
+        // A range on the chart's clock is on this run's session clock from
+        // its zero, measured over every row the run counts, whoever is
+        // isolated or scoped, as a live section's range is: its clock runs
+        // from the first row in it to the last. Nothing in it, nothing counts.
+        ClockRange? cut = null;
+        if (range is not null)
+        {
+            var everyone = Counting.Filter(run.Source.Events, new FilterOptions { Session = sn, Roster = roster, Skillchains = skillchains });
+            cut = ClockRange.Measure(new ClockRange(first + range.From, first + range.To), everyone);
+            scoped = ClockRange.Within(scoped, cut);
+            secs = (cut?.Length ?? 0) / 1000;
+        }
+
         // By target and by type over every landed row, each before its own
         // filter and after the other's. Unfolded is right: both only sum,
         // and an area attack's damage belongs to each target.
-        var only = Targets.Only(targets);
-        var onlyTypes = Targets.Only(types);
         var byTarget = Targets.Totals(onlyTypes != null ? Counting.Filter(scoped, new FilterOptions { Types = onlyTypes }) : scoped);
         var kinds = DamageTypes.Totals(only != null ? Counting.Filter(scoped, new FilterOptions { Targets = only }) : scoped);
         if (only != null || onlyTypes != null)
             scoped = Counting.Filter(scoped, new FilterOptions { Targets = only, Types = onlyTypes });
-
-        // The export's own clock, frozen at its Pause: the fixed denominator
-        // the exporter was looking at.
-        var secs = sn.Elapsed(sn.PausedAt) / 1000;
 
         var original = new Dictionary<string, string>(StringComparer.Ordinal);
         var members = new OrderedDictionary<string, Members>(StringComparer.Ordinal);
@@ -298,6 +342,10 @@ public static class Compare
         // Healing section learns them: whoever is isolated, each heal is
         // charged against its own caster's.
         var overcure = Overcure.Fit(own == null ? hl : Healing.Filter(run.Source.Heals, new FilterOptions { Session = sn, Roster = roster }));
+        // The chart's heal points are of the whole run; the figures, of the range.
+        var lineHeals = new List<CombatEvent>();
+        foreach (var h in hl) lineHeals.Add(new CombatEvent { T = h.T, Hit = true, Dmg = h.Hp });
+        if (range is not null) hl = ClockRange.Within(hl, cut);
         var named = hl;
         if (byJob)
         {
@@ -339,10 +387,13 @@ public static class Compare
         // from the same per-character splits: they agree with the table by
         // construction.
         var party = agg.Party;
-        var kills = Zerg.Core.Kills.Count(run.Source, sn, own, skillchains);
-        double first = double.PositiveInfinity;
-        foreach (var e in scoped) if (e.Hit && e.Dmg > 0) { first = e.T; break; }
-        if (double.IsInfinity(first)) first = 0;
+        var wholeKills = Zerg.Core.Kills.Count(run.Source, sn, own, skillchains);
+        // A kill is in the range when its killing blow is, a death when its time is.
+        var kills = wholeKills.Within(cut, whole: range is null);
+        IReadOnlyList<Fight> Killed(KillTotals k) => only != null ? k.Fights.Where(f => only.Contains(f.Target)).ToList() : k.Fights;
+        // A delay sample is in it when both its rounds are.
+        var delays = byJob ? DelayTotals.None : Zerg.Core.Delays.Count(run.Source, sn);
+        if (range is not null) delays = delays.Within(sn, cut);
 
         return new Measurement
         {
@@ -373,12 +424,19 @@ public static class Compare
             HealSpells = healSpells,
             HealTargets = healTargets,
             Kills = kills,
-            Killed = only != null ? kills.Fights.Where(f => only.Contains(f.Target)).ToList() : kills.Fights,
-            Delays = byJob ? DelayTotals.None : Zerg.Core.Delays.Count(run.Source, sn),
+            Killed = Killed(kills),
+            Delays = delays,
             Original = original,
             Only = only,
             OnlyTypes = onlyTypes,
             First = first,
+            Cut = cut,
+            Ranged = range is not null,
+            WholeDuration = wholeSecs,
+            LineEvents = line,
+            LineHeals = lineHeals,
+            LineKilled = Killed(wholeKills),
+            LineDeaths = wholeKills.Deaths,
         };
     }
 
@@ -602,8 +660,9 @@ public static class Compare
     {
         if (maxPoints == 0) maxPoints = 400;
         // Each run on its own clock from its first hit: two pulls line up
-        // however long each party stood about before the first swing.
-        static double Span(Measurement m) => m.Present ? Math.Max(0, m.Duration * 1000 - m.First) : 0;
+        // however long each party stood about before the first swing. The
+        // whole run, whatever range its figures were cut to.
+        static double Span(Measurement m) => m.Present ? Math.Max(0, m.WholeDuration * 1000 - m.First) : 0;
         var end = Math.Max(Span(ma), Span(mb));
         if (end <= 0 || double.IsNaN(end)) end = 1000;
         var step = Math.Max(1000, Math.Ceiling(end / maxPoints / 1000) * 1000);
@@ -616,7 +675,7 @@ public static class Compare
             var v = new double[n];
             if (!m.Present) { Array.Fill(v, double.NaN); return v; }
             var stop = Span(m);
-            foreach (var e in healing ? m.HealEvents : m.Events)
+            foreach (var e in healing ? m.LineHeals : m.LineEvents)
             {
                 if (!e.Hit || e.Dmg == 0 || double.IsNaN(e.Dmg)) continue;
                 // Into the first sample at or after the hit, so a sample reads
@@ -636,9 +695,9 @@ public static class Compare
         }
 
         static List<PaceMark> Kills(Measurement m) =>
-            m.Present ? m.Killed.Where(f => f.At >= m.First).Select(f => new PaceMark(f.Target, f.At - m.First)).ToList() : [];
+            m.Present ? m.LineKilled.Where(f => f.At >= m.First).Select(f => new PaceMark(f.Target, f.At - m.First)).ToList() : [];
         static List<PaceMark> Deaths(Measurement m) =>
-            m.Present ? m.Kills.Deaths.Where(d => d.At >= m.First).Select(d => new PaceMark(d.Name, d.At - m.First)).ToList() : [];
+            m.Present ? m.LineDeaths.Where(d => d.At >= m.First).Select(d => new PaceMark(d.Name, d.At - m.First)).ToList() : [];
         var (a, b) = (Line(ma), Line(mb));
         var gap = new double[n];
         for (int i = 0; i < n; i++) gap[i] = double.IsFinite(a[i]) && double.IsFinite(b[i]) ? b[i] - a[i] : double.NaN;

@@ -86,10 +86,11 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(IsView), nameof(IsCompare), nameof(ShowsParse),
                               nameof(FillsPage), nameof(HideNamesTip), nameof(IsSettings), nameof(ShowsSkillchains),
-                              nameof(ShowsViewed))]
+                              nameof(ShowsViewed), nameof(ViewPage), nameof(IsParse), nameof(ParsePage), nameof(IsReplay))]
     private string section;
 
-    public const string DamageSection = "Damage", HealingSection = "Healing", ViewSection = "View", CompareSection = "Compare";
+    public const string DamageSection = "Damage", HealingSection = "Healing", ViewSection = "View", CompareSection = "Compare",
+        ReplaySection = "Replay";
 
     /// <summary>The damage tiles and cards are on screen: the session's, or
     /// those of the parse the View section has open.</summary>
@@ -97,12 +98,35 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsHealing => Section == HealingSection || (Viewing && ViewMode == HealingSection);
     public bool IsView => Section == ViewSection;
     public bool IsCompare => Section == CompareSection;
+    /// <summary>The Replay page: the newest event files, to replay one in a
+    /// tab of its own, and Browse for any other.</summary>
+    public bool IsReplay => Section == ReplaySection;
+    /// <summary>The session is on screen: the Parse tab, its damage or its
+    /// healing (the Damage and Healing sections, switched on the command bar
+    /// as a View tab's side is).</summary>
+    public bool IsParse => Section is DamageSection or HealingSection;
+
+    /// <summary>The side the Parse tab showed last, which it opens on again.</summary>
+    string parseSide = DamageSection;
+
+    /// <summary>The Parse tab is bound to it both ways: checked, it shows
+    /// the session on the side it showed last; unchecked, it changes nothing
+    /// (another tab has the section).</summary>
+    public bool ParsePage
+    {
+        get => IsParse;
+        set
+        {
+            if (value && !IsParse) Section = parseSide;
+            OnPropertyChanged();
+        }
+    }
     /// <summary>A parse's tiles and cards are on screen, either side of it.</summary>
     public bool ShowsParse => IsDamage || IsHealing;
     /// <summary>The section on screen is made of panes, which take exactly
     /// what the window leaves under whatever stands above them: a parse's
-    /// four, or Compare's. The Settings page, and the View section with
-    /// nothing open, are as tall as they are.</summary>
+    /// four, or Compare's. The Settings page, and the View page, are as
+    /// tall as they are.</summary>
     public bool FillsPage => ShowsParse || IsCompare;
 
     /// <summary>Include Skillchains is offered: over damage, and in Compare,
@@ -398,8 +422,9 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         theme = settings.Theme;
-        // Not the View section: no parse is open yet, and Import is its way in.
+        // Not the View section: no parse is open yet, and a start is for the session.
         section = settings.Section is HealingSection or CompareSection ? settings.Section : DamageSection;
+        if (IsParse) parseSide = section;
         viewMode = settings.ViewMode == HealingSection ? HealingSection : DamageSection;
         skillchains = settings.Skillchains;
         hideNames = settings.HideNames;
@@ -510,6 +535,9 @@ public sealed partial class MainViewModel : ObservableObject
             settings.Section = value;
             settings.Save();
         }
+        if (IsParse) parseSide = value;
+        // What is in the folder now, each time the page is opened.
+        if (IsReplay) ListEventFiles();
         Compare.Active = IsCompare;
         MarkTabs();
         Recount();
@@ -552,6 +580,8 @@ public sealed partial class MainViewModel : ObservableObject
             Log.Write($"following {u.File}");
             // The Settings page says which file is newest in the folder.
             if (IsSettings) DescribeFolder();
+            // The Replay page lists the folder's newest files, this one among them.
+            if (IsReplay) ListEventFiles();
         }
         if (u.Skipped > 0) Log.Write($"{u.Skipped} bytes with no line break in {u.File} passed over");
         int unreadable = live.Reader.Unreadable;

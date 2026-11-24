@@ -178,6 +178,71 @@
       <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
     </Style>
 
+    <!-- A page with nothing open on it yet (v:EmptyPage: the View page, the
+         Replay page): one column, centred across the page and a little
+         above halfway down, never wider than reads well. The page is the
+         window's own ground, all of it there to take a dropped file. On a
+         window too short for the column it scrolls. -->
+    <Style x:Key="EmptyPage" TargetType="v:EmptyPage">
+      <Setter Property="Background" Value="{DynamicResource Bg0Brush}"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="v:EmptyPage">
+            <Border Background="{TemplateBinding Background}">
+              <ScrollViewer x:Name="Scroll" Style="{StaticResource ZScrollViewer}" VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                <!-- As tall as the page at least, so the rows above and
+                     below share what the column leaves: two parts above,
+                     three below. -->
+                <Grid MinHeight="{Binding ViewportHeight, ElementName=Scroll}">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="2*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="3*"/>
+                  </Grid.RowDefinitions>
+                  <!-- Stretched with a MaxWidth, so centred. -->
+                  <StackPanel Grid.Row="1" MaxWidth="460" Margin="24,32,24,40">
+                    <Border Width="40" Height="40" CornerRadius="10" HorizontalAlignment="Center"
+                            Background="{DynamicResource Bg1Brush}" BorderBrush="{DynamicResource Line3Brush}"
+                            BorderThickness="1" SnapsToDevicePixels="True">
+                      <TextBlock Text="{TemplateBinding Glyph}" Style="{StaticResource Icon}" FontSize="18"
+                                 HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                    </Border>
+                    <TextBlock Text="{TemplateBinding Title}" Style="{StaticResource SlotTitle}" HorizontalAlignment="Center"
+                               Margin="0,12,0,0"/>
+                    <TextBlock Text="{TemplateBinding Text}" Style="{StaticResource Label}" TextWrapping="Wrap"
+                               TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Margin="0,5,0,18"/>
+                    <ContentPresenter/>
+                  </StackPanel>
+                </Grid>
+              </ScrollViewer>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- The outline of where a file goes on an empty page: dashed, and whole
+         and amber while a file is held over the page (ViewOver). -->
+    <Style x:Key="DropOutline" TargetType="Rectangle">
+      <Setter Property="RadiusX" Value="8"/>
+      <Setter Property="RadiusY" Value="8"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="StrokeThickness" Value="1"/>
+      <Setter Property="StrokeDashArray" Value="4 3"/>
+      <Setter Property="Stroke" Value="{DynamicResource Line3Brush}"/>
+      <Setter Property="Fill" Value="Transparent"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding ViewOver}" Value="True">
+          <Setter Property="StrokeThickness" Value="2"/>
+          <Setter Property="StrokeDashArray" Value="{x:Null}"/>
+          <Setter Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+          <Setter Property="Fill" Value="{DynamicResource DropZoneFillBrush}"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
     <!-- A label in small capitals with room between the letters: over a
          figure, "CHARACTERS 12/12", "BASELINE". Drawn by Views/Caps, because
          a TextBlock has no letter spacing. -->

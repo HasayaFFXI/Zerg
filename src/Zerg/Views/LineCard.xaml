@@ -46,7 +46,7 @@
                 ToolTip="Let the range go: count the whole session again"/>
         <Button Style="{StaticResource GhostButton}" Height="22" Padding="10,0" FontSize="{StaticResource SmallSize}" Margin="6,0,0,0"
                 Content="Export range…" Command="{Binding ExportDamageRangeCommand}" AutomationProperties.Name="Export range"
-                ToolTip="Save the range picked to a parse file another copy of Zerg can open with Import or in Compare"/>
+                ToolTip="Save the range picked to a parse file another copy of Zerg can open from its View tab or in Compare"/>
       </StackPanel>
       <ToggleButton Content="Group under 5%" IsChecked="{Binding GroupSmallLines}" ToolTip="{Binding GroupTip}">
         <ToggleButton.Style>

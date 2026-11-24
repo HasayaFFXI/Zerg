@@ -245,9 +245,6 @@ public partial class MainWindow : Window
         layout.IsOpen = true;
     }
 
-    /// <summary>The Replay menu, under its button (<see cref="ReplayMenu"/>).</summary>
-    void OnReplay(object sender, RoutedEventArgs e) => ReplayMenu.Open(ReplayButton, model);
-
     // ------------------------------------------------- tray icon and hot key
     //
     // Both belong to this window's handle: it is there from before the window
