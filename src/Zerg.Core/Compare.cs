@@ -655,8 +655,10 @@ public static class Compare
     /// rather than carried flat, because a flat line would claim it was still
     /// being measured, and the chart lifts the pen on NaN.
     /// <paramref name="healing"/> draws the heal points instead of the damage rows.
+    /// With <paramref name="zoom"/>, the range the charts are zoomed into,
+    /// the grid is finer, so the view gets as many points (<see cref="Charts.Zoom.Points"/>).
     /// </summary>
-    public static Pace Pace(Measurement ma, Measurement mb, bool healing = false, int maxPoints = 0)
+    public static Pace Pace(Measurement ma, Measurement mb, bool healing = false, int maxPoints = 0, ClockRange? zoom = null)
     {
         if (maxPoints == 0) maxPoints = 400;
         // Each run on its own clock from its first hit: two pulls line up
@@ -665,6 +667,7 @@ public static class Compare
         static double Span(Measurement m) => m.Present ? Math.Max(0, m.WholeDuration * 1000 - m.First) : 0;
         var end = Math.Max(Span(ma), Span(mb));
         if (end <= 0 || double.IsNaN(end)) end = 1000;
+        maxPoints = Charts.Zoom.Points(end, zoom, maxPoints);
         var step = Math.Max(1000, Math.Ceiling(end / maxPoints / 1000) * 1000);
         int n = (int)Math.Ceiling(end / step) + 1;
         var times = new double[n];

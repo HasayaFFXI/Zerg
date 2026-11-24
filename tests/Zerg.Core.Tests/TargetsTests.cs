@@ -276,6 +276,42 @@ public class TargetsTests
         Assert.Equal(30, Targets.Totals(c.Events)[""]);
     }
 
+    // -------------------------------------------------------------- the menu
+
+    static readonly Dictionary<string, double> Took = new()
+    {
+        ["Genbu"] = 100, ["Kirin"] = 400, ["byakko"] = 100, ["Suzaku"] = 250,
+    };
+
+    [Fact]
+    public void A_menu_lists_largest_first_and_two_that_took_the_same_by_name()
+    {
+        Assert.Equal(["Kirin", "Suzaku", "byakko", "Genbu"], Targets.Menu(Took.Keys, Took));
+        // By what each is called, where that is not its key.
+        Assert.Equal(["Kirin", "Suzaku", "Genbu", "byakko"],
+                     Targets.Menu(Took.Keys, Took, k => k == "Genbu" ? "Aern" : k));
+    }
+
+    [Fact]
+    public void A_menu_lists_what_is_picked_and_came_to_nothing_last_alphabetically()
+    {
+        Assert.Equal(["Kirin", "Genbu", "Aern", "Zu"],
+                     Targets.Menu(["Zu", "Genbu", "", "Kirin", "Aern", "Kirin"],
+                                  new Dictionary<string, double> { ["Genbu"] = 40, ["Kirin"] = 150, ["Aern"] = double.NaN }));
+    }
+
+    [Fact]
+    public void An_open_menu_keeps_its_order_and_adds_new_lines_after()
+    {
+        // Opened when Genbu led; Kirin has passed it since, and Suzaku was
+        // first hit while it was open. Byakko, no longer listed, goes.
+        var now = new Dictionary<string, double> { ["Genbu"] = 300, ["Kirin"] = 500, ["Suzaku"] = 900 };
+        Assert.Equal(["Genbu", "Kirin", "Suzaku"],
+                     Targets.Menu(now.Keys, now, held: ["Genbu", "byakko", "Kirin"]));
+        // Shut, it is ranked again.
+        Assert.Equal(["Suzaku", "Kirin", "Genbu"], Targets.Menu(now.Keys, now));
+    }
+
     // ------------------------------------------------------------- the table
 
     [Fact]
@@ -288,8 +324,8 @@ public class TargetsTests
             Lines.Hit(16, "Tank", 250, target: "Suzaku"));
         var c = t.Count(Nobody, true, 30_000);
 
-        // The list a target is picked from is alphabetical; the table is
-        // by what each took, and two that took the same are by name.
+        // A count lists the targets alphabetically; the table is by what
+        // each took, and two that took the same are by name.
         Assert.Equal(["byakko", "Genbu", "Kirin", "Suzaku"], c.Targets.Select(x => x.Name));
         Assert.Equal([new TargetTotal("Kirin", 400), new TargetTotal("Suzaku", 250), new TargetTotal("byakko", 100),
                       new TargetTotal("Genbu", 100)], Targets.Ranked(c.Targets));

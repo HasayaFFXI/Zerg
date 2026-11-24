@@ -156,12 +156,11 @@ public partial class SettingsPage : UserControl
         }, DispatcherPriority.Loaded);
     }
 
-    /// <summary>The colour the run is drawn in and how strong its band is, as the view model has them.</summary>
+    /// <summary>The colour the run is drawn in, as the view model has it.</summary>
     void Show(bool a)
     {
         if (Model is not { } model) return;
         if (RunColours.TryParse(a ? model.RunACode : model.RunBCode, out var c)) Picker.Show(Color.FromRgb(c.R, c.G, c.B));
-        Picker.Band = a ? model.RunABand : model.RunBBand;
     }
 
     void OnPicked(Color colour)
@@ -178,8 +177,7 @@ public partial class SettingsPage : UserControl
     void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (picking is not bool a) return;
-        if (e.PropertyName is nameof(MainViewModel.RunACode) or nameof(MainViewModel.RunBCode)
-                or nameof(MainViewModel.RunABand) or nameof(MainViewModel.RunBBand))
+        if (e.PropertyName is nameof(MainViewModel.RunACode) or nameof(MainViewModel.RunBCode))
             Show(a);
     }
 

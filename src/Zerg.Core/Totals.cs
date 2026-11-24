@@ -334,6 +334,9 @@ public sealed class Cumulative
     public bool? Live { get; set; }
     /// <summary>The newest event, whatever the edge says.</summary>
     public double? TEvent { get; set; }
+    /// <summary>The grid itself, for lanes of other stats on the same
+    /// times (<see cref="Plot"/>); null when there is nothing to draw.</summary>
+    public TimeGrid? Grid { get; set; }
 }
 
 /// <summary>A histogram bin, [Lo, Hi).</summary>

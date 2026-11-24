@@ -149,10 +149,10 @@
       </Style.Triggers>
     </Style>
 
-    <!-- In the picture of a Compare row: run B's band, as the section
-         draws it (gone while characters are not shaded). -->
+    <!-- In the picture of a Compare row: the character's shade, as the
+         section draws it (gone while characters are not shaded). -->
     <Style x:Key="BandB" TargetType="Rectangle" BasedOn="{StaticResource RowShade}">
-      <Setter Property="Fill" Value="{DynamicResource RunBBandBrush}"/>
+      <Setter Property="Fill" Value="{Binding SampleCompareShade}"/>
       <Setter Property="Margin" Value="0,0,0,1"/>
     </Style>
 
@@ -446,22 +446,22 @@
               <TextBlock Text="Default on" Style="{StaticResource Aside}"/>
               <Button Style="{StaticResource ResetLink}" Command="{Binding ResetShadeCharactersCommand}" AutomationProperties.Name="Shade characters as by default"/>
             </StackPanel>
-              <TextBlock Text="A character's row in Overview and Healing by character, their heading in Actions and Heals, and the two runs in Compare."
+              <TextBlock Text="Every row or heading that is a character, in every table, Compare's included."
                          Style="{StaticResource Words}" Margin="0,6,12,0"/>
               <StackPanel Orientation="Horizontal" Margin="0,13,0,0">
-                <ToggleButton Content="Shade actions and heals" IsChecked="{Binding ShadeActions}"
-                              AutomationProperties.Name="Shade actions and heals"/>
+                <ToggleButton Content="Shade targets, actions and heals" IsChecked="{Binding ShadeNeutral}"
+                              AutomationProperties.Name="Shade targets, actions and heals"/>
               </StackPanel>
               <StackPanel Style="{StaticResource DefaultLine}" Margin="0,6,0,0">
-              <TextBlock Text="Default off" Style="{StaticResource Aside}"/>
-              <Button Style="{StaticResource ResetLink}" Command="{Binding ResetShadeActionsCommand}" AutomationProperties.Name="Shade actions as by default"/>
+              <TextBlock Text="Default on" Style="{StaticResource Aside}"/>
+              <Button Style="{StaticResource ResetLink}" Command="{Binding ResetShadeNeutralCommand}" AutomationProperties.Name="Shade targets, actions and heals as by default"/>
             </StackPanel>
-              <TextBlock Text="The rows under a character, shaded without a colour." Style="{StaticResource Words}"
+              <TextBlock Text="Every other row: targets, actions, heals, fights and damage types, shaded in slate." Style="{StaticResource Words}"
                          Margin="0,6,12,0"/>
             </StackPanel>
             <StackPanel>
               <v:Sample AutomationProperties.Name="A picture of four rows shaded as set"
-                        v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Actions="{Binding ShadeActions}">
+                        v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Neutral="{Binding ShadeNeutral}">
                 <Border Style="{StaticResource Rows}">
                   <StackPanel>
                     <!-- Two characters: the shade, the rule, then the cells. -->
@@ -479,7 +479,7 @@
                         <TextBlock Text="Hasaya" FontSize="{StaticResource BodySize}" VerticalAlignment="Center"/>
                       </DockPanel>
                       <TextBlock Grid.Column="1" Text="40,659" Style="{StaticResource Cell}" FontWeight="SemiBold" Padding="0"/>
-                      <v:SmallBar Grid.Column="2" For="Character" Length="36" Inset="12" Value="1" Fill="{Binding SampleSwatch1}">
+                      <v:SmallBar Grid.Column="2" Length="36" Inset="12" Value="1" Fill="{Binding SampleSwatch1}">
                         <TextBlock Text="17.9%" Style="{StaticResource Cell}"/>
                       </v:SmallBar>
                     </Grid>
@@ -497,7 +497,7 @@
                         <TextBlock Text="PlayerB" FontSize="{StaticResource BodySize}" VerticalAlignment="Center"/>
                       </DockPanel>
                       <TextBlock Grid.Column="1" Text="31,927" Style="{StaticResource Cell}" FontWeight="SemiBold" Padding="0"/>
-                      <v:SmallBar Grid.Column="2" For="Character" Length="36" Inset="12" Value="0.785" Fill="{Binding SampleSwatch2}">
+                      <v:SmallBar Grid.Column="2" Length="36" Inset="12" Value="0.785" Fill="{Binding SampleSwatch2}">
                         <TextBlock Text="14.0%" Style="{StaticResource Cell}"/>
                       </v:SmallBar>
                     </Grid>
@@ -508,12 +508,12 @@
                         <ColumnDefinition Width="50"/>
                         <ColumnDefinition Width="104"/>
                       </Grid.ColumnDefinitions>
-                      <Rectangle Grid.ColumnSpan="3" Style="{StaticResource SubShade}" Margin="0,0,0,1" v:Grow.Share="1"/>
+                      <Rectangle Grid.ColumnSpan="3" Style="{StaticResource NeutralShade}" Margin="0,0,0,1" v:Grow.Share="1"/>
                       <Rectangle Grid.ColumnSpan="3" Style="{StaticResource RowRule}"/>
                       <TextBlock Text="Tachi: Gekko" FontSize="{StaticResource BodySize}" Margin="22,0,0,1" VerticalAlignment="Center"
                                  Foreground="{DynamicResource Text2Brush}"/>
                       <TextBlock Grid.Column="1" Text="13,105" Style="{StaticResource Cell}" FontWeight="SemiBold" Padding="0"/>
-                      <v:SmallBar Grid.Column="2" For="Action" Length="36" Inset="12" Value="1" Fill="{DynamicResource Text3Brush}">
+                      <v:SmallBar Grid.Column="2" Neutral="True" Length="36" Inset="12" Value="1" Fill="{DynamicResource Text3Brush}">
                         <TextBlock Text="32.2%" Style="{StaticResource Cell}"/>
                       </v:SmallBar>
                     </Grid>
@@ -523,11 +523,11 @@
                         <ColumnDefinition Width="50"/>
                         <ColumnDefinition Width="104"/>
                       </Grid.ColumnDefinitions>
-                      <Rectangle Grid.ColumnSpan="3" Style="{StaticResource SubShade}" v:Grow.Share="0.81"/>
+                      <Rectangle Grid.ColumnSpan="3" Style="{StaticResource NeutralShade}" v:Grow.Share="0.81"/>
                       <TextBlock Text="Attack" FontSize="{StaticResource BodySize}" Margin="22,0,0,0" VerticalAlignment="Center"
                                  Foreground="{DynamicResource Text2Brush}"/>
                       <TextBlock Grid.Column="1" Text="10,629" Style="{StaticResource Cell}" FontWeight="SemiBold" Padding="0"/>
-                      <v:SmallBar Grid.Column="2" For="Action" Length="36" Inset="12" Value="0.81" Fill="{DynamicResource Text3Brush}">
+                      <v:SmallBar Grid.Column="2" Neutral="True" Length="36" Inset="12" Value="0.81" Fill="{DynamicResource Text3Brush}">
                         <TextBlock Text="26.1%" Style="{StaticResource Cell}"/>
                       </v:SmallBar>
                     </Grid>
@@ -644,9 +644,9 @@
 
       <!-- The colours of Compare's two runs: a well each, which opens the
            picker under it (one picker, under whichever well is open), and
-           the way back to the installed pair. Beside them a Compare row in
-           the two colours (B's band, A's tick and A's figure on hover), and
-           how strong their bands come out.
+           the way back to the installed pair. Beside them a Compare row:
+           the character's shade, held fainter as Compare holds it, A's
+           tick in A's colour.
 
            Everything that keeps the picker open is in Runs: a press, or
            the keyboard, anywhere else closes it (the code beside this). -->
@@ -654,7 +654,7 @@
         <v:SettingRow>
           <StackPanel>
             <TextBlock Text="Compare colours" Style="{StaticResource Name}"/>
-            <TextBlock Text="The colour of each run in Compare: its band across a row, its badge, and its columns and lines in the charts. Any colour can be picked. Zerg works out how strong the band is from the colour, so figures and changes stay readable on it."
+            <TextBlock Text="The colour of each run in Compare: its badge, the tick that marks A's figure on a row, and its columns and lines in the charts. Any colour can be picked; a run's figures are lightened or deepened from it until they read."
                        Style="{StaticResource Words}"/>
           </StackPanel>
           <WrapPanel>
@@ -705,8 +705,7 @@
                   </Grid>
                 </Border>
               </v:Sample>
-              <TextBlock Text="{Binding RunBandsNote}" FontSize="{StaticResource CaptionSize}" Margin="0,6,0,0" Foreground="{DynamicResource Text3Brush}"
-                         Typography.NumeralAlignment="Tabular"/>
+              <TextBlock Text="Preview" FontSize="{StaticResource CaptionSize}" Margin="0,6,0,0" Foreground="{DynamicResource Text3Brush}"/>
             </StackPanel>
           </WrapPanel>
         </v:SettingRow>

@@ -420,7 +420,7 @@
 
     <!-- The command bar, one line in four zones that stand where they stand
          in every section: Session (Start and Pause; in View, the parse
-         that is open, and Open another and Close); File (Export, Replay:
+         that is open); File (Export, Replay:
          Export is there everywhere, greyed with the reason where
          there is nothing of the page's own to export); This section (in
          View and Compare the side shown, Damage | Healing, first; then the
@@ -502,8 +502,8 @@
                     AutomationProperties.AutomationId="Second"/>
           </StackPanel>
           <!-- In View, the parse whose tab is picked: saved or replayed (the
-               state tag's look), its name, and the way to open another
-               beside it or close it. -->
+               state tag's look) and its name. Another is opened from the
+               View tab, and its own tab's × closes it. -->
           <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
                       Visibility="{Binding ShowsViewed, Converter={StaticResource Visible}}">
             <v:StateTag Style="{StaticResource StateTag}" State="Saved"
@@ -512,13 +512,7 @@
                         Visibility="{Binding Viewed.IsReplay, Converter={StaticResource Visible}}"/>
             <TextBlock Text="{Binding Viewed.Name}" ToolTip="{Binding Viewed.Tip}" Style="{StaticResource PaneTitle}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Background="Transparent" MaxWidth="320"
-                       Margin="8,0,12,0"/>
-            <Button Style="{StaticResource GhostButton}" Content="Open another…" Command="{Binding OpenParseCommand}"
-                    VerticalAlignment="Center" ToolTip="Open another parse in a tab of its own. This one stays open in its tab"
-                    AutomationProperties.Name="Open another parse to view"/>
-            <Button Style="{StaticResource GhostButton}" Content="Close" Command="{Binding CloseParseCommand}"
-                    VerticalAlignment="Center" ToolTip="Close this parse and its tab" Margin="6,0,0,0"
-                    AutomationProperties.Name="Close the viewed parse"/>
+                       Margin="8,0,0,0"/>
           </StackPanel>
 
           <Border Style="{StaticResource GroupRule}" Height="20" Margin="12,0,11,6" v:BarWrap.Rule="True"/>
@@ -553,42 +547,48 @@
                Healing sections, so these keep the sections' names to UI
                Automation), the View tab's own (each keeps its side), and
                Compare's over both runs. -->
-          <Border Style="{StaticResource SegmentGroup}" Margin="0,0,10,6" VerticalAlignment="Center"
+          <Border Style="{StaticResource MainSegmentGroup}" Margin="0,0,0,6" VerticalAlignment="Center"
                   ToolTip="Look through the session's damage, or its healing"
                   Visibility="{Binding IsParse, Converter={StaticResource Visible}}">
             <StackPanel Orientation="Horizontal">
-              <RadioButton Style="{StaticResource Segment}" GroupName="parseMode" Content="Damage"
+              <RadioButton Style="{StaticResource DamageSegment}" GroupName="parseMode" Content="Damage"
                            IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=Damage}"
                            AutomationProperties.Name="Damage section"/>
-              <RadioButton Style="{StaticResource Segment}" GroupName="parseMode" Content="Healing"
+              <RadioButton Style="{StaticResource HealingSegment}" GroupName="parseMode" Content="Healing"
                            IsChecked="{Binding Section, Converter={StaticResource Equals}, ConverterParameter=Healing}"
                            AutomationProperties.Name="Healing section"/>
             </StackPanel>
           </Border>
-          <Border Style="{StaticResource SegmentGroup}" Margin="0,0,10,6" VerticalAlignment="Center"
+          <Border Style="{StaticResource MainSegmentGroup}" Margin="0,0,0,6" VerticalAlignment="Center"
                   ToolTip="Look through the damage of this parse, or its healing"
                   Visibility="{Binding ShowsViewed, Converter={StaticResource Visible}}">
             <StackPanel Orientation="Horizontal">
-              <RadioButton Style="{StaticResource Segment}" GroupName="viewMode" Content="Damage"
+              <RadioButton Style="{StaticResource DamageSegment}" GroupName="viewMode" Content="Damage"
                            IsChecked="{Binding ViewMode, Converter={StaticResource Equals}, ConverterParameter=Damage}"
                            AutomationProperties.Name="View damage"/>
-              <RadioButton Style="{StaticResource Segment}" GroupName="viewMode" Content="Healing"
+              <RadioButton Style="{StaticResource HealingSegment}" GroupName="viewMode" Content="Healing"
                            IsChecked="{Binding ViewMode, Converter={StaticResource Equals}, ConverterParameter=Healing}"
                            AutomationProperties.Name="View healing"/>
             </StackPanel>
           </Border>
-          <Border Style="{StaticResource SegmentGroup}" Margin="0,0,10,6" VerticalAlignment="Center"
+          <Border Style="{StaticResource MainSegmentGroup}" Margin="0,0,0,6" VerticalAlignment="Center"
                   ToolTip="Compare the runs' damage, or their healing"
-                  Visibility="{Binding IsCompare, Converter={StaticResource Visible}}">
+                  Visibility="{Binding ComparesRuns, Converter={StaticResource Visible}}">
             <StackPanel Orientation="Horizontal" DataContext="{Binding Compare}">
-              <RadioButton Style="{StaticResource Segment}" GroupName="compareMode" Content="Damage"
+              <RadioButton Style="{StaticResource DamageSegment}" GroupName="compareMode" Content="Damage"
                            IsChecked="{Binding Mode, Converter={StaticResource Equals}, ConverterParameter=Damage}"
                            AutomationProperties.Name="Compare damage"/>
-              <RadioButton Style="{StaticResource Segment}" GroupName="compareMode" Content="Healing"
+              <RadioButton Style="{StaticResource HealingSegment}" GroupName="compareMode" Content="Healing"
                            IsChecked="{Binding Mode, Converter={StaticResource Equals}, ConverterParameter=Healing}"
                            AutomationProperties.Name="Compare healing"/>
             </StackPanel>
           </Border>
+
+          <!-- The side apart from its filters. Where no side is shown (the
+               View and Replay pages, Settings) this follows the rule before
+               it with no group between, and the bar draws only one. -->
+          <Border Style="{StaticResource GroupRule}" Height="20" Margin="12,0,11,6" v:BarWrap.Rule="True"/>
+
           <!-- Which characters the damage is isolated to, which targets and
                which damage types, and the way to pick them: filters on what
                damage is counted. In Compare the last two are on the Compare
@@ -609,9 +609,10 @@
             <v:PickButton DataContext="{Binding HealTargetFilter}" Margin="0,0,6,0"/>
             <v:PickButton DataContext="{Binding SpellFilter}"/>
           </StackPanel>
-          <!-- In Compare, the same three over both runs, by name. -->
+          <!-- In Compare, the same three over both runs, by name, once
+               there are two (not on the Compare page). -->
           <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
-                      Visibility="{Binding IsCompare, Converter={StaticResource Visible}}">
+                      Visibility="{Binding ComparesRuns, Converter={StaticResource Visible}}">
             <v:PickButton DataContext="{Binding Compare.CharacterFilter}" Margin="0,0,6,0"/>
             <v:PickButton DataContext="{Binding Compare.TargetFilter}" Margin="0,0,6,0"/>
             <v:PickButton DataContext="{Binding Compare.TypeFilter}"/>
@@ -850,14 +851,14 @@
               <ColumnDefinition/>
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <!-- The Healing section's range is its own. -->
-            <v:Caps Text="{Binding HealClockLabel}" Style="{StaticResource BandLabel}"/>
+            <!-- The range is both sections', so the clock is the damage band's. -->
+            <v:Caps Text="{Binding ClockLabel}" Style="{StaticResource BandLabel}"/>
             <!-- The tenths smaller, so the seconds stay what is read. -->
-            <TextBlock Style="{StaticResource BandClock}"><Run Text="{Binding HealClockText, Mode=OneWay}"/><Run
-                Text="{Binding HealClockTenths, Mode=OneWay}" FontSize="{StaticResource SectionSize}"/></TextBlock>
+            <TextBlock Style="{StaticResource BandClock}"><Run Text="{Binding ClockText, Mode=OneWay}"/><Run
+                Text="{Binding ClockTenths, Mode=OneWay}" FontSize="{StaticResource SectionSize}"/></TextBlock>
             <v:StateTag Grid.Column="1" Style="{StaticResource StateTag}" State="{Binding Tag}" VerticalAlignment="Top"
                         Margin="0,24,14,0"/>
-            <TextBlock Text="{Binding HealClockNote}" Style="{StaticResource BandNote}"/>
+            <TextBlock Text="{Binding ClockNote}" Style="{StaticResource BandNote}"/>
           </Grid>
           <Grid>
             <Grid.ColumnDefinitions>
@@ -926,7 +927,7 @@
       <!-- The Compare section's own bands, in the place of the two above:
            what to compare, the two slots, six figures. -->
       <v:CompareSection DataContext="{Binding Compare}"
-                        Visibility="{Binding Active, Converter={StaticResource Visible}}"/>
+                        Visibility="{Binding ShowsPanes, Converter={StaticResource Visible}}"/>
 
       <!-- The section. -->
       <Grid>
@@ -1160,6 +1161,10 @@
          centred in all of it (v:EmptyPage). -->
     <v:OpenPage Grid.Row="4" Visibility="{Binding ViewPage, Converter={StaticResource Visible}}"/>
     <v:ReplayCard Grid.Row="4" Visibility="{Binding IsReplay, Converter={StaticResource Visible}}"/>
+    <!-- The Compare page, while a side of Compare is empty: the two sides
+         and the runs to fill them (v:ComparePage). Its bands and panes
+         take its place once both hold a run. -->
+    <v:ComparePage Grid.Row="4" Visibility="{Binding Compare.ShowsEmpty, Converter={StaticResource Visible}}"/>
 
     <!-- The status line: the session's dot, which file (in the face of a
          file name), how much of it and the session; and at the right-hand

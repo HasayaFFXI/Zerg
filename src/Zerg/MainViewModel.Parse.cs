@@ -130,6 +130,117 @@ public sealed partial class MainViewModel
     /// <summary>A file dropped on the section's card.</summary>
     public void Take(string path) => _ = Read(() => ParseDialog.Read(path));
 
+    // ------------------------------------------------- the View page's list
+
+    /// <summary>The parses opened or exported lately that are still there,
+    /// newest first, as the View page lists them
+    /// (<see cref="Settings.RecentParses"/>). Read each time the page opens.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoParseFiles))]
+    private IReadOnlyList<RecentFile> parseFileList = [];
+
+    /// <summary>The list has been read once: before that, an empty list is
+    /// not yet one with nothing in it.</summary>
+    bool parsesListed;
+
+    /// <summary>The listing asked for last; one finished after a later one
+    /// was asked for is dropped.</summary>
+    int parseListing;
+
+    /// <summary>What the View page says in place of a list with nothing in
+    /// it; empty while there is a list.</summary>
+    public string NoParseFiles => parsesListed && ParseFileList.Count == 0
+        ? "No parses yet. Parses you open or export are listed here." : "";
+
+    /// <summary>
+    /// Lists the parses opened lately, off the UI thread: each one's head is
+    /// read for its facts, a few kilobytes of it. A file gone is passed over
+    /// and kept, as it may come back (a drive plugged in again). A file that
+    /// is only in the cloud (OneDrive's files on demand) is not read, which
+    /// would fetch the whole of it: its line has its name and size alone.
+    /// </summary>
+    async void ListParseFiles()
+    {
+        int mine = ++parseListing;
+        var paths = settings.RecentParses.ToList();
+        var open = Parses.Where(p => !p.IsReplay).ToList();
+        IReadOnlyList<RecentFile> list;
+        try
+        {
+            list = await Task.Run(() => RecentParseFiles(paths, open));
+        }
+        catch (Exception e)
+        {
+            list = [];
+            Log.Write($"could not list recent parses: {e.Message}");
+        }
+        if (mine != parseListing) return;
+        parsesListed = true;
+        ParseFileList = list;
+        OnPropertyChanged(nameof(NoParseFiles));
+    }
+
+    /// <summary>What a file in the cloud alone says of itself: reading it
+    /// would bring all of it down first.</summary>
+    const FileAttributes InCloud = FileAttributes.Offline | (FileAttributes)0x40000 /* RecallOnOpen */
+                                   | (FileAttributes)0x400000 /* RecallOnDataAccess */;
+
+    /// <summary>The first <paramref name="count"/> of <paramref name="paths"/>
+    /// still on disk, a line each (Compare's page lists them too). Reads
+    /// files: off the UI thread.</summary>
+    internal static IReadOnlyList<RecentFile> RecentParseFiles(IReadOnlyList<string> paths, IReadOnlyList<ViewedParse> open,
+                                                                int count = RecentFiles)
+    {
+        var list = new List<RecentFile>();
+        foreach (var path in paths)
+        {
+            if (list.Count == count) break;
+            FileInfo f;
+            try
+            {
+                f = new FileInfo(path);
+                if (!f.Exists) continue;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                           or NotSupportedException)
+            {
+                continue;
+            }
+            var head = (f.Attributes & InCloud) != 0 ? null : ParseFile.Head(f.FullName);
+            list.Add(RecentFile.OfParse(f.FullName, head, f.Length, open.Any(p => p.IsFile(f.FullName))));
+        }
+        return list;
+    }
+
+    /// <summary>A parse opened or exported: first in the list of recent
+    /// ones, the View page's and Compare's picker's.</summary>
+    internal void RememberParse(string path)
+    {
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return; }
+        settings.RecentParses = [full, .. settings.RecentParses
+            .Where(p => !string.Equals(p, full, StringComparison.OrdinalIgnoreCase)).Take(Settings.RecentParsesKept - 1)];
+        settings.Save();
+    }
+
+    /// <summary>Opens a parse from the View page's list, as Browse would.</summary>
+    [RelayCommand]
+    Task OpenRecent(RecentFile? line) => line == null ? Task.CompletedTask : Read(() => ParseDialog.Read(line.Path));
+
+    /// <summary>A line taken off the View page's list; the file is not
+    /// touched. The lines under it move up, and none comes in at the end
+    /// until the page is opened again.</summary>
+    [RelayCommand]
+    void ForgetRecent(RecentFile? line)
+    {
+        if (line == null) return;
+        settings.RecentParses = [.. settings.RecentParses.Where(p => !string.Equals(p, line.Path, StringComparison.OrdinalIgnoreCase))];
+        settings.Save();
+        Log.Write($"took {line.FileName} off the recent parses");
+        ParseFileList = [.. ParseFileList.Where(l => !ReferenceEquals(l, line))];
+    }
+
     /// <summary>A parse Windows handed Zerg: a .zerg file opened from
     /// Explorer, at a start or in the Zerg already running; several files
     /// opened together come one call each. It opens in a tab of its own,
@@ -178,6 +289,7 @@ public sealed partial class MainViewModel
         if (Parses.FirstOrDefault(p => p.IsFile(file.Path)) is { } open)
         {
             if (clears) ViewError = "";
+            if (!open.IsReplay && open.Path is { } again) RememberParse(again);
             Pick(open);
             return true;
         }
@@ -192,6 +304,7 @@ public sealed partial class MainViewModel
             if (clears) ViewError = "";
             Parses.Add(tab);
             Log.Write($"viewing {file.Name} ({Parses.Count} open)");
+            if (file.Path is { } path) RememberParse(path);
             HasParse = true;
             Pick(tab);
         }
@@ -241,6 +354,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowsViewed));
         OnPropertyChanged(nameof(ViewPage));
         MarkTabs();
+        // Back on the View page: what was opened or exported meanwhile.
+        if (ViewPage) ListParseFiles();
     }
 
     /// <summary>Which tab is lit: the picked parse's, while View is on screen.</summary>
@@ -285,6 +400,8 @@ public sealed partial class MainViewModel
         if (!ReferenceEquals(tab, viewed))
         {
             looking.Remove(tab.Tracker);
+            // Its line on the View page is no longer open in a tab.
+            if (ViewPage) ListParseFiles();
             return;
         }
 
@@ -350,15 +467,11 @@ public sealed partial class MainViewModel
         Save(shown, text, began);
     }
 
-    /// <summary>Export range, on the Damage section's Timeline: the range
-    /// picked saved as a parse of its own, as a replay's range is. Made
-    /// before the dialog opens, as Export is.</summary>
+    /// <summary>Export range, on either Timeline: the range picked saved as
+    /// a parse of its own, as a replay's range is. Made before the dialog
+    /// opens, as Export is.</summary>
     [RelayCommand]
-    void ExportDamageRange() => ExportRange(DamageRange);
-
-    /// <summary>Export range, on the Healing section's.</summary>
-    [RelayCommand]
-    void ExportHealRange() => ExportRange(HealingRange);
+    void ExportPicked() => ExportRange(TimelineRange);
 
     void ExportRange(ClockRange? range)
     {
@@ -386,6 +499,7 @@ public sealed partial class MainViewModel
             }
             File.WriteAllText(path, text);
             Log.Write($"exported {path}");
+            RememberParse(path);
             Note("Exported " + Path.GetFileName(path));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

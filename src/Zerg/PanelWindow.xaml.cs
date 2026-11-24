@@ -161,6 +161,27 @@ public partial class PanelWindow : Window
             ToolsLeast += ColumnsRoom;
             Tools.Width = ToolsWidth;
         }
+        // A Timeline's Plot: the panel's own lanes, at most two.
+        string? plot = info.Key switch
+        {
+            PanelSet.Line => nameof(MainViewModel.DamagePlot),
+            PanelSet.HealLine => nameof(MainViewModel.HealPlot),
+            _ => null,
+        };
+        if (plot != null)
+        {
+            PlotTool.SetBinding(PlotButton.PlotProperty,
+                new Binding(plot + "." + nameof(TimelinePlot.Floating)) { Source = model, Mode = BindingMode.OneWay });
+            PlotTool.Visibility = Visibility.Visible;
+            PlotTool.MenuOpen += open =>
+            {
+                menuOpen = open;
+                Chrome();
+            };
+            ToolsWidth += ColumnsRoom;
+            ToolsLeast += ColumnsRoom;
+            Tools.Width = ToolsWidth;
+        }
         // The runs' brushes, made for a dark panel from the colours set.
         if (info.Key == PanelSet.CompareLive)
         {

@@ -5,8 +5,8 @@ using System.Windows.Controls;
 namespace Zerg.Views;
 
 /// <summary>
-/// A page with nothing open on it yet, the View page's and the Replay
-/// page's: a mark, a title and a line saying what the page is for, then what
+/// A page with nothing open on it yet, the View page's, the Replay page's
+/// and the Compare page's: a mark, a title and a line saying what the page is for, then what
 /// it holds (its content), in one column in the middle of the page and a
 /// little above halfway down; on a window too short for it, the page
 /// scrolls. The whole page takes a dropped file. Drawn by the style
@@ -32,6 +32,10 @@ public class EmptyPage : ContentControl
     /// <summary>A file dropped here is replayed (the Replay page); otherwise
     /// it is opened as the View page opens one.</summary>
     public bool Replays { get; set; }
+
+    /// <summary>A file dropped here goes into the next empty side of
+    /// Compare (the Compare page).</summary>
+    public bool Compares { get; set; }
 
     public EmptyPage()
     {
@@ -76,7 +80,8 @@ public class EmptyPage : ContentControl
         model.ViewOver = false;
         if (CompareSection.FileIn(e) is { } path)
         {
-            if (Replays) model.TakeReplay(path);
+            if (Compares) model.Compare.TakeFile(path);
+            else if (Replays) model.TakeReplay(path);
             else model.Take(path);
         }
         e.Handled = true;

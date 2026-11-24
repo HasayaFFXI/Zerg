@@ -177,8 +177,8 @@ public class RowShadeTests
         Assert.True(RowShade.Contrast(RowShade.PanelText2, Over(white, RowShade.PanelBackdrop, 0.70)) < 2);
     }
 
-    // A run's band in Compare is set by the red a worse change is written
-    // in and the green of a better one; on the dark theme the red decides.
+    // A shade in Compare is held by the red a worse change is written in
+    // and the green of a better one; on the dark theme the red decides.
     [Theory]
     [InlineData("#E8792B", 19)]
     [InlineData("#3987E5", 21)]
@@ -187,7 +187,7 @@ public class RowShadeTests
     [InlineData("#101010", 26)]
     public void A_runs_band_leaves_the_red_of_a_worse_change_legible(string colour, int percent)
     {
-        Assert.Equal(percent, RowShade.RunBand(Rgb(colour), Rgb(DarkBg1), Rgb(DarkCrit), Rgb(DarkLive)));
+        Assert.Equal(percent, RowShade.Changes(Rgb(colour), Rgb(DarkBg1), Rgb(DarkCrit), Rgb(DarkLive)));
     }
 
     [Fact]

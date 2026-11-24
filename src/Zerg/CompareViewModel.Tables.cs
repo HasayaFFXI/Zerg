@@ -38,6 +38,19 @@ public sealed partial class CompareViewModel
         row.Swatch = MainViewModel.Solid(ColourOf(id, AppTheme.IsDark));
     }
 
+    /// <summary>A row's shade: in the character's colour, as the Damage and
+    /// Healing tables shade theirs, when the row is a character's
+    /// (<paramref name="id"/>); in the neutral slate when it is not. Either
+    /// at the strength a Compare row allows (ShadeOn.Compare), which keeps
+    /// the red and green of its changes legible.</summary>
+    static void Shaded(CompareRow row, Identity? id)
+    {
+        bool dark = AppTheme.IsDark;
+        row.Neutral = id is null;
+        row.Shade = MainViewModel.Shade(id is null ? AppTheme.Token("Neutral", dark) : ColourOf(id, dark),
+                                        MainViewModel.ShadeOn.Compare, dark);
+    }
+
     static void Tagged(CompareRow row, Core.RunSide side)
     {
         row.Tag = side switch { Core.RunSide.AOnly => "A only", Core.RunSide.BOnly => "B only", _ => "" };
@@ -118,6 +131,7 @@ public sealed partial class CompareViewModel
         row.Cells = l.Cells;
         Tagged(row, l.Side);
         if (id != null) Paint(row, id);
+        Shaded(row, id);
     }
 
     void PressBar(CompareRow row)
@@ -173,7 +187,11 @@ public sealed partial class CompareViewModel
             },
             (row, r) =>
             {
-                Fill(row, r.Line, r.Kind == CompareRowKind.Head ? s.Ids.GetValueOrDefault(r.Owner) : null);
+                // A character's heading, and a person healed (By target), are
+                // characters' rows; an action, a heal and a pair are not.
+                Fill(row, r.Line, r.Kind == CompareRowKind.Head ? s.Ids.GetValueOrDefault(r.Owner)
+                                  : heal && HealsBy == HealsByTarget && r.Owner.Length == 0 && r.Pair is null
+                                      ? s.Ids.GetValueOrDefault(r.Item) : null);
                 row.Nested = r.Kind == CompareRowKind.Line && r.Owner.Length > 0;
                 row.Open = r.Kind == CompareRowKind.Head && openActions.Contains(r.Owner);
                 if (r.Kind == CompareRowKind.Line && r.Owner.Length > 0 && s.Ids.GetValueOrDefault(r.Owner) is { } id)
@@ -550,7 +568,11 @@ public sealed partial class CompareViewModel
             row.Tag = l.Side switch { Core.RunSide.AOnly => "A only", Core.RunSide.BOnly => "B only", _ => "" };
             row.TagA = l.Side == Core.RunSide.AOnly;
             row.Rate = l["dps"];
-            row.Swatch = MainViewModel.Solid(ColourOf(s.Ids.GetValueOrDefault(l.Key), dark: true));
+            var colour = ColourOf(s.Ids.GetValueOrDefault(l.Key), dark: true);
+            row.Swatch = MainViewModel.Solid(colour);
+            // In the character's colour, at the strength a strip over the game
+            // allows it with the red and green of the change beside it.
+            row.Shade = MainViewModel.Shade(colour, MainViewModel.ShadeOn.PanelCompare, dark: true);
             double leader = s.Characters.Select(x => x["dps"].ValueB ?? 0).DefaultIfEmpty(0).Max();
             row.Fraction = leader > 0 ? Math.Clamp((l["dps"].ValueB ?? 0) / leader, 0, 1) : 0;
             row.TickA = leader > 0 ? Math.Clamp((l["dps"].ValueA ?? 0) / leader, 0, 1) : 0;

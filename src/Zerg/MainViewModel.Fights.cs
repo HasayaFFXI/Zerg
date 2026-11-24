@@ -7,7 +7,8 @@ namespace Zerg;
 
 // The Damage section's Battle Log: every kill of the session, newest
 // first, with the party's deaths between them; a kill pressed isolates
-// that one fight.
+// that one fight and picks its span as the Damage range, so the Timeline
+// zooms to it.
 public sealed partial class MainViewModel
 {
     /// <summary>The kills and deaths, newest first: <see cref="FightRow"/>s
@@ -36,17 +37,25 @@ public sealed partial class MainViewModel
 
     static string FightKey(Fight f) => "k" + f.Through.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>The Timelines' range is the isolated fight's span, as a press
+    /// picked it: the Battle Log still lists every kill, so another can be
+    /// pressed. A range dragged by hand cuts the list as ever.</summary>
+    bool FightRanged => fight?.Span is { } s && TimelineRange == s;
+
     void DrawFights(Snapshot c)
     {
-        var kills = c.Kills;
+        bool ranged = FightRanged;
+        var kills = ranged ? c.TimelineKills : c.Kills;
         // Newest first; a death and a kill at the same moment, the death
         // after it, as it is read top down from the latest.
         var lines = kills.Fights.Select(f => (At: f.At, Fight: (Fight?)f, Death: (PartyDeath?)null))
             .Concat(kills.Deaths.Select(d => (At: d.At, Fight: (Fight?)null, Death: (PartyDeath?)d)))
             .OrderByDescending(x => x.At).ThenBy(x => x.Death != null)
             .ToList();
-        double longest = RowMarks.Largest(kills.Fights.Select(f => f.Length ?? 0));
-        var isolated = new HashSet<int>(c.Killed.Select(f => f.Through));
+        // Each kill shaded to the damage dealt it out of the most any kill
+        // took, as every other row of a table is shaded to its share.
+        double most = RowMarks.Largest(kills.Fights.Select(f => f.Damage));
+        var isolated = new HashSet<int>((ranged ? c.TimelineKilled : c.Killed).Select(f => f.Through));
         bool any = c.Scope.Count > 0;
 
         Rows.Sync(Fights, lines,
@@ -62,15 +71,15 @@ public sealed partial class MainViewModel
                     r.KillTime = f.Length is double l ? Format.Elapsed(l, tenths: true) : None;
                     r.Damage = Format.Int(f.Damage);
                     r.Dps = f.Dps is double d ? Format.Num(d, 1) : None;
-                    r.Fraction = RowMarks.Fraction(f.Length ?? 0, longest);
+                    r.Fraction = RowMarks.Fraction(f.Damage, most);
                     r.Isolated = any && isolated.Contains(f.Through);
                     r.Dimmed = any && !r.Isolated;
                     r.Tip = r.Isolated && fight?.Through == f.Through
                         ? "Isolated: only this fight is counted. Press to let it go"
                         : r.Isolated ? f.Named + ", killed at " + r.When + ": isolated with every " + f.Target
-                        : fight != null ? "Isolate this fight instead: " + f.Named + ", killed at " + r.When
-                        : r.Dimmed ? "Isolate this fight as well: " + f.Named + ", killed at " + r.When
-                        : "Count only the damage of this fight: " + f.Named + ", killed at " + r.When;
+                        : fight != null ? "Isolate this fight instead: " + f.Named + ", killed at " + r.When + Zooms(f)
+                        : r.Dimmed ? "Isolate this fight as well: " + f.Named + ", killed at " + r.When + Zooms(f)
+                        : "Count only the damage of this fight: " + f.Named + ", killed at " + r.When + Zooms(f);
                 }
                 else if (row is DeathRow d && x.Death is { } death)
                 {
@@ -103,13 +112,33 @@ public sealed partial class MainViewModel
         FightsNote = c.IsolatedFight is { } one ? one.Named + " isolated · select it again to let it go" : FightsIdle;
     }
 
-    /// <summary>A kill pressed: its fight isolated, or let go if it was.</summary>
+    static string Zooms(Fight f) => f.Span != null ? ". The Timeline zooms to it" : "";
+
+    /// <summary>A kill pressed: its fight isolated and its span picked as
+    /// the Timelines' range (replacing any; the Healing section is cut to
+    /// it too), or both let go if it was.</summary>
     void PickFight(string key)
     {
-        if (snapshot?.Kills.Fights.FirstOrDefault(f => FightKey(f) == key) is not { } f) return;
+        var listed = FightRanged ? snapshot?.TimelineKills : snapshot?.Kills;
+        if (listed?.Fights.FirstOrDefault(f => FightKey(f) == key) is not { } f) return;
+        bool ranged = FightRanged;
         fight = fight?.Through == f.Through ? null : f;
         Log.Write("fight " + (fight is { } on ? on.Named + " through line " + on.Through : "let go"));
+        if (fight?.Span is { } span)
+        {
+            TimelineRange = span;
+            Log.Write($"range {span.Text}");
+        }
+        else if (ranged) LetRangeGo();
         Recount();
+    }
+
+    /// <summary>The range a press picked goes with its fight; one dragged
+    /// since is the player's, and stays.</summary>
+    void LetRangeGo()
+    {
+        TimelineRange = null;
+        Log.Write("range cleared");
     }
 
     /// <summary>The fight isolated let go.</summary>
@@ -117,8 +146,10 @@ public sealed partial class MainViewModel
     void ClearFight()
     {
         if (fight is null) return;
+        bool ranged = FightRanged;
         fight = null;
         Log.Write("fight let go");
+        if (ranged) LetRangeGo();
         Recount();
     }
 }

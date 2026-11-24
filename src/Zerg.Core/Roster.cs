@@ -24,8 +24,30 @@ public sealed class Roster
     /// <summary>name → player, pet, mob, npc or other.</summary>
     public OrderedDictionary<string, string> Kinds { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>name → that character's jobs, as last reported.</summary>
-    public OrderedDictionary<string, JobInfo> Jobs { get; } = new(StringComparer.Ordinal);
+    /// <summary>name → every job line of that character's, in the order
+    /// they were written (which is time order).</summary>
+    public OrderedDictionary<string, List<JobLine>> Jobs { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The moment a character's job is read at: the start of what is on
+    /// screen, the session's zero or the start of the range picked on the
+    /// Timeline of the side shown (<see cref="Tracker"/> sets it). Null while
+    /// no clock has started, and then the newest line is the answer.
+    ///
+    /// <para>A job is the one held when the stretch began, not the newest:
+    /// the addon goes on writing job lines after Pause, and a character
+    /// changing job after the fight (or between a replay's range and the
+    /// file's end) is not what they fought as. One job a character, never a
+    /// list: the Job column, the colours and the names in place of names are
+    /// one answer each, and a change inside the stretch is marked
+    /// (<see cref="Switched"/>), not drawn.</para>
+    /// </summary>
+    public double? At { get; set; }
+
+    /// <summary>Where the stretch <see cref="At"/> starts ends (Unix
+    /// milliseconds), for <see cref="Switches"/>; null while it is still
+    /// running, when every later line is in it.</summary>
+    public double? Until { get; set; }
 
     /// <summary>Goes up whenever <see cref="Kinds"/> changes, so whatever was
     /// worked out from who is a monster knows when to work it out again.</summary>
@@ -50,17 +72,81 @@ public sealed class Roster
     }
 
     /// <summary>
-    /// Last write wins, unlike <see cref="Note"/>. The addon writes a job line
-    /// only when the job changed, so a second one for the same character is a
-    /// real change (they swapped jobs), and the newest answer is the true one.
+    /// Every line is kept, with its time (<paramref name="t"/>; null for a
+    /// line that had none, read as before everything). The addon writes a
+    /// job line only when the job changed, so a second one for the same
+    /// character is a real change, and which one is theirs depends on when
+    /// it is asked about (<see cref="At"/>).
     /// </summary>
-    public void NoteJob(string? name, JobInfo? job)
+    public void NoteJob(string? name, JobInfo? job, double? t = null)
     {
         if (string.IsNullOrEmpty(name) || job is null) return;
-        Jobs[name] = job;
+        if (!Jobs.TryGetValue(name, out var lines)) Jobs[name] = lines = [];
+        lines.Add(new JobLine(t, job));
     }
 
-    public JobInfo? JobOf(string name) => Jobs.GetValueOrDefault(name);
+    /// <summary>
+    /// The job held at <see cref="At"/>: the last line written at or before
+    /// it. Someone whose first line came after it (they joined during the
+    /// session) has their first. With no <see cref="At"/>, the newest.
+    /// </summary>
+    public JobInfo? JobOf(string name)
+    {
+        if (!Jobs.TryGetValue(name, out var lines) || lines.Count == 0) return null;
+        if (At is not double at) return lines[^1].Job;
+        return lines[Held(lines, at) ?? 0].Job;
+    }
+
+    /// <summary>
+    /// The jobs a character changed to after <see cref="At"/>, up to
+    /// <see cref="Until"/>, in order: a main or a sub job changing is a
+    /// switch (the label names both), a level alone is not. None while no
+    /// clock has started.
+    /// </summary>
+    public IReadOnlyList<JobLine> Switches(string name)
+    {
+        if (At is not double at || !Jobs.TryGetValue(name, out var lines) || lines.Count == 0) return [];
+        int i = Held(lines, at) ?? 0;
+        var was = lines[i].Job;
+        List<JobLine>? later = null;
+        for (i++; i < lines.Count; i++)
+        {
+            if (lines[i].T is double t && Until is double end && t > end) break;
+            var j = lines[i].Job;
+            if (j.Main == was.Main && j.Sub == was.Sub) continue;
+            (later ??= []).Add(lines[i]);
+            was = j;
+        }
+        return later ?? (IReadOnlyList<JobLine>)[];
+    }
+
+    /// <summary>The character held more than one job over the stretch.</summary>
+    public bool Switched(string name) => Switches(name).Count > 0;
+
+    /// <summary>The index of the last line at or before <paramref name="at"/>, or null.</summary>
+    static int? Held(List<JobLine> lines, double at)
+    {
+        for (int i = lines.Count - 1; i >= 0; i--)
+            if (lines[i].T is not double t || t <= at) return i;
+        return null;
+    }
+
+    /// <summary>
+    /// The lines that say what a character was from <paramref name="from"/>
+    /// to <paramref name="to"/>: the one held at <paramref name="from"/> (or
+    /// the first, if none was) and every one after it up to
+    /// <paramref name="to"/>. What an export keeps, so a range cut from the
+    /// parse later still finds the job held at its own start.
+    /// </summary>
+    public static IEnumerable<JobLine> Spanning(List<JobLine> lines, double? from, double? to)
+    {
+        int first = from is double f ? Held(lines, f) ?? 0 : 0;
+        for (int i = first; i < lines.Count; i++)
+        {
+            if (i > first && to is double end && lines[i].T is double t && t > end) yield break;
+            yield return lines[i];
+        }
+    }
 
     /// <summary>
     /// "WAR/NIN", "WAR" with no sub-job, or "" if no job was ever reported:
@@ -75,9 +161,11 @@ public sealed class Roster
     }
 
     /// <summary>The same pair with levels, for a tooltip: "WAR75 / NIN37".</summary>
-    public string JobTitle(string name)
+    public string JobTitle(string name) => Title(JobOf(name));
+
+    /// <summary>One job line's pair with levels: "WAR75 / NIN37", or "".</summary>
+    public static string Title(JobInfo? j)
     {
-        var j = JobOf(name);
         if (j is not { HasMain: true }) return "";
         var s = j.Main + Level(j.MainLevel);
         if (j.HasSub) s += " / " + j.Sub + Level(j.SubLevel);

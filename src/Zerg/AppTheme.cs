@@ -72,8 +72,8 @@ static class AppTheme
         // The set just taken out is the other theme's, for whoever asks for it.
         other = colours;
         colours = next;
-        // Before anyone is told: a run's installed colour, its band's
-        // strength and its badge's ink are all this theme's.
+        // Before anyone is told: a run's installed colour, its figures'
+        // ink and its badge's ink are all this theme's.
         PutRuns();
         Changed?.Invoke();
     }
@@ -143,13 +143,11 @@ static class AppTheme
     // ------------------------------------------ the two runs of a comparison
     //
     // Compare's runs, A and B, each have a colour that says "which run"
-    // and nothing else, and each is the user's to set. Six brushes follow
+    // and nothing else, and each is the user's to set. Brushes follow
     // from the two colours, and XAML asks for them by key like any token:
     //
     //   RunABrush, RunBBrush          the colour: a badge, a slot's edge, the
     //                                 mark before a job, a chart's columns
-    //   RunABandBrush, RunBBandBrush  the same colour at the strength a band
-    //                                 behind a row may have (RunColours.Band)
     //   RunAInkBrush, RunBInkBrush    the letter on the run's badge
     //   RunATextBrush, RunBTextBrush  the colour as text on the pane: a run's
     //                                 figures, lifted towards the ink until
@@ -188,10 +186,6 @@ static class AppTheme
     public static Color Run(bool a) =>
         Core.RunColours.TryParse(a ? runA : runB, out var c) ? Color.FromRgb(c.R, c.G, c.B) : Token(a ? "RunA" : "RunB", IsDark);
 
-    /// <summary>How strong that run's band is behind a row, in whole percent, in the theme in use.</summary>
-    public static int RunBand(bool a) =>
-        Core.RunColours.Band(Rgb(Run(a)), Rgb(Token("Bg1", IsDark)), Rgb(Token("Crit", IsDark)), Rgb(Token("Live", IsDark)));
-
     static (byte R, byte G, byte B) Rgb(Color c) => (c.R, c.G, c.B);
 
     /// <summary>
@@ -210,10 +204,10 @@ static class AppTheme
     {
         // The pale ink a badge's letter may take: the dark theme's own text
         // colour; white under the light theme, whose text is near-black.
-        var next = RunBrushes(Run(true), Run(false), Token("Bg1", IsDark), Token("Crit", IsDark), Token("Live", IsDark),
-                              IsDark ? Token("Text1", true) : Colors.White, Token("Text1", IsDark));
+        var next = RunBrushes(Run(true), Run(false), Token("Bg1", IsDark), IsDark ? Token("Text1", true) : Colors.White,
+                              Token("Text1", IsDark));
         var merged = Application.Current.Resources.MergedDictionaries;
-        // The new six in the place of the old six, in one step: no key is
+        // The new set in the place of the old one, in one step: no key is
         // ever without a value, and every window is told once, not twice
         // (once for the new set and once for the old one going). A colour
         // picker asks for this at every point its marker is dragged
@@ -238,25 +232,21 @@ static class AppTheme
     {
         Color Of(bool a) => Core.RunColours.TryParse(a ? runA : runB, out var c) ? Color.FromRgb(c.R, c.G, c.B)
                             : Token(a ? "RunA" : "RunB", true);
-        return RunBrushes(Of(true), Of(false), Token("Bg1", true), Token("Crit", true), Token("Live", true),
-                          Token("Text1", true), Token("Text1", true));
+        return RunBrushes(Of(true), Of(false), Token("Bg1", true), Token("Text1", true), Token("Text1", true));
     }
 
     /// <summary>
-    /// The six brushes of two runs' colours, on a surface, with the red a
-    /// worse change is written in, the green of a better one, and the pale
-    /// ink a badge's letter may take. All frozen. A band's strength is its brush's own, so whatever
-    /// is filled with it needs no opacity of its own.
+    /// The brushes of two runs' colours, on a surface, with the pale ink a
+    /// badge's letter may take and the theme's ink a run's figures are
+    /// lifted towards. All frozen.
     /// </summary>
-    public static ResourceDictionary RunBrushes(Color a, Color b, Color surface, Color crit, Color live, Color pale, Color text)
+    public static ResourceDictionary RunBrushes(Color a, Color b, Color surface, Color pale, Color text)
     {
         var set = new ResourceDictionary();
         void Put(string run, Color c)
         {
             var ink = Core.RunColours.InkOn(Rgb(c), Rgb(pale));
             set["Run" + run + "Brush"] = Frozen(new SolidColorBrush(c));
-            set["Run" + run + "BandBrush"] =
-                Frozen(new SolidColorBrush(c) { Opacity = Core.RunColours.Band(Rgb(c), Rgb(surface), Rgb(crit), Rgb(live)) / 100.0 });
             set["Run" + run + "InkBrush"] = Frozen(new SolidColorBrush(Color.FromRgb(ink.R, ink.G, ink.B)));
             var lifted = Core.RunColours.Text(Rgb(c), Rgb(surface), Rgb(text));
             set["Run" + run + "TextBrush"] = Frozen(new SolidColorBrush(Color.FromRgb(lifted.R, lifted.G, lifted.B)));

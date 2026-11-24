@@ -27,6 +27,13 @@ public sealed record RangePick(ClockRange Range, bool Settled);
 /// (<see cref="RangePick"/>, not settled), so what it cuts can be counted as
 /// it moves. Let go, it is handed on settled; called off (Esc, the capture
 /// lost), the range picked before it is handed back.</para>
+///
+/// <para><b>The chart zooms into the range picked</b> (<see cref="ViewOf"/>,
+/// <see cref="Zoom.View"/>): the range and a tenth of its length either
+/// side, to be clicked to let it go. The view stands while a drag is under
+/// way, so the clock under the pointer never moves, and follows the range
+/// once it is let go. A chart that cannot be dragged across (a floating
+/// panel's) zooms with the range it is shown.</para>
 /// </summary>
 public abstract class RangeChart : Chart
 {
@@ -97,6 +104,21 @@ public abstract class RangeChart : Chart
 
     /// <summary>How far under the plot a press still starts a range (the time axis's ticks).</summary>
     protected virtual double Below => 0;
+
+    /// <summary>The view last shown: kept while a drag is under way.</summary>
+    ClockRange? shown;
+
+    /// <summary>
+    /// The stretch of the clock to show across the plot, for a chart whose
+    /// data spans <paramref name="t0"/> to <paramref name="t1"/>: zoomed into
+    /// the range picked, with its margin (<see cref="Zoom.View"/>), or null
+    /// for the whole span. While a drag is under way, the view it began in.
+    /// </summary>
+    protected ClockRange? ViewOf(double t0, double t1)
+    {
+        if (dragging == null) shown = Zoom.View(Picked, t0, t1);
+        return shown;
+    }
 
     // ------------------------------------------------------------- the range
 
@@ -249,6 +271,9 @@ public abstract class RangeChart : Chart
         else if (d.Hold == Grip.New && Picked is { } p && !p.Holds(d.At)) Reset();
         DrawRange();
         HoverAt(e.GetPosition(this));
+        // The drag is over: the view follows the range it left (which may
+        // be the range it handed on as it went, and so no change of Picked).
+        InvalidateVisual();
     }
 
     /// <summary>The capture taken away mid-drag (another window, Esc): the
@@ -260,6 +285,7 @@ public abstract class RangeChart : Chart
         dragging = null;
         if (d.Live) PutBack(d.Before);
         DrawRange();
+        InvalidateVisual();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

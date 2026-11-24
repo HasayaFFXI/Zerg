@@ -44,7 +44,7 @@
 
     <!-- The parse whose tab is picked: when it was and how long, and
          what of it was not understood. Its name, saved or replayed, the
-         side on screen and Open another and Close are on the command bar,
+         and the side on screen are on the command bar,
          where the live sections have Start and Pause and their filters.
          An amber edge at the left says this band is not the session. In a
          window too narrow for the line, it wraps group by group and the

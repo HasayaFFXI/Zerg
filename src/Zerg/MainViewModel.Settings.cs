@@ -391,10 +391,11 @@ public sealed partial class MainViewModel
     [NotifyCanExecuteChangedFor(nameof(ResetShadeCharactersCommand))]
     private bool shadeCharacters = true;
 
-    /// <summary>The rows under a character are shaded to their share.</summary>
+    /// <summary>Every row that is not a character's is shaded to its share
+    /// in the neutral slate.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ResetShadeActionsCommand))]
-    private bool shadeActions;
+    [NotifyCanExecuteChangedFor(nameof(ResetShadeNeutralCommand))]
+    private bool shadeNeutral = true;
 
     /// <summary>The low accuracy mark's threshold, in percent, 50 to 100.</summary>
     [ObservableProperty]
@@ -407,9 +408,9 @@ public sealed partial class MainViewModel
     void ResetShadeCharacters() => ShadeCharacters = true;
     bool ShadeCharactersSet() => !ShadeCharacters;
 
-    [RelayCommand(CanExecute = nameof(ShadeActionsSet))]
-    void ResetShadeActions() => ShadeActions = false;
-    bool ShadeActionsSet() => ShadeActions;
+    [RelayCommand(CanExecute = nameof(ShadeNeutralSet))]
+    void ResetShadeNeutral() => ShadeNeutral = true;
+    bool ShadeNeutralSet() => !ShadeNeutral;
 
     [RelayCommand(CanExecute = nameof(LowAccuracySet))]
     void ResetLowAccuracy() => LowAccuracy = LowMark.Installed;
@@ -420,15 +421,16 @@ public sealed partial class MainViewModel
         settings.ShadeCharacters = value;
         settings.Save();
         Log.Write("shade characters " + (value ? "on" : "off"));
-        // Compare's rows are shaded by the same switch (its runs' bands).
+        // Compare's rows are shaded by the same two switches.
         Compare.ShadingChanged();
     }
 
-    partial void OnShadeActionsChanged(bool value)
+    partial void OnShadeNeutralChanged(bool value)
     {
-        settings.ShadeActions = value;
+        settings.ShadeNeutral = value;
         settings.Save();
-        Log.Write("shade actions " + (value ? "on" : "off"));
+        Log.Write("shade targets, actions and heals " + (value ? "on" : "off"));
+        Compare.ShadingChanged();
     }
 
     partial void OnLowAccuracyChanged(int value)
@@ -505,13 +507,13 @@ public sealed partial class MainViewModel
     // page has a well for each, which opens a picker, and "Use default".
     //
     // A change does two things at two speeds. The brushes everything of a
-    // run is drawn with follow at once (AppTheme.Runs: a badge, a band, a
+    // run is drawn with follow at once (AppTheme.Runs: a badge, a tick, a
     // mark, the columns of a chart; nothing is counted, measured or laid
-    // out), and so does what the page says of the colour (its code, how
-    // strong its band comes out). What cannot follow a brush is done in
-    // RunsSettled, once the colour has stood still (a picker reports every
-    // point its marker is dragged through): the file is saved, and Compare
-    // hands its chart of both runs the colours again.
+    // out), and so does what the page says of the colour (its code).
+    // What cannot follow a brush is done in RunsSettled, once the colour
+    // has stood still (a picker reports every point its marker is dragged
+    // through): the file is saved, and Compare hands its chart of both
+    // runs the colours again.
 
     /// <summary>Run A's colour as it is written, or null: as installed.</summary>
     [ObservableProperty]
@@ -569,26 +571,12 @@ public sealed partial class MainViewModel
         return RunColours.Hex((c.R, c.G, c.B));
     }
 
-    /// <summary>How strong run A's band comes out behind a row, in whole
-    /// percent, in the theme in use.</summary>
-    public int RunABand => AppTheme.RunBand(a: true);
-
-    /// <summary>The same for run B.</summary>
-    public int RunBBand => AppTheme.RunBand(a: false);
-
-    /// <summary>The line under the page's preview of a Compare row.</summary>
-    public string RunBandsNote => $"Preview · the bands come out at {RunABand}% and {RunBBand}%";
-
     /// <summary>What the page says of the two colours has changed: one was
-    /// set, or the theme was (an installed colour and a band's strength are
-    /// the theme's).</summary>
+    /// set, or the theme was (an installed colour is the theme's).</summary>
     void RunsShown()
     {
         OnPropertyChanged(nameof(RunACode));
         OnPropertyChanged(nameof(RunBCode));
-        OnPropertyChanged(nameof(RunABand));
-        OnPropertyChanged(nameof(RunBBand));
-        OnPropertyChanged(nameof(RunBandsNote));
     }
 
     /// <summary>Both runs back to their installed colours. Nothing to do while both are.</summary>
@@ -617,6 +605,10 @@ public sealed partial class MainViewModel
     public Brush SampleShade1 => Shade(SampleColour(0, AppTheme.IsDark), ShadeOn.Row, AppTheme.IsDark);
     public Brush SampleShade2 => Shade(SampleColour(1, AppTheme.IsDark), ShadeOn.Row, AppTheme.IsDark);
 
+    /// <summary>The first one's shade behind their row in Compare, which is
+    /// held fainter for the red and green of its changes.</summary>
+    public Brush SampleCompareShade => Shade(SampleColour(0, AppTheme.IsDark), ShadeOn.Compare, AppTheme.IsDark);
+
     /// <summary>Each one's colour on a floating panel, and the shade
     /// behind their line of a strip there.</summary>
     public Brush SampleEdge1 => Solid(SampleColour(0, dark: true));
@@ -626,14 +618,15 @@ public sealed partial class MainViewModel
 
     /// <summary>The theme changed: whatever the page draws from a colour
     /// of the theme's is handed over again. The pictures' colours and
-    /// shades, and what is said of the two runs (an installed colour and a
-    /// band's strength are the theme's).</summary>
+    /// shades, and what is said of the two runs (an installed colour is
+    /// the theme's).</summary>
     void ThemeShown()
     {
         OnPropertyChanged(nameof(SampleSwatch1));
         OnPropertyChanged(nameof(SampleSwatch2));
         OnPropertyChanged(nameof(SampleShade1));
         OnPropertyChanged(nameof(SampleShade2));
+        OnPropertyChanged(nameof(SampleCompareShade));
         RunsShown();
     }
 

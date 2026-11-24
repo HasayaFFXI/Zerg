@@ -31,10 +31,12 @@ static class Lines
             $"\"target\":\"{target}\",\"targetKind\":\"player\",\"hp\":{hp},\"msg\":7{pet}}}");
     }
 
-    public static string Job(string actor, string main, string? sub = null)
+    /// <summary>A job line, written at <paramref name="t"/> seconds.</summary>
+    public static string Job(string actor, string main, string? sub = null, double t = 1)
     {
         var s = sub != null ? $",\"sub\":\"{sub}\",\"subId\":1,\"subLvl\":37" : "";
-        return $"{{\"kind\":\"job\",\"t\":1000,\"actor\":\"{actor}\",\"main\":\"{main}\",\"mainId\":1,\"mainLvl\":75{s}}}";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{{\"kind\":\"job\",\"t\":{t * 1000},\"actor\":\"{actor}\",\"main\":\"{main}\",\"mainId\":1,\"mainLvl\":75{s}}}");
     }
 }
 
@@ -403,6 +405,138 @@ public class TrackerTests
         Assert.Equal(lines, t.Lines);
         Assert.Equal("SAM/WAR", t.Reader.Roster.JobLabel("Hasaya"));
         Assert.Equal(0, t.Count(Nobody, true, 41_000).Totals.Total);
+    }
+
+    [Fact]
+    public void A_job_is_the_one_held_when_the_clock_started()
+    {
+        // The DynaTav evening: a bard who changes sub job during the fight
+        // and main job after Pause is a bard with their first sub job.
+        var t = Following();
+        t.Feed([Lines.Job("Hasaya", "BRD", "THF", t: 5)]);
+        Assert.Equal("BRD/THF", t.Reader.Roster.JobLabel("Hasaya"));   // idle: the newest
+        t.Feed([Lines.Job("Hasaya", "BRD", "BLM", t: 7)]);
+        Assert.Equal("BRD/BLM", t.Reader.Roster.JobLabel("Hasaya"));
+
+        t.Start(8_000);
+        t.Feed([Lines.Hit(10, "Hasaya", 100), Lines.Job("Hasaya", "BRD", "WHM", t: 15),
+                Lines.Job("Tank", "PLD", "WAR", t: 16), Lines.Hit(17, "Tank", 50)]);
+        t.Count(Nobody, true, 20_000);
+        Assert.Equal("BRD/BLM", t.Reader.Roster.JobLabel("Hasaya"));   // held at 10 s
+        Assert.Equal("PLD/WAR", t.Reader.Roster.JobLabel("Tank"));     // joined later: their first
+
+        t.TogglePause(20_000);
+        t.Feed([Lines.Job("Hasaya", "SAM", "THF", t: 25)]);
+        t.Count(Nobody, true, 26_000);
+        Assert.Equal("BRD/BLM", t.Reader.Roster.JobLabel("Hasaya"));
+        Assert.Equal("BRD", t.Reader.Roster.JobOf("Hasaya")!.Main);
+
+        // A new session reads them at its own zero.
+        t.Start(30_000);
+        Assert.Equal("SAM/THF", t.Reader.Roster.JobLabel("Hasaya"));   // armed: the newest
+        t.Feed([Lines.Hit(31, "Hasaya", 100), Lines.Job("Hasaya", "WAR", "NIN", t: 33)]);
+        t.Count(Nobody, true, 34_000);
+        Assert.Equal("SAM/THF", t.Reader.Roster.JobLabel("Hasaya"));
+    }
+
+    /// <summary>A session from 10 s to 40 s: Hasaya BRD/THF from before it,
+    /// BRD/WHM at 15 s, SAM/THF at 25 s, then SAM/THF again (a level, no
+    /// switch) at 26 s; Tank PLD/WAR all through.</summary>
+    static Tracker Switching()
+    {
+        var t = Following();
+        t.Feed([Lines.Job("Hasaya", "BRD", "THF", t: 5), Lines.Job("Tank", "PLD", "WAR", t: 5)]);
+        t.Start(8_000);
+        t.Feed([Lines.Hit(10, "Hasaya", 100), Lines.Hit(12, "Tank", 100), Lines.Job("Hasaya", "BRD", "WHM", t: 15),
+                Lines.Hit(20, "Hasaya", 100), Lines.Job("Hasaya", "SAM", "THF", t: 25),
+                Lines.Job("Hasaya", "SAM", "THF", t: 26), Lines.Hit(30, "Hasaya", 100), Lines.Hit(40, "Tank", 100)]);
+        t.Count(Nobody, true, 41_000);
+        t.TogglePause(41_000);
+        return t;
+    }
+
+    [Fact]
+    public void A_job_switched_during_the_session_is_marked_whoever_holds_one()
+    {
+        var t = Switching();
+        t.Count(Nobody, true, 42_000);
+        var r = t.Reader.Roster;
+        Assert.Equal("BRD/THF", r.JobLabel("Hasaya"));
+        Assert.True(r.Switched("Hasaya"));
+        Assert.Equal(["BRD/WHM", "SAM/THF"], r.Switches("Hasaya").Select(l => l.Job.Main + "/" + l.Job.Sub));
+        Assert.Equal([15_000d, 25_000d], r.Switches("Hasaya").Select(l => l.T!.Value));
+        Assert.False(r.Switched("Tank"));
+    }
+
+    [Fact]
+    public void A_range_reads_jobs_at_its_start_and_marks_only_its_own_switches()
+    {
+        var t = Switching();
+        var r = t.Reader.Roster;
+        // 00:09 – 00:22 measures from its first row, 00:10 (20 s of the day),
+        // to 00:20 (30 s): from BRD/WHM, through SAM/THF.
+        t.Count(Nobody, true, 42_000, jobs: new ClockRange(9_000, 22_000));
+        Assert.Equal("BRD/WHM", r.JobLabel("Hasaya"));
+        Assert.Equal(["SAM/THF"], r.Switches("Hasaya").Select(l => l.Job.Main + "/" + l.Job.Sub));
+        // 00:15 – 00:30 measures from its first row, 30 s: SAM/THF, and no switch after.
+        t.Count(Nobody, true, 42_000, jobs: new ClockRange(15_000, 30_000));
+        Assert.Equal("SAM/THF", r.JobLabel("Hasaya"));
+        Assert.False(r.Switched("Hasaya"));
+        // 00:00 – 00:04 holds no switch at all.
+        t.Count(Nobody, true, 42_000, jobs: new ClockRange(0, 4_000));
+        Assert.Equal("BRD/THF", r.JobLabel("Hasaya"));
+        Assert.False(r.Switched("Hasaya"));
+        // Let go of, the whole session again.
+        t.Count(Nobody, true, 42_000);
+        Assert.Equal("BRD/THF", r.JobLabel("Hasaya"));
+        Assert.True(r.Switched("Hasaya"));
+    }
+
+    [Fact]
+    public void The_names_in_place_of_names_follow_the_job_at_the_ranges_start()
+    {
+        var t = Following();
+        t.Feed([Lines.Job("Tank", "PLD", "WAR", t: 5)]);
+        t.Start(8_000);
+        t.Feed([Lines.Hit(10, "Tank", 100), Lines.Job("Tank", "NIN", "WAR", t: 12), Lines.Hit(20, "Tank", 100)]);
+        t.Count(Nobody, true, 21_000);
+        Assert.Equal("PLD/WAR", t.Cast.AliasOf("Tank"));
+        t.Count(Nobody, true, 21_000, jobs: new ClockRange(5_000, 10_000));
+        Assert.Equal("NIN/WAR", t.Cast.AliasOf("Tank"));
+    }
+
+    [Fact]
+    public void A_range_after_a_pause_is_read_at_its_time_of_day()
+    {
+        var t = Following();
+        t.Feed([Lines.Job("Hasaya", "BRD", "THF", t: 5)]);
+        t.Start(8_000);
+        t.Feed([Lines.Hit(10, "Hasaya", 100)]);
+        t.Count(Nobody, true, 11_000);
+        t.TogglePause(20_000);                                 // snapped at 10 s
+        t.Feed([Lines.Job("Hasaya", "SAM", "THF", t: 25)]);
+        t.TogglePause(30_000);                                 // 10 s – 30 s paused
+        t.Feed([Lines.Hit(35, "Hasaya", 100)]);
+        t.Count(Nobody, true, 36_000);
+        // The row at 35 s of the day stands where the pause put it, and back again.
+        var clock = t.Session.At(35_000)!.Value;
+        Assert.True(clock < 25_000);
+        Assert.Equal(35_000, t.Session.TimeOf(clock));
+        t.Count(Nobody, true, 36_000, jobs: new ClockRange(clock, clock));
+        Assert.Equal("SAM/THF", t.Reader.Roster.JobLabel("Hasaya"));
+        t.Count(Nobody, true, 36_000, jobs: new ClockRange(0, 0));
+        Assert.Equal("BRD/THF", t.Reader.Roster.JobLabel("Hasaya"));
+    }
+
+    [Fact]
+    public void The_names_in_place_of_names_use_the_job_held_at_the_zero()
+    {
+        var t = Following();
+        t.Feed([Lines.Job("Tank", "PLD", "WAR", t: 5)]);
+        t.Start(8_000);
+        t.Feed([Lines.Hit(10, "Tank", 100), Lines.Job("Tank", "NIN", "WAR", t: 12)]);
+        t.Count(Nobody, true, 13_000);
+        Assert.Equal("PLD/WAR", t.Cast.AliasOf("Tank"));
     }
 
     [Fact]
@@ -993,6 +1127,7 @@ public class TrackerTests
         var v = SessionView.Of(Session.Arm(5000));
         Assert.Equal("Restart", v.StartText);
         Assert.Equal(StartLook.Armed, v.StartLook);
+        Assert.False(v.StartEnabled);   // nothing counted yet: only Cancel does anything
         Assert.Equal("Cancel", v.SecondText);
         Assert.True(v.SecondEnabled);
         Assert.Equal(SecondLook.Cancel, v.SecondLook);

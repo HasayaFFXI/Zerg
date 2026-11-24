@@ -137,3 +137,7 @@ public sealed record JobInfo(string Main, double MainId, double MainLevel,
     /// <summary>A sub-job was reported, and it is a job.</summary>
     public bool HasSub => !string.IsNullOrEmpty(Sub) && Sub != None;
 }
+
+/// <summary>One job line: the jobs, and when they were reported (Unix
+/// milliseconds; null if the line had no time).</summary>
+public sealed record JobLine(double? T, JobInfo Job);

@@ -134,7 +134,7 @@
                 Command="{Binding DataContext.DrillCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                 CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}" ToolTip="Show every hit. With Ctrl, set it beside the action open">
           <Grid>
-            <Rectangle Style="{StaticResource SubShade}" Margin="0,0,0,1" v:Grow.Share="{Binding ShareFraction}"/>
+            <Rectangle Style="{StaticResource NeutralShade}" Margin="0,0,0,1" v:Grow.Share="{Binding ShareFraction}"/>
             <Rectangle Style="{StaticResource ActionEdge}"/>
             <ContentControl Style="{StaticResource RowSideTag}"/>
             <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1">
@@ -185,7 +185,7 @@
   <v:Pane Title="Actions"
           Note="Every attack and weaponskill · select a character to show theirs, and an action to drill down"
           PopOutCommand="{Binding Panels[actions].PopOutCommand}"
-          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Actions="{Binding ShadeActions}"
+          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Neutral="{Binding ShadeNeutral}"
           v:Shading.LowAccuracy="{Binding LowAccuracy}">
     <v:Pane.Tools>
       <v:ColumnsButton Table="{Binding ActionsColumns}"/>

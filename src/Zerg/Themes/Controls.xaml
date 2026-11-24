@@ -71,6 +71,41 @@
     </Border>
   </ControlTemplate>
 
+  <!-- Every button that has a colour: a wash of it, an edge of it, and its
+       word in it, all from the button's Foreground, so one rule draws them
+       all (Start, Pause, Reset range, Open, Export range, and the picked
+       side of Damage | Healing, whose segment does the same in its own
+       template). The wash is 16% (26% under the pointer, 10% pressed), the
+       edge 70%, over TintBaseBrush. Disabled, it is drawn as a plain
+       button is. -->
+  <ControlTemplate x:Key="TintFace" TargetType="ButtonBase">
+    <Grid SnapsToDevicePixels="True">
+      <Border x:Name="Base" Background="{DynamicResource TintBaseBrush}" CornerRadius="{DynamicResource ControlRadius}"/>
+      <Border x:Name="Wash" Background="{TemplateBinding Foreground}" Opacity="0.16"
+              CornerRadius="{DynamicResource ControlRadius}"/>
+      <Border x:Name="Edge" BorderBrush="{TemplateBinding Foreground}" BorderThickness="{TemplateBinding BorderThickness}"
+              Opacity="0.7" CornerRadius="{DynamicResource ControlRadius}"/>
+      <ContentPresenter Margin="{TemplateBinding Padding}"
+                        HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Wash" Property="Opacity" Value="0.26"/>
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="Wash" Property="Opacity" Value="0.10"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Base" Property="Background" Value="{DynamicResource Bg2Brush}"/>
+        <Setter TargetName="Wash" Property="Opacity" Value="0"/>
+        <Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+        <Setter TargetName="Edge" Property="Opacity" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text4Brush}"/>
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
   <!-- The plain button: Export, Browse, Done. -->
   <Style x:Key="ZButton" TargetType="ButtonBase">
     <Setter Property="Height" Value="26"/>
@@ -124,44 +159,17 @@
     </Style.Triggers>
   </Style>
 
-  <!-- Something in force, pressed to let it go (Reset range): outlined and
-     written in the accent over a wash of it, so it is seen beside the ghost
-     buttons around it without being the one to press. -->
+  <!-- Something in force, pressed to let it go (Reset range): tinted in
+       the accent, so it is seen beside the ghost buttons around it. -->
   <Style x:Key="AccentButton" TargetType="ButtonBase" BasedOn="{StaticResource ZButton}">
-    <Setter Property="Background" Value="{DynamicResource AccentWashBrush}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-    <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True">
-        <Setter Property="Background" Value="{DynamicResource AccentWashHoverBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-      </Trigger>
-      <Trigger Property="IsPressed" Value="True">
-        <Setter Property="Background" Value="{DynamicResource AccentWashBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-      </Trigger>
-    </Style.Triggers>
+    <Setter Property="Template" Value="{StaticResource TintFace}"/>
   </Style>
 
-  <!-- The one to press: one per place at most. The sheet draws it at rest
-       only; under the pointer and pressed it dims, as the session pair does. -->
-  <Style x:Key="FilledButton" TargetType="ButtonBase" BasedOn="{StaticResource ZButton}">
-    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+  <!-- The one to press: one per place at most (Export range). Tinted
+       in the accent as every coloured button is, its word SemiBold. -->
+  <Style x:Key="FilledButton" TargetType="ButtonBase" BasedOn="{StaticResource AccentButton}">
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Opacity" Value="0.88"/>
-      </Trigger>
-      <Trigger Property="IsPressed" Value="True">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Opacity" Value="0.72"/>
-      </Trigger>
-    </Style.Triggers>
   </Style>
 
   <!-- A glyph alone, 26 square: its content is a code point of the icon
@@ -408,6 +416,62 @@
       </Trigger>
       <Trigger Property="IsEnabled" Value="False">
         <Setter Property="Foreground" Value="{DynamicResource Text4Brush}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- The command bar's Damage | Healing: which side of the parse is on
+       screen, a main choice rather than a pane's option, so it stands as
+       tall as Start and Pause and its words are the body's size. Each
+       segment is as wide as the other, and wider than either word picked
+       (SemiBold "Damage" is 72), so picking one moves nothing after it. -->
+  <Style x:Key="MainSegmentGroup" TargetType="Border" BasedOn="{StaticResource SegmentGroup}">
+    <Setter Property="Height" Value="26"/>
+  </Style>
+  <Style x:Key="MainSegment" TargetType="RadioButton" BasedOn="{StaticResource ZSegment}">
+    <Setter Property="Height" Value="22"/>
+    <Setter Property="MinWidth" Value="76"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="FontSize" Value="{DynamicResource BodySize}"/>
+    <!-- Picked, it is tinted as TintFace tints a button, in the colour its
+         side's style gives (DamageSegment, HealingSegment). -->
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid SnapsToDevicePixels="True" Background="Transparent">
+            <Border x:Name="Wash" Background="{TemplateBinding Foreground}" Opacity="0.16"
+                    CornerRadius="{DynamicResource ChipRadius}" Visibility="Collapsed"/>
+            <Border x:Name="Edge" BorderBrush="{TemplateBinding Foreground}" BorderThickness="1" Opacity="0.7"
+                    CornerRadius="{DynamicResource ChipRadius}" Visibility="Collapsed"/>
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Wash" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Edge" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsChecked" Value="True"/>
+                <Condition Property="IsMouseOver" Value="True"/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Wash" Property="Opacity" Value="0.26"/>
+            </MultiTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="DamageSegment" TargetType="RadioButton" BasedOn="{StaticResource MainSegment}">
+    <Style.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource DamageBrush}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="HealingSegment" TargetType="RadioButton" BasedOn="{StaticResource MainSegment}">
+    <Style.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource HealingBrush}"/>
       </Trigger>
     </Style.Triggers>
   </Style>

@@ -151,21 +151,12 @@ public sealed class LowMark : Decorator
     }
 }
 
-/// <summary>Which of the two shading settings a <see cref="SmallBar"/> answers to.</summary>
-public enum BarFor
-{
-    /// <summary>A character's row or heading: drawn while "shade characters" is off.</summary>
-    Character,
-    /// <summary>A row under a character: drawn while "shade actions and heals" is off.</summary>
-    Action,
-}
-
 /// <summary>
 /// The small bar beside a share's figure: a track, filled to the share,
 /// painted under the figure it holds, at the cell's left. A share is drawn
 /// exactly once: where the row itself is shaded to it, the row is the bar
 /// and this paints nothing. Which setting decides that is
-/// <see cref="For"/>; the settings are the card's (<see cref="Shading"/>,
+/// <see cref="Neutral"/>'s; the settings are the card's (<see cref="Shading"/>,
 /// inherited), and the bar paints itself again when one flips.
 /// </summary>
 public sealed class SmallBar : Decorator
@@ -190,26 +181,37 @@ public sealed class SmallBar : Decorator
     public static readonly DependencyProperty InsetProperty = DependencyProperty.Register(nameof(Inset), typeof(double),
         typeof(SmallBar), new FrameworkPropertyMetadata(10.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public static readonly DependencyProperty ForProperty = DependencyProperty.Register(nameof(For), typeof(BarFor),
-        typeof(SmallBar), new FrameworkPropertyMetadata(BarFor.Character, FrameworkPropertyMetadataOptions.AffectsRender));
+    /// <summary>The share is a row that is not a character's (a target, an
+    /// action, a heal): the bar is drawn while "shade targets, actions and
+    /// heals" is off, not "shade characters", and in the quieter ink
+    /// (<c>Text3Brush</c>) when it is given no <see cref="Fill"/>.</summary>
+    public static readonly DependencyProperty NeutralProperty = DependencyProperty.Register(nameof(Neutral), typeof(bool),
+        typeof(SmallBar), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public SmallBar() => SetResourceReference(TrackProperty, "Bg3Brush");
+    static readonly DependencyProperty QuietProperty = DependencyProperty.Register("Quiet", typeof(Brush),
+        typeof(SmallBar), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public SmallBar()
+    {
+        SetResourceReference(TrackProperty, "Bg3Brush");
+        SetResourceReference(QuietProperty, "Text3Brush");
+    }
 
     public double Value { get => (double)GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
     public Brush? Fill { get => (Brush?)GetValue(FillProperty); set => SetValue(FillProperty, value); }
     public Brush? Track { get => (Brush?)GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
     public double Length { get => (double)GetValue(LengthProperty); set => SetValue(LengthProperty, value); }
     public double Inset { get => (double)GetValue(InsetProperty); set => SetValue(InsetProperty, value); }
-    public BarFor For { get => (BarFor)GetValue(ForProperty); set => SetValue(ForProperty, value); }
+    public bool Neutral { get => (bool)GetValue(NeutralProperty); set => SetValue(NeutralProperty, value); }
 
     /// <summary>The row is not shaded to this share, so the bar is what draws it.</summary>
-    bool Shown => For == BarFor.Character ? !Shading.GetCharacters(this) : !Shading.GetActions(this);
+    bool Shown => Neutral ? !Shading.GetNeutral(this) : !Shading.GetCharacters(this);
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
         // Only the setting this bar answers to.
-        if (e.Property == (For == BarFor.Character ? Shading.CharactersProperty : Shading.ActionsProperty)) InvalidateVisual();
+        if (e.Property == (Neutral ? Shading.NeutralProperty : Shading.CharactersProperty)) InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -222,7 +224,7 @@ public sealed class SmallBar : Decorator
         if (length <= 0) return;
         if (Track is { } track) dc.DrawRoundedRectangle(track, null, new Rect(x, y, length, thick), Radius, Radius);
         double filled = length * Math.Clamp(double.IsNaN(Value) ? 0 : Value, 0, 1);
-        if (filled > 0 && Fill is { } fill)
+        if (filled > 0 && (Fill ?? (Neutral ? (Brush?)GetValue(QuietProperty) : null)) is { } fill)
             dc.DrawRoundedRectangle(fill, null, new Rect(x, y, Math.Max(filled, Math.Min(length, 2 * Radius)), thick), Radius, Radius);
     }
 }

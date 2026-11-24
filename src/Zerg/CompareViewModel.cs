@@ -11,10 +11,14 @@ namespace Zerg;
 /// <summary>Where a side's run comes from.</summary>
 public enum RunSource { None, File, Tab, Live }
 
-/// <summary>A line of a side's picker: a source to take, with what little
-/// it says of itself (a length, "replay", a date, an extension).</summary>
-public sealed class SourceOption(string label, string note, bool enabled, bool chosen, string? mark, Action use)
+/// <summary>A line of a side's picker: a run to take, as the Compare page's
+/// list has it (whose, which, how long), or a way to another (with only an
+/// extension, or nothing, at its end).</summary>
+public sealed class SourceOption(string label, string note, bool enabled, bool chosen, string? mark, Action use,
+                                 string character = "")
 {
+    /// <summary>Whose run: its owner, SemiBold before the name.</summary>
+    public string Character { get; } = character;
     public string Label { get; } = label;
     public string Note { get; } = note;
     public bool Enabled { get; } = enabled;
@@ -64,15 +68,26 @@ public sealed partial class RunSide : ObservableObject
     public string Called => string.IsNullOrWhiteSpace(Name) ? (IsA ? DefaultA : DefaultB) : Name.Trim();
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(HasRun))]
+    [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(HasRun), nameof(Character), nameof(Facts))]
     private ImportedParse? run;
 
     public bool IsEmpty => Run == null;
     public bool HasRun => Run != null;
 
+    /// <summary>Whose run it is: the character the addon ran as.</summary>
+    public string Character => Run?.Source.Roster.Owner ?? "";
+
+    /// <summary>The run as the Compare page's slot says it: "Hasaya ·
+    /// DynaTav_2026.11.18 · 1:02:13.4".</summary>
+    public string Facts => string.Join(" · ", new[] { Character, File, Length }.Where(s => s.Length > 0));
+
     /// <summary>The file the run came from, as the chip shows it.</summary>
-    [ObservableProperty] private string file = "";
-    [ObservableProperty] private string length = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Facts))]
+    private string file = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Facts))]
+    private string length = "";
     [ObservableProperty] private bool isLive;
     [ObservableProperty] private string error = "";
     /// <summary>A file is being held over the chip.</summary>
@@ -116,7 +131,13 @@ public sealed partial class RunSide : ObservableObject
     {
         owner.FillPicker(this);
         Picking = true;
+        // What is open and on disk now: the lines are made again when it is read.
+        owner.ListCandidates();
     }
+
+    /// <summary>The side's run let go (the Compare page's ×, the picker's Clear).</summary>
+    [RelayCommand]
+    void Clear() => owner.ClearSideCommand.Execute(this);
 
     [RelayCommand]
     void Rename() => Renaming = true;
@@ -262,6 +283,12 @@ public sealed partial class CompareViewModel : ObservableObject
                 Redraw();
             };
 
+        // A View tab opened or closed is a run offered or gone.
+        host.Parses.CollectionChanged += (_, _) =>
+        {
+            if (Active) ListCandidates();
+        };
+
         // A live side is counted again once a second.
         beat = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
         beat.Tick += (_, _) => Beat();
@@ -277,29 +304,154 @@ public sealed partial class CompareViewModel : ObservableObject
 
     partial void OnActiveChanged(bool value)
     {
-        if (value) FillEmpty();
+        if (value) ListCandidates();
         if (value && stale) Redraw();
     }
 
-    /// <summary>The panes are on screen: the section is, and B holds a run
-    /// (with A empty, B's own figures and no changes).</summary>
-    public bool ShowsPanes => Active && B.HasRun;
+    /// <summary>The bands and panes are on screen: the section is, and both
+    /// sides hold a run.</summary>
+    public bool ShowsPanes => Active && Ready;
 
-    /// <summary>B is empty: in the panes' place, B's name and the ways to fill it.</summary>
-    public bool ShowsEmpty => Active && !B.HasRun;
+    /// <summary>A side is empty: the Compare page is on screen
+    /// (Views/ComparePage), the runs to fill them listed.</summary>
+    public bool ShowsEmpty => Active && !Ready;
 
-    /// <summary>The empty B's lines: the live session, and the newest View tab.</summary>
-    public ObservableCollection<SourceOption> EmptyOptions { get; } = [];
+    // ------------------------------------------------------- the Compare page
 
-    void FillEmpty()
+    /// <summary>The runs a side can take, as the Compare page lists them and
+    /// a side's picker: the live session once its clock has started, the
+    /// View tabs, then the parses opened or exported lately that are still
+    /// on disk and not open in a tab. Made again when the page opens, a
+    /// picker opens, the session starts or the tabs change.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoCandidates))]
+    private IReadOnlyList<RecentFile> candidates = [];
+
+    /// <summary>The list has been made once.</summary>
+    bool listed;
+    /// <summary>The listing asked for last; one finished after a later one is dropped.</summary>
+    int listing;
+
+    /// <summary>What the page's list says with nothing in it.</summary>
+    public string NoCandidates => listed && Candidates.Count == 0
+        ? "No runs yet. The live session, View tabs and parses you open or export are listed here." : "";
+
+    /// <summary>How many recent parses the page lists.</summary>
+    const int RecentListed = 8;
+
+    /// <summary>Lists the runs to take. The recent parses' heads are read
+    /// off the UI thread, as the View page reads them.</summary>
+    internal async void ListCandidates()
     {
-        EmptyOptions.Clear();
-        if (CanUseCurrent) EmptyOptions.Add(new SourceOption("Live session", host.LiveLength, true, false, null, () => UseLive(B)));
-        if (host.Parses.LastOrDefault() is { } tab && !(A.Source == RunSource.Tab && A.Tab == tab))
-            EmptyOptions.Add(new SourceOption(tab.Name, tab.IsReplay ? "replay"
-                                                  : Format.Elapsed(tab.Tracker.Session.Elapsed(tab.Tracker.Session.PausedAt), true),
-                                              true, false, null, () => UseTab(B, tab)));
+        int mine = ++listing;
+        var first = new List<RecentFile>();
+        if (CanUseCurrent && host.LiveStartedAt is double started) first.Add(RecentFile.OfLive(host.LiveOwner, started));
+        var tabs = host.Parses.ToList();
+        foreach (var tab in tabs) first.Add(RecentFile.OfTab(tab));
+        var paths = settings.RecentParses.Where(p => !tabs.Any(t => t.IsFile(p))).ToList();
+        IReadOnlyList<RecentFile> recent;
+        try
+        {
+            recent = await Task.Run(() => MainViewModel.RecentParseFiles(paths, [], RecentListed));
+        }
+        catch (Exception e)
+        {
+            recent = [];
+            Log.Write($"could not list runs to compare: {e.Message}");
+        }
+        if (mine != listing) return;
+        listed = true;
+        Candidates = [.. first, .. recent.Select(RecentFile.OfRecentRun)];
+        OnPropertyChanged(nameof(NoCandidates));
+        MarkCandidates();
+        foreach (var side in new[] { A, B })
+            if (side.Picking) FillPicker(side);
     }
+
+    /// <summary>Whether a side holds the run a line offers.</summary>
+    static bool Holds(RunSide side, RecentFile line) => side.HasRun && side.Source == line.Source && line.Source switch
+    {
+        RunSource.Live => true,
+        RunSource.Tab => ReferenceEquals(side.Tab, line.Tab),
+        RunSource.File => side.Path != null && SamePath(side.Path, line.Path),
+        _ => false,
+    };
+
+    static bool SamePath(string a, string b)
+    {
+        try { return string.Equals(System.IO.Path.GetFullPath(a), System.IO.Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
+
+    /// <summary>Each line says which side holds its run.</summary>
+    void MarkCandidates()
+    {
+        foreach (var line in Candidates)
+        {
+            line.InA = Holds(A, line);
+            line.InB = Holds(B, line);
+        }
+        UseNextCommand.NotifyCanExecuteChanged();
+        UseACommand.NotifyCanExecuteChanged();
+        UseBCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>The side a press on a line fills: the live session goes to
+    /// B while B is empty; anything else to A first, then B.</summary>
+    RunSide? NextSide(RunSource source) =>
+        source == RunSource.Live && B.IsEmpty ? B : A.IsEmpty ? A : B.IsEmpty ? B : null;
+
+    /// <summary>A line pressed: its run into the next empty side.</summary>
+    [RelayCommand(CanExecute = nameof(CanUseNext))]
+    void UseNext(RecentFile? line)
+    {
+        if (line != null && NextSide(line.Source) is { } side) Use(side, line);
+    }
+
+    bool CanUseNext(RecentFile? line) => line is { Used: false };
+
+    /// <summary>A line's A button: its run into A, whatever A held.</summary>
+    [RelayCommand(CanExecute = nameof(CanUseA))]
+    void UseA(RecentFile? line)
+    {
+        if (line != null) Use(A, line);
+    }
+
+    bool CanUseA(RecentFile? line) => line is { InA: false };
+
+    [RelayCommand(CanExecute = nameof(CanUseB))]
+    void UseB(RecentFile? line)
+    {
+        if (line != null) Use(B, line);
+    }
+
+    bool CanUseB(RecentFile? line) => line is { InB: false };
+
+    void Use(RunSide side, RecentFile line)
+    {
+        switch (line.Source)
+        {
+            case RunSource.Live: UseLive(side); break;
+            case RunSource.Tab when line.Tab != null: UseTab(side, line.Tab); break;
+            case RunSource.File: UseFile(side, line.Path); break;
+        }
+    }
+
+    /// <summary>Browse… on the Compare page: a parse or an event file, into
+    /// the next empty side.</summary>
+    [RelayCommand]
+    void Browse()
+    {
+        if (RunPicker?.Invoke() is { } path) TakeFile(path);
+    }
+
+    /// <summary>A file dropped on the Compare page, or picked there: into
+    /// the next empty side (A while both are). An event file is replayed
+    /// in a View tab first.</summary>
+    internal void TakeFile(string path) => UseFile(NextSide(RunSource.File) ?? B, path);
+
+    /// <summary>Picks a parse or an event file off the disk. The main window supplies it.</summary>
+    public Func<string?>? RunPicker { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(BarsTitle), nameof(ActionsTitle),
@@ -459,8 +611,13 @@ public sealed partial class CompareViewModel : ObservableObject
     }
 
     public bool ShadeCharacters => host.ShadeCharacters;
+    public bool ShadeNeutral => host.ShadeNeutral;
 
-    internal void ShadingChanged() => OnPropertyChanged(nameof(ShadeCharacters));
+    internal void ShadingChanged()
+    {
+        OnPropertyChanged(nameof(ShadeCharacters));
+        OnPropertyChanged(nameof(ShadeNeutral));
+    }
 
     public SplitNode Layout => host.CompareLayout;
 
@@ -477,8 +634,12 @@ public sealed partial class CompareViewModel : ObservableObject
 
     [ObservableProperty] private bool hasAny;
 
-    /// <summary>Both sides hold a run.</summary>
+    /// <summary>Both sides hold a run: the bands and panes are drawn, not the
+    /// Compare page.</summary>
     [ObservableProperty] private bool ready;
+
+    /// <summary>The command bar's Compare controls follow.</summary>
+    partial void OnReadyChanged(bool value) => host.ComparingChanged();
 
     /// <summary>There is a session with a clock to take.</summary>
     public bool CanUseCurrent { get; private set; }
@@ -488,7 +649,7 @@ public sealed partial class CompareViewModel : ObservableObject
         if (CanUseCurrent == started) return;
         CanUseCurrent = started;
         OnPropertyChanged(nameof(CanUseCurrent));
-        if (Active) FillEmpty();
+        if (Active) ListCandidates();
     }
 
     /// <summary>A side was renamed: every place a name is drawn follows.</summary>
@@ -517,39 +678,31 @@ public sealed partial class CompareViewModel : ObservableObject
     /// <summary>The first character a side may be scoped to.</summary>
     internal string? FirstOf(RunSide side) => side.Characters.FirstOrDefault();
 
-    /// <summary>The picker's lines: the live session, the View tabs, the
-    /// parses opened lately, and the ways to another.</summary>
+    /// <summary>The picker's lines: the Compare page's runs, as compact
+    /// lines (whose, which, how long; the first few recent parses), then
+    /// the ways to another, and Clear. A run the other side holds is
+    /// marked with its letter and not offered.</summary>
     internal void FillPicker(RunSide side)
     {
         var other = side.IsA ? B : A;
         side.Options.Clear();
-        string? Mark(RunSource s, ViewedParse? tab = null, string? path = null) =>
-            other.Source == s && (s == RunSource.Live || other.Tab == tab && tab != null || path != null && other.Path == path)
-                ? other.Letter : null;
-
-        var liveMark = Mark(RunSource.Live);
-        side.Options.Add(new SourceOption("Live session", CanUseCurrent ? "LIVE " + host.LiveLength : "",
-                                          CanUseCurrent && liveMark == null, side.Source == RunSource.Live, liveMark,
-                                          () => UseLive(side)));
-        foreach (var tab in host.Parses)
+        var lines = Candidates.Where(l => l.Source != RunSource.File)
+                              .Concat(Candidates.Where(l => l.Source == RunSource.File).Take(RecentShown));
+        foreach (var line in lines)
         {
-            var mark = Mark(RunSource.Tab, tab);
-            side.Options.Add(new SourceOption(tab.Name, tab.IsReplay ? "replay" : Format.Elapsed(tab.Tracker.Session.Elapsed(tab.Tracker.Session.PausedAt), true),
-                                              mark == null, side.Tab == tab, mark, () => UseTab(side, tab)));
-        }
-        foreach (var path in settings.CompareRecent)
-        {
-            if (host.Parses.Any(t => t.IsFile(path))) continue;
-            var mark = Mark(RunSource.File, path: path);
-            string when = "";
-            try { when = File.GetLastWriteTime(path).ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
-            side.Options.Add(new SourceOption(System.IO.Path.GetFileName(path), when, mark == null && File.Exists(path),
-                                              side.Path == path, mark, () => UseFile(side, path)));
+            bool theirs = Holds(other, line);
+            string note = line.Source == RunSource.Live ? "LIVE " + host.LiveLength : line.Length;
+            side.Options.Add(new SourceOption(line.Parse, note, !theirs, Holds(side, line), theirs ? other.Letter : null,
+                                              () => Use(side, line), line.Character));
         }
         side.Options.Add(new SourceOption("Open a parse…", ".zerg", true, false, null, () => OpenInto(side)));
         side.Options.Add(new SourceOption("Replay an event file…", ".jsonl", host.EventPicker != null, false, null,
                                           () => ReplayInto(side)));
+        side.Options.Add(new SourceOption("Clear", "", side.HasRun, false, null, () =>
+        {
+            Picked(side);
+            ClearSide(side);
+        }));
     }
 
     void Picked(RunSide side) => side.Picking = false;
@@ -614,9 +767,11 @@ public sealed partial class CompareViewModel : ObservableObject
             side.Show(parse, source == RunSource.Live ? "Live session" : ParseDialog.Title(file.Name));
             (side.Source, side.Tab, side.Path, side.IsLive) = (source, tab, path, source == RunSource.Live);
             side.Scope = null;
-            if (source == RunSource.File && path != null) Remember(path);
+            if (source == RunSource.File && path != null) host.RememberParse(path);
             Log.Write($"compare {side.Letter} ← {file.Name}");
             Forget();
+            // A parse taken is first among the recent ones now.
+            if (Active && source == RunSource.File) ListCandidates();
         }
         catch (ParseImportException e)
         {
@@ -631,11 +786,8 @@ public sealed partial class CompareViewModel : ObservableObject
         Redraw();
     }
 
-    void Remember(string path)
-    {
-        settings.CompareRecent = [path, .. settings.CompareRecent.Where(p => !string.Equals(p, path, StringComparison.OrdinalIgnoreCase)).Take(4)];
-        settings.Save();
-    }
+    /// <summary>How many of the parses opened lately the picker lists.</summary>
+    const int RecentShown = 5;
 
     [RelayCommand]
     void ClearSide(RunSide side)
@@ -815,7 +967,8 @@ public sealed partial class CompareViewModel : ObservableObject
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(ShowsPanes));
         OnPropertyChanged(nameof(ShowsEmpty));
-        if (Active && !B.HasRun) FillEmpty();
+        // The page's lines say which side holds what (a picker marks its own as it opens).
+        if (ShowsEmpty) MarkCandidates();
         if (!Active && !IsLive)
         {
             stale = true;

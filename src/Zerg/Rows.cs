@@ -34,6 +34,9 @@ public sealed partial class ActorRow(string key, Action<string> press, Action<st
 {
     /// <summary>The row names a target: no swatch, no job.</summary>
     public bool IsTarget { get; init; }
+    /// <summary>The row is shaded in the neutral slate, not a character's
+    /// colour: a target's row, under a character or a heading of its own.</summary>
+    public bool Neutral => IsTarget;
     /// <summary>A row under a heading.</summary>
     public bool Nested { get; init; }
     /// <summary>A heading's rows show under it.</summary>
@@ -317,7 +320,9 @@ public interface IGroupedRow
 /// </summary>
 public sealed partial class HealerRow(string key, Action<string> press, Action<string> tick) : Row(key)
 {
-    /// <summary>The row names a target, a person healed: no swatch, no job.</summary>
+    /// <summary>The row names a target, a person healed: no job, and a
+    /// heading of its own on the raised surface. A person healed is a
+    /// character, with their swatch and shaded in their colour.</summary>
     public bool IsTarget { get; init; }
     /// <summary>A row under a heading.</summary>
     public bool Nested { get; init; }
@@ -465,6 +470,11 @@ public sealed partial class HealRow(string key, string actor, string? action, bo
     [ObservableProperty] private Brush? swatch;
     /// <summary>The swatch in a floating panel's colours.</summary>
     [ObservableProperty] private Brush? panelSwatch;
+    /// <summary>A line shaded in the neutral slate: a heal. A person's line
+    /// is shaded in their colour (<c>Shade</c>, <c>PanelShade</c>), as a
+    /// heading is. Told on every draw: a line keeps its key when By caster
+    /// turns its people and heals about.</summary>
+    [ObservableProperty] private bool neutral;
     [ObservableProperty] private string job = "";
     /// <summary>On a heading: how much of the character's total their pet
     /// healed ("incl. 420 pet"), or "" with none.</summary>

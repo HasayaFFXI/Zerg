@@ -166,7 +166,7 @@ public sealed partial class MainViewModel
     {
         var job = JobBadge(name);
         return (SwatchOf(name), NameOf(name),
-                Roster.JobTitle(name) is { Length: > 0 } title ? title : NameOf(name),
+                JobTip(name) is { Length: > 0 } title ? title : NameOf(name),
                 (job.Length > 0 ? job + Dot : "") + Format.Num(share * 100, 1) + "% of " + Format.Int(total) + " " + what);
     }
 
@@ -199,14 +199,10 @@ public sealed partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(GroupTip))]
     private string? groupMembers;
 
-    /// <summary>One line as it is drawn, with the real name it is keyed by
-    /// (null for the line that stands for several).</summary>
-    sealed record Drawn(string? Real, LineSeries Series);
-
     void DrawLine(Snapshot c)
     {
         // Everyone of the whole session, whatever range is picked.
-        var agg = DamageRange != null ? Counting.Aggregate(c.Timeline) : c.Totals;
+        var agg = TimelineRange != null ? Counting.Aggregate(c.Timeline) : c.Totals;
         EmptyText = SessionText.Empty(Shown.Session, Viewing);
 
         // One line per character, and none for anyone at zero: a resisted
@@ -215,46 +211,24 @@ public sealed partial class MainViewModel
 
         // The left edge is the session's zero and the right edge its clock,
         // running or held, so the axis covers the span DPS is divided by.
-        // The whole session, whatever range is picked: the range is drawn
-        // over it, and can be picked again from it.
+        // The whole session, whatever range is picked: the chart zooms into
+        // the range, with a margin to click to let it go, and the grid is
+        // made finer for it (Zoom.Points), so the view is drawn as closely
+        // as a whole session is.
         double? now = Shown.Session.StartedAt != null ? c.Clock : null;
-        var cum = Counting.Cumulative(c.Timeline, names, 0, now);
-
-        var lines = cum.Series.Select(s => new Drawn(s.Name, new LineSeries(NameOf(s.Name), s.Values, ColorOf(s.Name)))).ToList();
-        string? members = null;
-        if (GroupSmallLines && SmallLines.Pick(agg, Roster.Owner) is { Count: > 0 } small)
+        var small = GroupSmallLines ? SmallLines.Pick(agg, Roster.Owner) : [];
+        // Largest first, as the table lists them; the switch's tooltip says who.
+        GroupMembers = small.Count > 0 && DamagePlot.Lines != TimelinePlot.ByCharacter ? null
+            : small.Count > 0 ? string.Join(", ", small.Select(NameOf)) : null;
+        if (names.Count == 0 || Counting.Grid(c.Timeline, 0, now, zoom: TimelineRange) is not { } grid)
         {
-            var parts = lines.Where(l => small.Contains(l.Real!)).ToList();
-            var sum = new double[cum.Times.Length];
-            foreach (var p in parts)
-                for (int i = 0; i < sum.Length; i++) sum[i] += p.Series.Values[i];
-            lines.RemoveAll(parts.Contains);
-            lines.Add(new Drawn(null, new LineSeries(SmallLines.Name(parts.Count), sum, default, Group: true)));
-            // Largest first, as the table lists them.
-            members = string.Join(", ", parts.OrderByDescending(p => p.Series.Values.Length > 0 ? p.Series.Values[^1] : 0)
-                                             .Select(p => p.Series.Name));
+            Line = PanelLine = null;
+            return;
         }
-        GroupMembers = members;
-        // Largest total last, so the leading line is drawn on top of the pack.
-        lines = lines.OrderBy(l => l.Series.Values.Length > 0 ? l.Series.Values[^1] : 0).ToList();
         // Counting, and the edge is the clock: the chart rules its edge to
         // say so. Every change of the session's state is followed by a count.
-        Line = new LineModel(cum.Times, lines.Select(l => l.Series).ToList(), cum.Live == true,
-                             Running: cum.Live == true && Shown.Session.Running,
-                             Deaths: ChartDeaths(c, lines.Select(l => l.Real).ToList()), Kills: ChartKills(c.TimelineKilled));
-        PanelLine = AppTheme.IsDark ? Line : Line with
-        {
-            Series = lines.Select(l => l.Real != null ? l.Series with { Color = PanelColorOf(l.Real) } : l.Series).ToList(),
-        };
+        DrawDamagePlot(c, grid, names, small.Count > 0 ? small : null);
     }
-
-    /// <summary>The party's deaths as a cumulative chart marks them, each on
-    /// its character's line among <paramref name="drawn"/> (by real name, in
-    /// the order drawn), or on the axis alone for one with no line.</summary>
-    IReadOnlyList<LineDeath>? ChartDeaths(Snapshot c, List<string?> drawn) =>
-        c.TimelineKills.Deaths.Count == 0 ? null
-        : c.TimelineKills.Deaths.Select(d => new LineDeath(NameOf(d.Name), d.At, d.Next,
-                                                    drawn.IndexOf(d.Name) is int i and >= 0 ? i : null)).ToList();
 
     /// <summary>The kills a cumulative chart ticks: those of what is isolated.</summary>
     static IReadOnlyList<LineKill>? ChartKills(IReadOnlyList<Fight> killed) =>
@@ -491,7 +465,10 @@ public sealed partial class MainViewModel
             (row, l) =>
             {
                 var a = l.Actor;
-                row.Shade = ShadeOf(a.Name);
+                // A target under a character is shaded in the neutral slate
+                // (ActorRow.Neutral), not in the character's colour: the rows
+                // under them stand for targets, not for them.
+                row.Shade = l.At is null ? ShadeOf(a.Name) : null;
                 row.ShowJob = ShowJob;
                 if (l.At is { } at)
                 {
@@ -528,8 +505,8 @@ public sealed partial class MainViewModel
                           (row.Open ? "Select to put away their targets" : "Select to show their targets");
                 row.Name = NameOf(a.Name);
                 row.Swatch = SwatchOf(a.Name);
-                row.Job = Roster.JobLabel(a.Name) is { Length: > 0 } job ? job : None;
-                row.JobTip = Roster.JobTitle(a.Name);
+                row.Job = JobCell(a.Name);
+                row.JobTip = JobTip(a.Name);
                 row.Damage = Format.Int(a.Total);
                 row.Share = Percent(a.Share);
                 row.Dps = Rate(a.Total, c.Elapsed / 1000);
@@ -676,10 +653,14 @@ public sealed partial class MainViewModel
             if (!groups.Any(g => g.Name == n)) groups.Add(new TargetGroup(n, 0, default, []));
         groups = BarsSort.Order(groups, TargetKey);
 
+        // A target's heading is shaded in the neutral slate to what it took
+        // out of what the target that took most took; a character's row
+        // under it in their colour, out of that target's leader.
+        double most = RowMarks.Largest(groups.Select(g => g.Total));
         var lines = new List<(string Key, TargetGroup Group, ActorTotals? Actor, double Top)>();
         foreach (var g in groups)
         {
-            lines.Add(("t" + PickFilter.Rest + g.Name, g, null, 0));
+            lines.Add(("t" + PickFilter.Rest + g.Name, g, null, most));
             if (!openTargets.Contains(g.Name)) continue;
             var listed = CharactersAt(c, g.Name);
             double top = RowMarks.Largest(listed.Select(a => a.Total));
@@ -704,6 +685,8 @@ public sealed partial class MainViewModel
                 {
                     var tick = TargetTick(c, g.Name);
                     var killed = c.Kills.KillsOf(g.Name) is int n and > 0 ? "(" + Format.Int(n) + ")" : "";
+                    row.Total = g.Total;
+                    row.Fraction = RowMarks.Fraction(g.Total, l.Top);
                     row.Name = NameOf(g.Name);
                     row.Tag = killed.Length > 0 ? " " + killed : "";
                     row.Open = openTargets.Contains(g.Name);
@@ -730,8 +713,8 @@ public sealed partial class MainViewModel
                 row.Tip = RowTip(a.Name, Format.Int(a.Avg) + " avg per action at " + NameOf(g.Name));
                 row.Name = NameOf(a.Name);
                 row.Swatch = SwatchOf(a.Name);
-                row.Job = Roster.JobLabel(a.Name) is { Length: > 0 } job ? job : None;
-                row.JobTip = Roster.JobTitle(a.Name);
+                row.Job = JobCell(a.Name);
+                row.JobTip = JobTip(a.Name);
                 row.Damage = Format.Int(a.Total);
                 row.Share = Percent(a.Share);
                 Split(row, Figures(a));

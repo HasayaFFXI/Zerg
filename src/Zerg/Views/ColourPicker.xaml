@@ -68,7 +68,6 @@
       <TextBlock.Style>
         <Style TargetType="TextBlock">
           <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
-          <Setter Property="Text" Value="{Binding Band, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat='band {0}%'}"/>
           <Style.Triggers>
             <DataTrigger Binding="{Binding Bad, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>

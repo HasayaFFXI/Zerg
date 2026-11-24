@@ -97,9 +97,11 @@ public sealed partial class TallyRow(string key, Action<string> flip) : Row(key)
 /// and the Compare section one of each of its own, over its two runs.
 ///
 /// <para><b>Several can be picked.</b> None picked is everything. The list
-/// is alphabetical by what each is called (<see cref="Targets.SortedBy"/>)
+/// is largest first (<see cref="Targets.Menu"/>; over two runs, by run B's)
 /// and names every one whatever is picked, each with its own total, so one
-/// is seen among the rest and the next is picked from the same place. The
+/// is seen among the rest. It is ranked as the menu opens and holds that
+/// order while it is open (<see cref="Held"/>), so the next is picked from
+/// the same place while a session counts under it. The
 /// table lists the same ones as the Compare section's tables do: targets
 /// largest first (<see cref="Targets.Ranked"/>), damage types in that
 /// table's own order (<see cref="DamageTypes.Listed"/>).</para>
@@ -402,10 +404,35 @@ public sealed partial class PickFilter : ObservableObject
         row.Tip = RowTip(row.Name, row.Isolated, row.Dimmed, row.CanPick ? PickTip(row.Name) : null);
     }
 
-    /// <summary>Every key on the list: those that have damage, and those
-    /// picked, alphabetically by what they are called.</summary>
+    /// <summary>The menu is open: its lines keep their order (<see cref="Targets.Menu"/>'s
+    /// <c>held</c>). Set by the pick button as it opens and shuts it.</summary>
+    public bool Held
+    {
+        get => held;
+        set
+        {
+            if (held == value) return;
+            held = value;
+            // Shut, it is ranked again now, and not at the next count: a
+            // paused session may not count again before it is next opened.
+            // Only the lines it has are moved: none is made or dropped.
+            if (!held && Rows.Count > 0)
+                Zerg.Rows.Sync(Rows, [All, .. Targets.Menu(Rows.Where(r => !r.IsAll).Select(r => r.Key), menuBy, called)],
+                               k => k, k => new PickRow(k, Flip), (_, _) => { });
+        }
+    }
+    bool held;
+
+    /// <summary>What each line of the menu came to as last drawn (run B's,
+    /// over two runs): what the menu is ranked by.</summary>
+    Dictionary<string, double> menuBy = new(StringComparer.Ordinal);
+
+    /// <summary>Every key on the menu: those that have an amount, and those
+    /// picked, largest first (<see cref="Targets.Menu"/>), in the order they
+    /// stand while it is open.</summary>
     List<string> Listed(IEnumerable<string> hit) =>
-        [All, .. Targets.SortedBy(hit.Concat(picked).Where(k => k.Length > 0), called)];
+        [All, .. Targets.Menu(hit.Concat(picked), menuBy, called,
+                              held ? Rows.Where(r => !r.IsAll).Select(r => r.Key).ToList() : null)];
 
     /// <summary>
     /// The list over one parse: each one's damage, and its share of the
@@ -425,6 +452,7 @@ public sealed partial class PickFilter : ObservableObject
         double? KillTime(string k) => kills is null ? null : KillTotals.AverageLength(kills.Fights.Where(f => f.Target == k));
         var by = list.ToDictionary(t => t.Name, t => t.Total, StringComparer.Ordinal);
         double most = RowMarks.Largest(by.Values);
+        menuBy = by;
         Zerg.Rows.Sync(Rows, Listed(by.Keys), k => k, k => new PickRow(k, Flip), (row, k) =>
         {
             Tick(row);
@@ -482,6 +510,7 @@ public sealed partial class PickFilter : ObservableObject
     {
         var by = list.ToDictionary(t => t.Name, t => t.Total, StringComparer.Ordinal);
         double most = RowMarks.Largest(by.Values);
+        menuBy = by;
         Zerg.Rows.Sync(Rows, Listed(by.Keys), k => k, k => new PickRow(k, Flip), (row, k) =>
         {
             if (row.IsAll)
@@ -528,6 +557,8 @@ public sealed partial class PickFilter : ObservableObject
     public void Draw(IReadOnlyList<PairTotal> list, double wholeA, double wholeB)
     {
         var by = list.ToDictionary(t => t.Key, StringComparer.Ordinal);
+        // Ranked by run B's, the run measured against A.
+        menuBy = list.ToDictionary(t => t.Key, t => t.B, StringComparer.Ordinal);
         Zerg.Rows.Sync(Rows, Listed(by.Keys), k => k, k => new PickRow(k, Flip), (row, k) =>
         {
             Tick(row);

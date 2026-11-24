@@ -13,7 +13,7 @@
 
        Its data context is a PickFilter, which says which word it is. The menu
        is a context menu of this control, made of the picker's rows each
-       time it opens (PickButton.xaml.cs), alphabetical, and it stays open
+       time it opens (PickButton.xaml.cs), largest first, and it stays open
        while lines are ticked. -->
   <UserControl.Resources>
 

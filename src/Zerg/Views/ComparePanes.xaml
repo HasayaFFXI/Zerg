@@ -4,7 +4,7 @@
               xmlns:sys="clr-namespace:System;assembly=System.Runtime"
               xmlns:c="clr-namespace:Zerg.Charts"
               xmlns:v="clr-namespace:Zerg.Views"
-              v:Shading.Characters="{Binding ShadeCharacters}"
+              v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Neutral="{Binding ShadeNeutral}"
               v:DeltaCell.ShowA="{Binding ShowA}"
               v:DeltaCell.NameA="{Binding A.Called}" v:DeltaCell.NameB="{Binding B.Called}">
   <!-- The Compare section's seven panes, under its bands
@@ -39,12 +39,10 @@
     <sys:String x:Key="FightColumns">150*100,104*80,124*100,122*100</sys:String>
     <sys:String x:Key="FilterColumns">170*100,120*100,110*90</sys:String>
 
-    <!-- Run B's band behind a row, to its share of B's leader. Gone while
-         "shade characters" is off. -->
-    <Style x:Key="BandShade" TargetType="Rectangle" BasedOn="{StaticResource RowShade}">
-      <Setter Property="Fill" Value="{DynamicResource RunBBandBrush}"/>
-      <Setter Property="Margin" Value="0,0,0,1"/>
-    </Style>
+    <!-- A row is shaded to its share of B's leader at its level (run B's,
+         the run the figures are B's of; A's is the tick): a character's in
+         their colour, any other in the neutral slate (ShareShade, by
+         CompareRow.Neutral), as the Damage and Healing tables are. -->
 
     <!-- A row: the whole row is pressed. 24 units; a line under a heading
          22; a pair 40; each taller by a line while A's figures show. -->
@@ -137,7 +135,7 @@
     <DataTemplate x:Key="BarRow">
       <Button Style="{StaticResource Row}" ContextMenuOpening="OnBarMenu">
         <Grid>
-          <Rectangle Style="{StaticResource BandShade}" v:Grow.Share="{Binding Fraction}"/>
+          <Rectangle Style="{StaticResource ShareShade}" Margin="0,0,0,1" v:Grow.Share="{Binding Fraction}"/>
           <v:TickMark At="{Binding TickA}"/>
           <v:Cells Widths="{StaticResource BarsColumns}" Margin="0,0,14,1">
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Name}" Focusable="False"/>
@@ -167,7 +165,7 @@
     <DataTemplate x:Key="HealerRow">
       <Button Style="{StaticResource Row}" ContextMenuOpening="OnBarMenu">
         <Grid>
-          <Rectangle Style="{StaticResource BandShade}" v:Grow.Share="{Binding Fraction}"/>
+          <Rectangle Style="{StaticResource ShareShade}" Margin="0,0,0,1" v:Grow.Share="{Binding Fraction}"/>
           <v:TickMark At="{Binding TickA}"/>
           <v:Cells Widths="{StaticResource HealerColumns}" Margin="0,0,14,1">
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Name}" Focusable="False"/>
@@ -246,7 +244,7 @@
     <DataTemplate x:Key="ActionRow">
       <Button Style="{StaticResource Row}" ContextMenuOpening="OnActionMenu">
         <Grid>
-          <Rectangle Style="{StaticResource BandShade}" v:Grow.Share="{Binding Fraction}"/>
+          <Rectangle Style="{StaticResource ShareShade}" Margin="0,0,0,1" v:Grow.Share="{Binding Fraction}"/>
           <v:TickMark At="{Binding TickA}"/>
           <v:Cells Widths="{StaticResource ActionColumns}" Margin="0,0,14,1">
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ActionName}" Focusable="False"/>
@@ -265,7 +263,7 @@
     <DataTemplate x:Key="HealRow">
       <Button Style="{StaticResource Row}" ContextMenuOpening="OnActionMenu">
         <Grid>
-          <Rectangle Style="{StaticResource BandShade}" v:Grow.Share="{Binding Fraction}"/>
+          <Rectangle Style="{StaticResource ShareShade}" Margin="0,0,0,1" v:Grow.Share="{Binding Fraction}"/>
           <v:TickMark At="{Binding TickA}"/>
           <v:Cells Widths="{StaticResource HealColumns}" Margin="0,0,14,1">
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ActionName}" Focusable="False"/>
@@ -459,6 +457,7 @@
       <Button Style="{StaticResource Row}">
         <Grid>
           <Grid Style="{StaticResource PickCells}">
+            <Rectangle Style="{StaticResource ShareShade}" Margin="0,0,0,1" v:Grow.Share="{Binding Fraction}"/>
             <v:Cells Widths="{StaticResource FilterColumns}" Margin="0,0,14,1">
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Name}" Focusable="False"/>
               <v:DeltaCell Cell="{Binding Cells[damage]}" TextElement.FontWeight="SemiBold"/>
@@ -790,7 +789,8 @@
   <!-- Dragged across (either view), it picks a range on the chart's one
        clock, and both runs are counted over that stretch alone, Damage and
        Healing alike: the heading says which, and Reset range (or a click
-       outside the range) gives the whole runs back. The lines stay whole. -->
+       outside the range) gives the whole runs back. Both views zoom into
+       the range once it is let go, a tenth of its length either side. -->
   <v:Pane v:SplitPanel.Key="cpace" Title="{Binding PaceTitle}" Note="Running total, A against B · drag to pick a range"
           Hint="Each run's running total from its own first hit. Drag across it to compare only that stretch of both runs; drag an edge of the range to move that edge alone. Reset range, or a click outside the range, compares the whole runs again.">
     <v:Pane.Tools>

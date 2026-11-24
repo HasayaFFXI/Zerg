@@ -19,6 +19,11 @@ public class RunColoursTests
     }
 
     // ------------------------------------------------------------ the band
+    //
+    // Run colours are no longer drawn as bands behind Compare's rows (a
+    // row is shaded in its character's colour or the neutral slate), but
+    // the rule that held them, RowShade.Changes, now holds those shades:
+    // these keep it pinned on the colours it was made against.
 
     // The dark theme: the design's 19% for the installed orange, and 21%
     // for the installed blue where its table says 20 (computed, by the
@@ -33,8 +38,8 @@ public class RunColoursTests
     [InlineData("#000000", 26)]
     public void Dark_a_band_is_as_strong_as_leaves_red_legible(string colour, int percent)
     {
-        Assert.Equal(percent, RunColours.Band(Rgb(colour), Rgb(DarkBg1), Rgb(DarkCrit), Rgb(DarkLive)));
-        Assert.Equal(percent, RowShade.Strength(Rgb(colour), Rgb(DarkBg1), Rgb(DarkCrit), RowShade.BandTarget, RowShade.BandCap));
+        Assert.Equal(percent, RowShade.Changes(Rgb(colour), Rgb(DarkBg1), Rgb(DarkCrit), Rgb(DarkLive)));
+        Assert.Equal(percent, RowShade.Strength(Rgb(colour), Rgb(DarkBg1), Rgb(DarkCrit), RowShade.ChangesTarget, RowShade.ChangesCap));
     }
 
     // The light theme has no sheet. The same rule with its own surface, its
@@ -54,7 +59,7 @@ public class RunColoursTests
     [InlineData(DarkB, 18)]
     public void Light_the_same_rule_and_the_green_decides(string colour, int percent)
     {
-        Assert.Equal(percent, RunColours.Band(Rgb(colour), Rgb(LightBg1), Rgb(LightCrit), Rgb(LightLive)));
+        Assert.Equal(percent, RowShade.Changes(Rgb(colour), Rgb(LightBg1), Rgb(LightCrit), Rgb(LightLive)));
     }
 
     [Theory]
@@ -62,7 +67,7 @@ public class RunColoursTests
     [InlineData(LightB, 16)]
     public void Light_the_red_alone_would_allow_more(string colour, int percent)
     {
-        Assert.Equal(percent, RowShade.Strength(Rgb(colour), Rgb(LightBg1), Rgb(LightCrit), RowShade.BandTarget, RowShade.BandCap));
+        Assert.Equal(percent, RowShade.Strength(Rgb(colour), Rgb(LightBg1), Rgb(LightCrit), RowShade.ChangesTarget, RowShade.ChangesCap));
     }
 
     [Theory]
@@ -77,14 +82,14 @@ public class RunColoursTests
     public void Red_and_green_keep_their_contrast_on_the_band_and_two_points_more_would_lose_it(
         string colour, string surface, string crit, string live)
     {
-        int p = RunColours.Band(Rgb(colour), Rgb(surface), Rgb(crit), Rgb(live));
-        Assert.InRange(p, 1, RowShade.BandCap);
+        int p = RowShade.Changes(Rgb(colour), Rgb(surface), Rgb(crit), Rgb(live));
+        Assert.InRange(p, 1, RowShade.ChangesCap);
         // Worked out on exact colours and checked here on whole ones: a hair of slack.
-        Assert.True(RowShade.Contrast(Rgb(crit), Over(colour, surface, p)) >= RowShade.BandTarget - 0.05);
-        Assert.True(RowShade.Contrast(Rgb(live), Over(colour, surface, p)) >= RowShade.BandTarget - 0.05);
-        if (p < RowShade.BandCap)
+        Assert.True(RowShade.Contrast(Rgb(crit), Over(colour, surface, p)) >= RowShade.ChangesTarget - 0.05);
+        Assert.True(RowShade.Contrast(Rgb(live), Over(colour, surface, p)) >= RowShade.ChangesTarget - 0.05);
+        if (p < RowShade.ChangesCap)
             Assert.True(Math.Min(RowShade.Contrast(Rgb(crit), Over(colour, surface, p + 2)),
-                                 RowShade.Contrast(Rgb(live), Over(colour, surface, p + 2))) < RowShade.BandTarget);
+                                 RowShade.Contrast(Rgb(live), Over(colour, surface, p + 2))) < RowShade.ChangesTarget);
     }
 
     [Fact]
@@ -93,7 +98,7 @@ public class RunColoursTests
         // The design's own figure for the dark pair: 8.1 to one or better.
         foreach (var run in new[] { DarkA, DarkB })
         {
-            int p = RunColours.Band(Rgb(run), Rgb(DarkBg1), Rgb(DarkCrit), Rgb(DarkLive));
+            int p = RowShade.Changes(Rgb(run), Rgb(DarkBg1), Rgb(DarkCrit), Rgb(DarkLive));
             Assert.True(RowShade.Contrast(Rgb(DarkLive), Over(run, DarkBg1, p)) >= 8.0);
         }
         // Light: the design expected about 4.4 to one at 16%, a little under
@@ -102,7 +107,7 @@ public class RunColoursTests
         // is 4.5, and the red has a little to spare.
         foreach (var run in new[] { LightA, LightB })
         {
-            int p = RunColours.Band(Rgb(run), Rgb(LightBg1), Rgb(LightCrit), Rgb(LightLive));
+            int p = RowShade.Changes(Rgb(run), Rgb(LightBg1), Rgb(LightCrit), Rgb(LightLive));
             Assert.InRange(RowShade.Contrast(Rgb(LightLive), Over(run, LightBg1, p)), 4.5, 4.6);
             Assert.InRange(RowShade.Contrast(Rgb(LightCrit), Over(run, LightBg1, p)), 4.6, 4.8);
         }
@@ -114,7 +119,7 @@ public class RunColoursTests
         // The design: on the opened row red is 4.2 to one on either band.
         foreach (var run in new[] { DarkA, DarkB })
         {
-            int p = RunColours.Band(Rgb(run), Rgb(DarkBg1), Rgb(DarkCrit), Rgb(DarkLive));
+            int p = RowShade.Changes(Rgb(run), Rgb(DarkBg1), Rgb(DarkCrit), Rgb(DarkLive));
             double c = RowShade.Contrast(Rgb(DarkCrit), Over(run, DarkBg2, p));
             Assert.InRange(c, 4.1, 4.5);
         }

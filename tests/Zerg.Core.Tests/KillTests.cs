@@ -340,4 +340,39 @@ public class KillTests
         Assert.Equal("Tiger [002]", Assert.Single(k.Fights).Named);
         Assert.Equal("Olivia", Assert.Single(k.Deaths).Name);
     }
+    [Fact]
+    public void A_fights_span_runs_from_the_partys_first_damage_to_it_to_the_killing_blow()
+    {
+        var t = Armed();
+        t.Feed([
+            Swing(1000, "Hasaya", 100, "Tiger", 2),
+            Swing(1010, "Kanaria", 200, "Tiger", 2),
+            Kill(1011, "Tiger", 2),
+            // A miss and a hit for nothing first: the span starts at the damage.
+            Swing(1095, "Hasaya", 0, "Tiger", 3, hit: false),
+            Swing(1098, "Hasaya", 0, "Tiger", 3),
+            Swing(1100, "Hasaya", 300, "Tiger", 3),
+            Swing(1130, "Hasaya", 50, "Tiger", 3),
+            Kill(1132, "Tiger", 3),
+            // A kill no party row reached has no span.
+            Kill(1140, "Tiger", 9),
+            // A one-hit kill runs to its death line, so it has a length.
+            Swing(1150, "Hasaya", 900, "Tiger", 4),
+            Kill(1151, "Tiger", 4),
+        ]);
+        var k = t.Count(Nobody, true, 1_200_000).Kills;
+
+        Assert.Equal(new ClockRange(0, 10_000), k.Fights[0].Span);
+        // To the killing blow, where the kill is marked, not the death line
+        // after it. The kill time also starts at the first damage.
+        Assert.Equal((130_000.0, new ClockRange(100_000, 130_000)), (k.Fights[1].At, k.Fights[1].Span));
+        Assert.Equal(32_000, k.Fights[1].Length);
+        Assert.Null(k.Fights[2].Span);
+        Assert.Equal(new ClockRange(150_000, 151_000), k.Fights[3].Span);
+
+        // Its span as the Damage range keeps its own kill, and no other.
+        var c = t.Count(Nobody, true, 1_200_000, range: k.Fights[1].Span);
+        Assert.Equal([130_000.0], c.Kills.Fights.Select(f => f.At));
+        Assert.Equal(4, c.TimelineKills.Fights.Count);
+    }
 }

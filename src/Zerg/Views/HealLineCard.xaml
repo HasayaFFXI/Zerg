@@ -5,19 +5,22 @@
              xmlns:v="clr-namespace:Zerg.Views">
 
   <!-- The Healing section's Timeline: a line per healer, each named at its
-       end. The Damage section's Timeline over the heals, less the grouping
-       switch: a party's healers are few enough for a line each. Its range
-       is its own, and moves only the Healing section's figures.
+       end, or per person healed, or the party's; any healing stat, up to
+       three, a lane each (its Plot button). The Damage section's Timeline
+       over the heals, less the grouping switch: a party's healers are few
+       enough for a line each. Its range is its own, moves only the
+       Healing section's figures, and is zoomed into as that card's is.
 
        Floating, as that card: the chart fills the panel. -->
-  <v:Pane Title="Timeline" Note="Running total per healer · drag to pick a range"
-          Hint="Running total per healer. Hover for every healer at one instant. Pet heals are their owner's. Drag across it to count only that stretch of the session; drag an edge of the range to move that edge alone. Reset range, or a click outside the range, counts all of it again."
+  <v:Pane Title="Timeline" Note="{Binding HealPlot.Note, StringFormat={}{0} · drag to pick a range}"
+          Hint="{Binding HealPlot.Hint}"
           PopOutCommand="{Binding Panels[hline].PopOutCommand}">
     <v:Pane.Tools>
       <StackPanel Orientation="Horizontal">
+      <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
         <StackPanel.Style>
           <Style TargetType="StackPanel">
-            <Setter Property="Visibility" Value="{Binding HasHealingRange, Converter={StaticResource Visible}}"/>
+            <Setter Property="Visibility" Value="{Binding HasTimelineRange, Converter={StaticResource Visible}}"/>
             <Style.Triggers>
               <Trigger Property="v:Float.On" Value="True">
                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -25,26 +28,30 @@
             </Style.Triggers>
           </Style>
         </StackPanel.Style>
-        <TextBlock Text="{Binding HealingRangeText}" Style="{StaticResource Label}" FontSize="{StaticResource SmallSize}" Margin="0,0,8,0"
+        <TextBlock Text="{Binding TimelineRangeText}" Style="{StaticResource Label}" FontSize="{StaticResource SmallSize}" Margin="0,0,8,0"
                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
-                   ToolTip="The stretch of the session the Healing section is counting"/>
+                   ToolTip="The stretch of the session both sections are counting"/>
         <Button Style="{StaticResource AccentButton}" Height="22" Padding="10,0" FontSize="{StaticResource SmallSize}" Content="Reset range"
-                Command="{Binding WholeHealCommand}" AutomationProperties.Name="Reset range"
+                Command="{Binding WholeRangeCommand}" AutomationProperties.Name="Reset range"
                 ToolTip="Let the range go: count the whole session again"/>
         <Button Style="{StaticResource GhostButton}" Height="22" Padding="10,0" FontSize="{StaticResource SmallSize}" Margin="6,0,0,0"
-                Content="Export range…" Command="{Binding ExportHealRangeCommand}" AutomationProperties.Name="Export range"
+                Content="Export range…" Command="{Binding ExportPickedCommand}" AutomationProperties.Name="Export range"
                 ToolTip="Save the range picked to a parse file another copy of Zerg can open from its View tab or in Compare"/>
       </StackPanel>
+      <v:PlotButton Plot="{Binding HealPlot}" Margin="0,0,-6,0"
+                    Visibility="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}, Converter={StaticResource Hidden}}"/>
+      </StackPanel>
     </v:Pane.Tools>
-    <c:LineChart Edge="{Binding Edge}" EmptyText="{Binding HealEmptyText}" EndLabels="True" Picked="{Binding HealingRange}"
+    <c:LineChart Edge="{Binding Edge}" EmptyText="{Binding HealEmptyText}" EndLabels="True" Picked="{Binding TimelineRange}"
                  AutomationProperties.Name="Healing timeline chart">
       <c:LineChart.Style>
         <Style TargetType="c:LineChart">
           <!-- In a pane: as tall as the pane leaves it. -->
           <Setter Property="MinHeight" Value="80"/>
           <Setter Property="Model" Value="{Binding HealLine}"/>
-          <Setter Property="PickCommand" Value="{Binding PickHealCommand}"/>
-          <Setter Property="ResetCommand" Value="{Binding WholeHealCommand}"/>
+          <Setter Property="LanesShown" Value="{Binding HealPlot.Shown, Mode=OneWayToSource}"/>
+          <Setter Property="PickCommand" Value="{Binding PickRangeCommand}"/>
+          <Setter Property="ResetCommand" Value="{Binding WholeRangeCommand}"/>
           <Style.Triggers>
             <!-- One column of panes in a narrow window: the height it had
                  as a card on a page. -->
@@ -58,6 +65,7 @@
               <Setter Property="MinHeight" Value="120"/>
               <Setter Property="Margin" Value="0,2,0,0"/>
               <Setter Property="Model" Value="{Binding PanelHealLine}"/>
+              <Setter Property="LanesShown" Value="{Binding HealPlot.Floating.Shown, Mode=OneWayToSource}"/>
               <Setter Property="PickCommand" Value="{x:Null}"/>
               <Setter Property="ResetCommand" Value="{x:Null}"/>
               <Setter Property="Compact" Value="True"/>

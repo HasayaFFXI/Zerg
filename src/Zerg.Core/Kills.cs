@@ -10,8 +10,9 @@ namespace Zerg.Core;
 /// <param name="At">When it was killed, on the session clock: the killing
 /// blow's time, the last party row at it before the death line.</param>
 /// <param name="Length">How long it was fought, in milliseconds: from the
-/// first party row at it to its death line. Null when no party row reached
-/// it.</param>
+/// party's first damage to it (a miss or a hit for nothing before it is no
+/// start; with no damage, its first row) to its death line. Null when no
+/// party row reached it.</param>
 /// <param name="Damage">What the characters who count dealt it.</param>
 /// <param name="After">The line of the death that came before it on the same
 /// spawn (or 0): its rows are after that line.</param>
@@ -23,6 +24,15 @@ public sealed record Fight(string Target, double Id, double At, double? Length, 
 
     /// <summary>"Tiger [002]": one monster, one life of it.</summary>
     public string Named => Kills.Named(Target, Id);
+
+    /// <summary>The fight on the session clock: from the party's first row
+    /// at it inside the session that did damage (its first row of any kind
+    /// when none did) to the killing blow (<see cref="At"/>, where
+    /// the kill is marked and listed); to its death line when that is the
+    /// first row too, so a one-hit kill has a length. Null when no party row
+    /// reached it. A kill pressed in the Battle Log picks it as the Damage
+    /// range.</summary>
+    public ClockRange? Span { get; init; }
 
     /// <summary>Its damage over its own length; null with no length.</summary>
     public double? Dps => Length is double l && l > 0 ? Damage / (l / 1000) : null;
@@ -149,6 +159,12 @@ public static class Kills
                     open[key] = o = new Open { After = lastDeath.GetValueOrDefault(key) };
                 o.First ??= e.T;
                 o.Last = e.T;
+                if (e.Hit && e.Dmg > 0)
+                {
+                    o.Hurt ??= e.T;
+                    if (o.Struck == null && session.At(e.T) is double s) o.Struck = s;
+                }
+                if (o.FirstAt == null && session.At(e.T) is double a) o.FirstAt = a;
                 if (e.Hit && !double.IsNaN(e.Dmg) && Counting.Counted(e, roster, characters, skillchains) != null)
                     o.Damage += e.Dmg;
             }
@@ -163,8 +179,11 @@ public static class Kills
             int after = fight?.After ?? lastDeath.GetValueOrDefault(k);
             lastDeath[k] = d.Line;
             if (session.At(fight?.Last ?? d.T) is not double at) continue;
-            double? length = fight?.First is double first ? Math.Max(0, d.T - first) : null;
-            fights.Add(new Fight(d.Target, k, at, length, fight?.Damage ?? 0, after, d.Line));
+            double? length = (fight?.Hurt ?? fight?.First) is double first ? Math.Max(0, d.T - first) : null;
+            ClockRange? span = (fight?.Struck ?? fight?.FirstAt) is double from
+                ? new ClockRange(from, at > from ? at : Math.Max(at, session.At(d.T) ?? at))
+                : null;
+            fights.Add(new Fight(d.Target, k, at, length, fight?.Damage ?? 0, after, d.Line) { Span = span });
         }
 
         var party = new List<PartyDeath>();
@@ -181,6 +200,12 @@ public static class Kills
     {
         public int After;
         public double? First, Last;
+        /// <summary>The first row's time on the session clock: the first
+        /// inside the session.</summary>
+        public double? FirstAt;
+        /// <summary>The first row that did damage, whoever's: its time, and
+        /// on the session clock the first inside the session.</summary>
+        public double? Hurt, Struck;
         public double Damage;
     }
 

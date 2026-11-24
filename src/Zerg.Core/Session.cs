@@ -118,6 +118,21 @@ public sealed class Session
         return t - start - PausedBefore(t);
     }
 
+    /// <summary>The time of day (Unix milliseconds) a point on the session
+    /// clock stands for: the inverse of <see cref="At"/>, the pauses before
+    /// it put back. Null before the clock has started.</summary>
+    public double? TimeOf(double clock)
+    {
+        if (StartedAt is not double start) return null;
+        double t = start + clock;
+        foreach (var s in Spans)
+        {
+            if (s.From >= t) break;
+            t += s.To - s.From;
+        }
+        return t;
+    }
+
     /// <summary>How long the session has run at <paramref name="now"/>. Frozen
     /// while paused, because the paused time grows at exactly the same rate;
     /// a snapped pause is frozen where it ended.</summary>

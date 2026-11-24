@@ -18,8 +18,10 @@ namespace Zerg.Views;
 /// <para>The menu is made of the picker's rows when it opens, a line each,
 /// and made again if a line appears while it is open (a session goes on
 /// counting under it). A line's figures are bound, so a new total rewrites
-/// one cell and makes nothing again. The lines are alphabetical, so none
-/// moves under the pointer when a total changes.</para>
+/// one cell and makes nothing again. The lines are largest first, ranked as
+/// the menu opens and held while it is open (<see cref="PickFilter.Held"/>),
+/// so none moves under the pointer when a total changes; a new line comes
+/// at the end.</para>
 ///
 /// <para><b>A line is chosen, not ticked.</b> Choosing one runs the row's
 /// command and the tick follows what that did, as "Lock layout" does: UI
@@ -58,6 +60,7 @@ public partial class PickButton : UserControl
             if (menu.IsOpen) return;
             shutAt = Environment.TickCount64;
             Listen(null);
+            if (menu.DataContext is PickFilter shut) shut.Held = false;
         });
         Open.PreviewMouseLeftButtonDown += (_, _) => shutByPress = Environment.TickCount64 - shutAt < 100;
     }
@@ -81,7 +84,9 @@ public partial class PickButton : UserControl
         }
         if (shut) return;
 
+        if (menu.DataContext is PickFilter before && before != picker) before.Held = false;
         menu.DataContext = picker;
+        picker.Held = true;
         Fill(picker);
         Listen(picker.Rows);
         menu.PlacementTarget = Piece;

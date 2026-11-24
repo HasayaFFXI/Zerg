@@ -49,11 +49,13 @@
   <SolidColorBrush x:Key="ShadedDashBrush" Color="#A9B2C3"/>
 
   <!-- What a table's rows are laid over with (the dark theme's values:
-       Text1 at 5% under the pointer, at 10% behind a shaded action). The
-       application's are dark ink under the light theme, which on a panel
-       would darken where these lighten. -->
+       Text1 at 5% under the pointer; the dark theme's slate behind a row
+       that is not a character, which takes RowShade's 30% over the panel's
+       backdrop and raised surface too). The application's are dark ink
+       under the light theme, which on a panel would darken where these
+       lighten. -->
   <SolidColorBrush x:Key="RowHoverBrush" Color="#E9ECF2" Opacity="0.05"/>
-  <SolidColorBrush x:Key="ActionShadeBrush" Color="#E9ECF2" Opacity="0.10"/>
+  <SolidColorBrush x:Key="NeutralShadeBrush" Color="#8C9BB5" Opacity="0.30"/>
 
   <!-- The band behind a histogram's columns, where the middle half of the
        hits fell (the dark theme's: Text1 at 4%), for the drill-down under
@@ -67,6 +69,11 @@
   <SolidColorBrush x:Key="OnLiveBrush" Color="#051306"/>
   <SolidColorBrush x:Key="CritBrush" Color="#FF5063"/>
   <SolidColorBrush x:Key="OnCritBrush" Color="#190405"/>
+  <SolidColorBrush x:Key="DamageBrush" Color="#FF7A61"/>
+  <SolidColorBrush x:Key="HealingBrush" Color="#4CC9E6"/>
+  <!-- A tinted button's wash lies over the game here, which may be bright:
+       a dark base under it, so the colour reads as it does in the window. -->
+  <SolidColorBrush x:Key="TintBaseBrush" Color="#99141414"/>
 
   <!-- A chart's hover card stays solid here (the dark theme's Bg4). Bg4Brush
        above is see-through, and a card that lets the lines and labels under

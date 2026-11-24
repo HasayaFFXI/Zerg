@@ -1,0 +1,21 @@
+<UserControl x:Class="Zerg.Views.PlotButton"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False" VerticalAlignment="Center">
+  <!-- A Timeline's Plot menu, under its button in the pane's heading: the
+       lanes and the stat each plots, whose lines, the window rates and
+       ratios are read over (TimelinePlot). On a floating panel's bar, a
+       glyph, and its menu the panel's own lanes. -->
+  <Button x:Name="Press" Click="OnPress" Style="{StaticResource GhostButton}" Height="22"
+          Padding="10,0,8,0" FontSize="{StaticResource SmallSize}" Margin="0,0,6,0" VerticalAlignment="Center"
+          ContextMenuService.IsEnabled="False" AutomationProperties.Name="Plot">
+    <Button.Resources>
+      <ContextMenu x:Key="Menu"/>
+    </Button.Resources>
+    <StackPanel Orientation="Horizontal">
+      <TextBlock x:Name="Words" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+      <Path Style="{StaticResource MenuChevron}"
+            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+    </StackPanel>
+  </Button>
+</UserControl>

@@ -134,7 +134,7 @@ public sealed class EventReader
                 Roster.Note(who, "player");
                 Roster.NoteJob(who, new JobInfo(
                     Main: Or(raw.Main, JobInfo.None), MainId: raw.MainId, MainLevel: raw.MainLevel,
-                    Sub: Or(raw.Sub, JobInfo.None), SubId: raw.SubId, SubLevel: raw.SubLevel));
+                    Sub: Or(raw.Sub, JobInfo.None), SubId: raw.SubId, SubLevel: raw.SubLevel), raw.T);
             }
             return null;
         }

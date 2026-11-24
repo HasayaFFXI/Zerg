@@ -14,7 +14,7 @@ namespace Zerg.Charts;
 ///
 /// <para>A range is picked on it as on the Timeline beside it
 /// (<see cref="RangeChart"/>), on the same clock, so the range picked on
-/// either is lit on both.</para>
+/// either is lit on both, and zoomed into on both.</para>
 /// </summary>
 public sealed class GapChart : RangeChart
 {
@@ -42,7 +42,7 @@ public sealed class GapChart : RangeChart
     public Brush ZeroInk { get => Get(ZeroInkProperty); set => SetValue(ZeroInkProperty, value); }
 
     protected override PickSpan? Span =>
-        layout is { } l ? new PickSpan(new Box(l.Left, l.Top, l.Right - l.Left, l.Bottom - l.Top), 0, l.End) : null;
+        layout is { } l ? new PickSpan(new Box(l.Left, l.Top, l.Right - l.Left, l.Bottom - l.Top), l.Start, l.End) : null;
 
     protected override double Below => 4;
 
@@ -62,7 +62,7 @@ public sealed class GapChart : RangeChart
             DrawEmpty(dc, w, h, "Nothing to compare");
             return;
         }
-        var l = layout = GapLayout.Compute(m.Times, m.Gap, w, h);
+        var l = layout = GapLayout.Compute(m.Times, m.Gap, w, h, ViewOf(0, GapLayout.EndOf(m.Times, m.Gap)));
 
         var grid = Hairline(GridInk);
         foreach (var v in l.Values)
@@ -86,6 +86,8 @@ public sealed class GapChart : RangeChart
         }
         var ahead = Tint(AheadInk);
         var behind = Tint(BehindInk);
+        // Zoomed, the line runs on past the plot's edges and is cut there.
+        if (l.Zoomed) dc.PushClip(new RectangleGeometry(new Rect(l.Left, 0, l.Right - l.Left, h)));
         foreach (var stretch in l.Stretches)
         {
             if (stretch.Count < 2) continue;
@@ -100,12 +102,13 @@ public sealed class GapChart : RangeChart
             line.Freeze();
             dc.DrawGeometry(null, LinePen(Ink2, false), line);
         }
+        if (l.Zoomed) dc.Pop();
         dc.DrawLine(Hairline(ZeroInk), new Point(l.Left, SnapLine(l.ZeroY)), new Point(l.Right, SnapLine(l.ZeroY)));
 
-        // Who is ahead at the end, by name.
-        if (l.Stretches.LastOrDefault() is { Count: > 0 } last && Last(m.Gap) is double end && end != 0)
+        // Who is ahead at the end, or where the line leaves the view, by name.
+        if (l.Ahead is double end && end != 0)
         {
-            var p = last[^1];
+            var p = l.AheadAt;
             var t = Text(end > 0 ? m.AheadB : m.AheadA, LabelSize, false, Ink2);
             double x = Math.Min(p.X + 6, w - t.Width - 2);
             Label(dc, t, x, Math.Clamp(p.Y - t.Height - 2, 0, h - t.Height));

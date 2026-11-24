@@ -105,6 +105,8 @@
   <Color x:Key="Live">#22E05A</Color>
   <Color x:Key="OnLive">#051306</Color>
   <Color x:Key="Crit">#FF5063</Color>
+  <!-- The slate a row that is not a character's is shaded in (NeutralShadeBrush). -->
+  <Color x:Key="Neutral">#8C9BB5</Color>
   <Color x:Key="OnCrit">#190405</Color>
   <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}"/>
   <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccent}"/>
@@ -112,6 +114,16 @@
   <SolidColorBrush x:Key="OnLiveBrush" Color="{StaticResource OnLive}"/>
   <SolidColorBrush x:Key="CritBrush" Color="{StaticResource Crit}"/>
   <SolidColorBrush x:Key="OnCritBrush" Color="{StaticResource OnCrit}"/>
+  <!-- The two sides of a parse, on the command bar's Damage | Healing:
+       a warm coral and a cool sky, neither Crit's red nor Live's green, so
+       the side picked never reads as a state. -->
+  <Color x:Key="Damage">#FF7A61</Color>
+  <Color x:Key="Healing">#4CC9E6</Color>
+  <SolidColorBrush x:Key="DamageBrush" Color="{StaticResource Damage}"/>
+  <SolidColorBrush x:Key="HealingBrush" Color="{StaticResource Healing}"/>
+  <!-- What a tinted button's wash lies over (Themes/Controls.xaml, TintFace):
+       nothing here, the surface it stands on. -->
+  <SolidColorBrush x:Key="TintBaseBrush" Color="Transparent"/>
   <!-- The caption's close button under the pointer, and the mark on it;
        the same in both themes. -->
   <SolidColorBrush x:Key="CloseHoverBrush" Color="#C42B1C"/>
@@ -130,12 +142,15 @@
 
   <!-- Overlays: a colour at a strength, over whatever is beneath. -->
   <SolidColorBrush x:Key="RowHoverBrush" Color="{StaticResource Text1}" Opacity="0.05"/>
-  <SolidColorBrush x:Key="ActionShadeBrush" Color="{StaticResource Text1}" Opacity="0.10"/>
+  <!-- The shade of a row that is not a character (a target, an action, a
+       heal, a fight): a slate no job is, at the strength Zerg.Core/RowShade
+       allows a character's colour on a table (Text2 at 4.5 to one, never
+       over 30%). The slate takes the cap over Bg1 and Bg2 alike, so it
+       weighs what a job's shade weighs. Compare's rows work theirs out in
+       code (MainViewModel.Shade, ShadeOn.Compare), held fainter for the red
+       and green its figures are written in. -->
+  <SolidColorBrush x:Key="NeutralShadeBrush" Color="{StaticResource Neutral}" Opacity="0.30"/>
   <SolidColorBrush x:Key="DropZoneFillBrush" Color="{StaticResource Accent}" Opacity="0.15"/>
-  <!-- A button that stands for something in force (Reset range): a wash
-       of the accent, stronger under the pointer. -->
-  <SolidColorBrush x:Key="AccentWashBrush" Color="{StaticResource Accent}" Opacity="0.10"/>
-  <SolidColorBrush x:Key="AccentWashHoverBrush" Color="{StaticResource Accent}" Opacity="0.20"/>
   <SolidColorBrush x:Key="EdgeZoneBrush" Color="{StaticResource Accent}" Opacity="0.28"/>
   <SolidColorBrush x:Key="DividerHoverBrush" Color="{StaticResource Accent}" Opacity="0.55"/>
   <SolidColorBrush x:Key="HistogramBandBrush" Color="{StaticResource Text1}" Opacity="0.04"/>
@@ -153,12 +168,12 @@
   <!-- The two runs of a comparison, A and B, as installed: teal for the
        baseline, violet for the run compared with it. A cool pair no job's
        colour is near, and away from the amber of the accent and the
-       Paused pill, so a run's band never hides a character's swatch and
+       Paused pill, so a run's mark never hides a character's swatch and
        never reads as a state. They say which run a
        mark belongs to and nothing else; a character's swatch keeps the
        character's own colour. Each is the user's to set (settings.json:
        runA, runB), so these are colours only: the brushes a run is drawn
-       with (RunABrush, RunABandBrush, RunAInkBrush and B's three) are made
+       with (RunABrush, RunAInkBrush, RunATextBrush and the rest, and B's) are made
        by AppTheme from whichever colour is in use, and are not in this
        file. No longer the first two fallback slots, which stay as they
        are for the characters they colour. -->

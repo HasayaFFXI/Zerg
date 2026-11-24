@@ -1,0 +1,21 @@
+<UserControl x:Class="Zerg.Views.DropStrip"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root">
+  <!-- The place for a file not in an empty page's list: one line under the
+       card, outlined, whole and amber while a file is held over the page
+       (the page takes the drop, v:EmptyPage), with Browse… for one off the
+       disk. The View page's and the Replay page's alike. Its data context
+       is the MainViewModel, whose ViewOver the outline follows. -->
+  <Grid Height="46">
+    <Rectangle Style="{StaticResource DropOutline}"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <TextBlock Text="&#xE898;" Style="{StaticResource Icon}" FontSize="13" Foreground="{DynamicResource Text3Brush}"
+                 Margin="0,0,8,0"/>
+      <TextBlock Text="{Binding Text, ElementName=Root}" Style="{StaticResource Label}"
+                 FontSize="{StaticResource BodySize}" VerticalAlignment="Center"/>
+      <Button Content="Browse…" Command="{Binding Command, ElementName=Root}" Height="26" Margin="10,0,0,0"
+              ToolTip="{Binding Tip, ElementName=Root}" AutomationProperties.Name="{Binding Called, ElementName=Root}"/>
+    </StackPanel>
+  </Grid>
+</UserControl>

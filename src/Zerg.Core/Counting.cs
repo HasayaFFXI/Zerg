@@ -459,30 +459,9 @@ public static class Counting
     public static Cumulative Cumulative(IReadOnlyList<CombatEvent> events, IReadOnlyList<string> names,
                                         double? from = null, double? now = null, int maxPoints = 0)
     {
-        if (maxPoints == 0) maxPoints = 400;
-        if (events.Count == 0 || names.Count == 0) return new Cumulative();
-
-        double t0 = double.PositiveInfinity, t1 = double.NegativeInfinity;
-        foreach (var e in events)
-        {
-            if (e.T < t0) t0 = e.T;
-            if (e.T > t1) t1 = e.T;
-        }
-        if (from is double f && f < t0) t0 = f;
-        var tEvent = t1;
-        bool live = now is double n0 && n0 > t1;
-        if (live) t1 = now!.Value;
-        if (t1 <= t0) t1 = t0 + 1000;
-
-        var step = Math.Max(1000, Math.Ceiling((t1 - t0) / maxPoints / 1000) * 1000);
-        int nb = (int)Math.Floor((t1 - t0) / step) + 1;
-        // The live sample always gets its slot, even when the last bin lands on
-        // now: an animating caller needs it to exist before it can move it.
-        int count = nb + (live ? 1 : 0);
-
-        var times = new double[count];
-        for (int i = 0; i < nb; i++) times[i] = t0 + i * step;
-        if (live) times[nb] = t1;
+        if (names.Count == 0 || Grid(events, from, now, maxPoints) is not { } grid) return new Cumulative();
+        var times = grid.Times;
+        int count = grid.Count;
 
         var idx = new Dictionary<string, int>(StringComparer.Ordinal);
         var series = new List<Series>();
@@ -496,8 +475,7 @@ public static class Counting
         {
             if (!e.Hit || e.Dmg == 0 || double.IsNaN(e.Dmg)) continue;
             if (!idx.TryGetValue(e.Actor, out var si)) continue;
-            var bin = (int)Math.Max(0, Math.Min(nb - 1, Math.Floor((e.T - t0) / step)));
-            series[si].Values[bin] += e.Dmg;
+            series[si].Values[grid.Bin(e.T)] += e.Dmg;
         }
 
         // Bin totals → running totals. The live sample holds no damage of its
@@ -510,9 +488,18 @@ public static class Counting
 
         return new Cumulative
         {
-            Times = times, Series = series, Step = step, T0 = t0, T1 = t1, Live = live, TEvent = tEvent,
+            Times = times, Series = series, Step = grid.Step, T0 = grid.T0, T1 = grid.T1, Live = grid.Live,
+            TEvent = grid.TEvent, Grid = grid,
         };
     }
+
+    /// <summary>The grid <see cref="Cumulative"/> draws these rows on, the
+    /// one every lane of a Timeline shares (<see cref="TimeGrid"/>); null
+    /// with no rows; finer with <paramref name="zoom"/>, the range the
+    /// chart is zoomed into.</summary>
+    public static TimeGrid? Grid(IReadOnlyList<CombatEvent> events, double? from = null, double? now = null, int maxPoints = 0,
+                                 ClockRange? zoom = null) =>
+        events.Count == 0 ? null : TimeGrid.Of(events.Select(e => e.T), from, now, maxPoints == 0 ? 400 : maxPoints, zoom);
 
     /// <summary>Linear interpolation between the two nearest ranks; 0 when empty.</summary>
     public static double Quantile(IReadOnlyList<double> sorted, double q)

@@ -2,13 +2,15 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace Zerg.Views;
 
 /// <summary>
 /// The Compare section's bands: the runs band (each side's chip, which opens
-/// its picker and is renamed in place), the band of eight figures, and, while
-/// B is empty, the ways to fill it. The panes under them are
+/// its picker and is renamed in place) and the band of eight figures, once
+/// both sides hold a run (until then the <see cref="ComparePage"/> is on
+/// screen). The panes under them are
 /// <see cref="ComparePanes"/>. Its data context is the
 /// <see cref="CompareViewModel"/>.
 ///
@@ -38,8 +40,13 @@ public partial class CompareSection : UserControl
         e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files
             ? files[0] : null;
 
-    /// <summary>Only a file can be dropped on a chip; anything else is turned away.</summary>
-    void OnSlotDrag(object sender, DragEventArgs e)
+    /// <summary>Only a file can be dropped on a chip (or on the Compare
+    /// page's slot, <see cref="ComparePage"/>); anything else is turned away.</summary>
+    void OnSlotDrag(object sender, DragEventArgs e) => SlotDrag(sender, e);
+    void OnSlotLeave(object sender, DragEventArgs e) => SlotLeave(sender);
+    void OnSlotDrop(object sender, DragEventArgs e) => SlotDrop(sender, e);
+
+    internal static void SlotDrag(object sender, DragEventArgs e)
     {
         bool file = FileIn(e) != null;
         e.Effects = file ? DragDropEffects.Copy : DragDropEffects.None;
@@ -47,12 +54,12 @@ public partial class CompareSection : UserControl
         e.Handled = true;
     }
 
-    void OnSlotLeave(object sender, DragEventArgs e)
+    internal static void SlotLeave(object sender)
     {
         if (SideOf(sender) is { } side) side.IsOver = false;
     }
 
-    void OnSlotDrop(object sender, DragEventArgs e)
+    internal static void SlotDrop(object sender, DragEventArgs e)
     {
         if (SideOf(sender) is not { } side) return;
         side.IsOver = false;
@@ -62,70 +69,63 @@ public partial class CompareSection : UserControl
 
     // ------------------------------------------------------ renaming in place
 
-    void OnNameShown(object sender, DependencyPropertyChangedEventArgs e)
+    void OnNameShown(object sender, DependencyPropertyChangedEventArgs e) => NameShown(sender, e);
+    void OnNameKey(object sender, KeyEventArgs e) => NameKey(sender, e);
+    void OnNameLeft(object sender, KeyboardFocusChangedEventArgs e) => NameLeft(sender);
+
+    /// <summary>The name's field, shown: focused, the name selected.</summary>
+    internal static void NameShown(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (sender is not TextBox box || !(bool)e.NewValue) return;
-        Dispatcher.BeginInvoke(() =>
+        box.Dispatcher.BeginInvoke(() =>
         {
             box.Focus();
             box.SelectAll();
         });
     }
 
-    void OnNameKey(object sender, KeyEventArgs e)
+    /// <summary>Enter or Esc keeps the name typed and shuts the field.</summary>
+    internal static void NameKey(object sender, KeyEventArgs e)
     {
         if (e.Key is not (Key.Enter or Key.Escape) || SideOf(sender) is not { } side) return;
         side.DoneCommand.Execute(null);
         e.Handled = true;
     }
 
-    void OnNameLeft(object sender, KeyboardFocusChangedEventArgs e)
+    internal static void NameLeft(object sender)
     {
         if (SideOf(sender) is { Renaming: true } side) side.DoneCommand.Execute(null);
     }
 
     // ------------------------------------------------------------ the picker
 
-    /// <summary>The picker opens on its Name field, the name selected.</summary>
+    /// <summary>The picker opens on its first line that can be taken. Its
+    /// lines are made as it opens, and laid out after: the focus waits for them.</summary>
     void OnPickerOpened(object? sender, EventArgs e)
     {
         if (sender is not Popup { Child: FrameworkElement child }) return;
-        Dispatcher.BeginInvoke(() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if ((child.FindName("PickName") as TextBox ?? Find<TextBox>(child)) is { } box)
-            {
-                box.Focus();
-                box.SelectAll();
-            }
+            if (Find<Button>(child, b => b.IsEnabled && b.Focusable) is { } first) first.Focus();
         });
     }
 
-    static T? Find<T>(DependencyObject root) where T : DependencyObject
+    static T? Find<T>(DependencyObject root, Func<T, bool> fits) where T : DependencyObject
     {
         for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
         {
             var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
-            if (child is T t) return t;
-            if (Find<T>(child) is { } deeper) return deeper;
+            if (child is T t && fits(t)) return t;
+            if (Find(child, fits) is { } deeper) return deeper;
         }
         return null;
     }
 
-    /// <summary>Esc shuts the picker; Enter in the name keeps it and shuts
-    /// it; Down from the name goes to the first source.</summary>
+    /// <summary>Esc shuts the picker, the keyboard back on the chip.</summary>
     void OnPickerKey(object sender, KeyEventArgs e)
     {
-        if (SideOf(sender) is not { } side) return;
-        if (e.Key == Key.Escape || e.Key == Key.Enter && e.OriginalSource is TextBox)
-        {
-            side.Picking = false;
-            side.DoneCommand.Execute(null);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Down && e.OriginalSource is TextBox box)
-        {
-            box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
-            e.Handled = true;
-        }
+        if (SideOf(sender) is not { } side || e.Key != Key.Escape) return;
+        side.Picking = false;
+        e.Handled = true;
     }
 }

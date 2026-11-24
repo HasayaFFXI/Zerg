@@ -8,14 +8,27 @@ using Zerg.Core.Charts;
 namespace Zerg.Charts;
 
 /// <summary>One line of a hover card as it is shown, with the swatch that leads it.</summary>
-public sealed record ReadoutRow(string Label, string Value, Brush? Swatch = null);
+public sealed record ReadoutRow(string Label, string Value, Brush? Swatch = null)
+{
+    /// <summary>In a card that is a table (<see cref="Readout.Columns"/>),
+    /// the row's figure in each column; null for a note under the table.</summary>
+    public IReadOnlyList<string>? Values { get; init; }
+}
 
 /// <summary>
 /// What a chart's hover card says, and the point it is anchored to.
 /// <see cref="Key"/> names the thing under the pointer (a grid time, a bar, a
 /// bin): the card is redrawn only when it changes.
 /// </summary>
-public sealed record Readout(object Key, string Head, Brush? HeadSwatch, IReadOnlyList<ReadoutRow> Rows, double X, double Y);
+public sealed record Readout(object Key, string Head, Brush? HeadSwatch, IReadOnlyList<ReadoutRow> Rows, double X, double Y)
+{
+    /// <summary>A card that is a table: its columns' headings. Its rows
+    /// with <see cref="ReadoutRow.Values"/> are the table; the rest follow
+    /// it as a plain card's rows.</summary>
+    public IReadOnlyList<string>? Columns { get; init; }
+    /// <summary>The column drawn in the strongest ink (the lane under the pointer).</summary>
+    public int Lit { get; init; } = -1;
+}
 
 /// <summary>
 /// What the charts share: the inks, drawn text, crisp hairlines, the empty
@@ -512,6 +525,7 @@ public abstract class Chart : FrameworkElement
     /// </summary>
     Size DrawCard(Readout r)
     {
+        if (r.Columns is { Count: > 0 }) return DrawTable(r);
         double size = Compact ? 10 : LabelSize;
         var head = Text(r.Head, size, true, Ink);
         var labels = r.Rows.Select(x => Text(x.Label, size, false, Ink2)).ToList();
@@ -541,6 +555,64 @@ public abstract class Chart : FrameworkElement
             if (r.Rows[i].Swatch is { } ink) DrawSwatch(dc, ink, at.SwatchX, mid);
             Draw(dc, labels[i], at.LabelX, mid - labels[i].Height / 2);
             Draw(dc, values[i], at.ValueRight - values[i].Width, mid - values[i].Height / 2);
+        }
+        return new Size(l.Width, l.Height);
+    }
+
+    /// <summary>A card that is a table (<see cref="HoverCard.Table"/>): a
+    /// column per lane, its heading lit where the pointer is, a row per
+    /// name, then the notes.</summary>
+    Size DrawTable(Readout r)
+    {
+        double size = Compact ? 10 : LabelSize, small = size - 1;
+        var columns = r.Columns!;
+        var head = Text(r.Head, size, true, Ink);
+        var heads = columns.Select((c, i) => Text(c, small, i == r.Lit, i == r.Lit ? Ink : Muted)).ToList();
+        var table = r.Rows.Where(x => x.Values != null).ToList();
+        var notes = r.Rows.Where(x => x.Values == null).ToList();
+        var labels = table.Select(x => Text(x.Label, size, false, Ink2)).ToList();
+        var values = table.Select(x => x.Values!.Select((v, i) => Text(v, size, i == r.Lit, i == r.Lit ? Ink : Ink2)).ToList()).ToList();
+        var noteLabels = notes.Select(x => Text(x.Label, size, false, Ink2)).ToList();
+        var noteValues = notes.Select(x => Text(x.Value, size, true, Ink)).ToList();
+
+        var l = HoverCard.Table(head.Width, heads.Select(t => t.Width).ToList(),
+                                labels.Select((t, i) => (t.Width, (IReadOnlyList<double>)values[i].Select(v => v.Width).ToList())).ToList(),
+                                noteLabels.Select((t, i) => (t.Width, noteValues[i].Width)).ToList(),
+                                RenderSize.Height, Compact, SnapEdge);
+
+        using var dc = card.RenderOpen();
+        var hair = Hair;
+        dc.DrawRoundedRectangle(CardFill, Hairline(CardStroke), new Rect(hair / 2, hair / 2, l.Width - hair, l.Height - hair),
+                                HoverCard.Radius, HoverCard.Radius);
+        Draw(dc, head, l.HeadX, l.HeadMid - head.Height / 2);
+        var rule = SnapLine(l.RuleY);
+        dc.DrawLine(Hairline(CardStroke), new Point(hair, rule), new Point(l.Width - hair, rule));
+
+        double headsMid = l.HeadsTop + l.RowHeight / 2;
+        for (int c = 0; c < heads.Count && c < l.Rights.Count; c++)
+            Draw(dc, heads[c], l.Rights[c] - heads[c].Width, headsMid - heads[c].Height / 2);
+
+        int line = 0;
+        for (int i = 0; i < l.Shown; i++, line++)
+        {
+            double mid = l.Tops[line] + l.RowHeight / 2;
+            if (table[i].Swatch is { } ink) DrawSwatch(dc, ink, l.SwatchX, mid);
+            Draw(dc, labels[i], l.LabelX, mid - labels[i].Height / 2);
+            for (int c = 0; c < values[i].Count && c < l.Rights.Count; c++)
+                Draw(dc, values[i][c], l.Rights[c] - values[i][c].Width, mid - values[i][c].Height / 2);
+        }
+        if (l.Left > 0)
+        {
+            var more = Text("+" + l.Left + " more", size, false, Muted);
+            Draw(dc, more, l.LabelX, l.Tops[line] + l.RowHeight / 2 - more.Height / 2);
+            line++;
+        }
+        for (int i = 0; i < notes.Count; i++, line++)
+        {
+            double mid = l.Tops[line] + l.RowHeight / 2;
+            if (notes[i].Swatch is { } ink) DrawSwatch(dc, ink, l.SwatchX, mid);
+            Draw(dc, noteLabels[i], l.LabelX, mid - noteLabels[i].Height / 2);
+            Draw(dc, noteValues[i], l.Width - l.HeadX - noteValues[i].Width, mid - noteValues[i].Height / 2);
         }
         return new Size(l.Width, l.Height);
     }

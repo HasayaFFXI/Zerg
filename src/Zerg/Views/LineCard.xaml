@@ -5,32 +5,36 @@
              xmlns:v="clr-namespace:Zerg.Views">
 
   <!-- The Timeline: each character's running total of damage, a line per
-       character, each named at its end. A pane: the chart has the whole of
-       it, edge to edge, and keeps its own margins.
+       character, each named at its end; or any stat, up to three, a lane
+       each on the one clock, as its Plot button says (TimelinePlot,
+       RULES.md "Plotting a stat over the Timeline"). A pane: the chart has
+       the whole of it, edge to edge, and keeps its own margins.
 
        Dragged across, it picks a range (ClockRange), and the Damage
        section counts that range alone: the heading says which, Reset
        range (or a click outside the range) counts the whole session
        again, and Export range saves the range as a parse. An edge of the
-       range is dragged alone. The lines stay whole, so another range can
-       be picked from them. Not in a floating panel, which a drag moves.
+       range is dragged alone. Once let go, the chart zooms into the range,
+       with a tenth of its length either side to click to let it go
+       (RangeChart.ViewOf, Zoom). Not picked in a floating panel, which a
+       drag moves; a panel's chart zooms with the range all the same.
 
-       "Group under 5%" is in the heading, not the command bar: it changes
+       "Group under 5%" is in the Plot menu, not the command bar: it changes
        this chart and nothing else, and it goes wherever the card goes. Its
        tooltip says who is in the line that stands for several.
 
-       Floating, the pane has no heading and the switch has a line of its
-       own; the chart takes what the switch leaves, following the panel when
-       it is dragged larger. -->
-  <v:Pane Title="Timeline" Note="Running total per character · drag to pick a range"
-          Hint="Running total per character. Hover for every character at one instant. Drag across it to count only that stretch of the session; drag an edge of the range to move that edge alone. Reset range, or a click outside the range, counts all of it again."
+       Floating, the pane has no heading: the panel's bar has a Plot glyph
+       of its own (the panel's own lanes, at most two), and the chart fills
+       the panel. -->
+  <v:Pane Title="Timeline" Note="{Binding DamagePlot.Note, StringFormat={}{0} · drag to pick a range}"
+          Hint="{Binding DamagePlot.Hint}"
           PopOutCommand="{Binding Panels[line].PopOutCommand}">
     <v:Pane.Tools>
       <StackPanel Orientation="Horizontal">
       <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
         <StackPanel.Style>
           <Style TargetType="StackPanel">
-            <Setter Property="Visibility" Value="{Binding HasDamageRange, Converter={StaticResource Visible}}"/>
+            <Setter Property="Visibility" Value="{Binding HasTimelineRange, Converter={StaticResource Visible}}"/>
             <Style.Triggers>
               <Trigger Property="v:Float.On" Value="True">
                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -38,33 +42,22 @@
             </Style.Triggers>
           </Style>
         </StackPanel.Style>
-        <TextBlock Text="{Binding DamageRangeText}" Style="{StaticResource Label}" FontSize="{StaticResource SmallSize}" Margin="0,0,8,0"
+        <TextBlock Text="{Binding TimelineRangeText}" Style="{StaticResource Label}" FontSize="{StaticResource SmallSize}" Margin="0,0,8,0"
                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
-                   ToolTip="The stretch of the session the Damage section is counting"/>
+                   ToolTip="The stretch of the session both sections are counting"/>
         <Button Style="{StaticResource AccentButton}" Height="22" Padding="10,0" FontSize="{StaticResource SmallSize}" Content="Reset range"
-                Command="{Binding WholeDamageCommand}" AutomationProperties.Name="Reset range"
+                Command="{Binding WholeRangeCommand}" AutomationProperties.Name="Reset range"
                 ToolTip="Let the range go: count the whole session again"/>
         <Button Style="{StaticResource GhostButton}" Height="22" Padding="10,0" FontSize="{StaticResource SmallSize}" Margin="6,0,0,0"
-                Content="Export range…" Command="{Binding ExportDamageRangeCommand}" AutomationProperties.Name="Export range"
+                Content="Export range…" Command="{Binding ExportPickedCommand}" AutomationProperties.Name="Export range"
                 ToolTip="Save the range picked to a parse file another copy of Zerg can open from its View tab or in Compare"/>
       </StackPanel>
-      <ToggleButton Content="Group under 5%" IsChecked="{Binding GroupSmallLines}" ToolTip="{Binding GroupTip}">
-        <ToggleButton.Style>
-          <Style TargetType="ToggleButton" BasedOn="{StaticResource SmallToggle}">
-            <Style.Triggers>
-              <!-- On a floating panel the switch has the halo to itself:
-                   the card it stands on has none, because of the chart. -->
-              <Trigger Property="v:Float.On" Value="True">
-                <Setter Property="Effect" Value="{StaticResource PanelHalo}"/>
-              </Trigger>
-            </Style.Triggers>
-          </Style>
-        </ToggleButton.Style>
-      </ToggleButton>
+      <v:PlotButton Plot="{Binding DamagePlot}" GroupPath="GroupSmallLines" Margin="0,0,-6,0"
+                    Visibility="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}, Converter={StaticResource Hidden}}"/>
       </StackPanel>
     </v:Pane.Tools>
 
-    <c:LineChart Edge="{Binding Edge}" EmptyText="{Binding EmptyText}" EndLabels="True" Picked="{Binding DamageRange}"
+    <c:LineChart Edge="{Binding Edge}" EmptyText="{Binding EmptyText}" EndLabels="True" Picked="{Binding TimelineRange}"
                  AutomationProperties.Name="Damage timeline chart">
       <c:LineChart.Style>
         <Style TargetType="c:LineChart">
@@ -72,8 +65,9 @@
                than a chart can be read at. -->
           <Setter Property="MinHeight" Value="80"/>
           <Setter Property="Model" Value="{Binding Line}"/>
-          <Setter Property="PickCommand" Value="{Binding PickDamageCommand}"/>
-          <Setter Property="ResetCommand" Value="{Binding WholeDamageCommand}"/>
+          <Setter Property="LanesShown" Value="{Binding DamagePlot.Shown, Mode=OneWayToSource}"/>
+          <Setter Property="PickCommand" Value="{Binding PickRangeCommand}"/>
+          <Setter Property="ResetCommand" Value="{Binding WholeRangeCommand}"/>
           <Style.Triggers>
             <!-- In a narrow window the panes stand in one column, each as
                  tall as it asks to be: the chart is the height it was
@@ -88,6 +82,7 @@
               <Setter Property="MinHeight" Value="120"/>
               <Setter Property="Margin" Value="0,2,0,0"/>
               <Setter Property="Model" Value="{Binding PanelLine}"/>
+              <Setter Property="LanesShown" Value="{Binding DamagePlot.Floating.Shown, Mode=OneWayToSource}"/>
               <Setter Property="PickCommand" Value="{x:Null}"/>
               <Setter Property="ResetCommand" Value="{x:Null}"/>
               <Setter Property="Compact" Value="True"/>

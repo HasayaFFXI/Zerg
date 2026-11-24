@@ -69,6 +69,7 @@ public partial class MainWindow : Window
         model.Panels.Opener = panel => new PanelWindow(panel, model, settings, this);
         // The same goes for a dialog.
         model.Compare.Picker = model.Picker = () => ParseDialog.Open(this);
+        model.Compare.RunPicker = () => ParseDialog.OpenRun(this);
         model.Saver = name => ParseDialog.Save(this, name);
         model.EventPicker = folder => ParseDialog.OpenEvents(this, folder);
         model.FolderPicker = PickFolder;

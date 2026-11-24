@@ -51,6 +51,22 @@ static class ParseDialog
         return dialog.ShowDialog(owner) == true ? Read(dialog.FileName) : null;
     }
 
+    /// <summary>A run to compare: a parse, or an event file to replay; the
+    /// path, null if they cancelled. In the folder parses were last opened
+    /// from, as Open is.</summary>
+    public static string? OpenRun(Window owner)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Choose a run to compare",
+            Filter = "Parses and event files (*.zerg;*.jsonl)|*.zerg;*.jsonl|Zerg parses (*.zerg)|*.zerg|" +
+                     "Addon event files (*.jsonl)|*.jsonl|All files (*.*)|*.*",
+            CheckFileExists = true,
+            ClientGuid = Place,
+        };
+        return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
+    }
+
     /// <summary>Where the player chose to save a parse, offered under
     /// <paramref name="name"/>; null if they cancelled. In the folder parses
     /// were last opened from or saved to, so Open starts where exports went.</summary>

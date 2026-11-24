@@ -13,10 +13,8 @@ namespace Zerg.Core;
 /// <para>Three things follow from a run's colour and are worked out, never
 /// listed, so that any colour a person picks comes out legible:</para>
 /// <list type="bullet">
-/// <item>the strength of the band behind a row (<see cref="Band"/>: as
-/// strong as leaves the red of a worse change and the green of a better
-/// one at 4.5 to one on it, and never over 26%;
-/// <see cref="RowShade.RunBand"/> has the arithmetic);</item>
+/// <item>the colour as text, where a run's figures are written in it
+/// (<see cref="Text"/>);</item>
 /// <item>the ink of the letter on the run's badge (<see cref="InkOn"/>:
 /// near-black or a pale ink, whichever is clearer);</item>
 /// <item>how the colour is written down (<see cref="Hex"/>) and read back
@@ -75,12 +73,6 @@ public static class RunColours
     /// </summary>
     public static (byte R, byte G, byte B) InkOn((byte R, byte G, byte B) colour, (byte R, byte G, byte B) pale) =>
         RowShade.Contrast(colour, DarkInk) >= RowShade.Contrast(colour, pale) ? DarkInk : pale;
-
-    /// <summary>How strong the run's band is behind a row, in whole percent,
-    /// on the pane's surface, with the theme's red and the theme's green.</summary>
-    public static int Band((byte R, byte G, byte B) colour, (byte R, byte G, byte B) surface,
-                           (byte R, byte G, byte B) crit, (byte R, byte G, byte B) live) =>
-        RowShade.RunBand(colour, surface, crit, live);
 
     /// <summary>The contrast a run's figures are written at, at least (see <see cref="Text"/>).</summary>
     public const double Legible = 7;

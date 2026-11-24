@@ -84,6 +84,27 @@ public class ReplayTests
     }
 
     [Fact]
+    public void A_replay_reads_each_job_at_its_ranges_zero_not_the_files_end()
+    {
+        var r = Replay.Read(
+        [
+            Lines.Job("Hasaya", "BRD", "THF", t: 90),
+            Lines.Hit(100, "Hasaya", 300),
+            Lines.Job("Hasaya", "BRD", "WHM", t: 150),
+            Lines.Hit(200, "Hasaya", 40),
+            Lines.Job("Hasaya", "SAM", "THF", t: 300),     // after the last row
+        ], "Hasaya-20261118193520.jsonl");
+        var t = Tracker.Replaying("Hasaya-20261118193520.jsonl");
+        t.Load(r, r.Crop(r.First, r.Last));
+        t.Count(Nobody, true, 1e12);
+        Assert.Equal("BRD/THF", t.Reader.Roster.JobLabel("Hasaya"));
+
+        t.Crop(r.Crop(190_000, r.Last));
+        Assert.Equal("BRD/WHM", t.Reader.Roster.JobLabel("Hasaya"));
+        Assert.Equal("BRD/WHM", ParseFile.Import(t.Export(1e12)!).Source.Roster.JobLabel("Hasaya"));
+    }
+
+    [Fact]
     public void A_range_is_one_clock_with_its_quiet_stretches_on_it()
     {
         var r = TwoFights();

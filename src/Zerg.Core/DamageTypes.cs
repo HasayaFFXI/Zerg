@@ -44,8 +44,8 @@ public static class DamageTypes
         return map;
     }
 
-    /// <summary>Types in the order they are picked from: alphabetical by
-    /// what they are called, as targets are by name.</summary>
+    /// <summary>Types alphabetical by what they are called, as targets
+    /// are by name (<see cref="Targets.Sorted"/>).</summary>
     public static List<string> Sorted(IEnumerable<string> types) => Targets.SortedBy(types, Label);
 
     /// <summary>

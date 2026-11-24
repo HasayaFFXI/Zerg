@@ -201,8 +201,10 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="3*"/>
                   </Grid.RowDefinitions>
-                  <!-- Stretched with a MaxWidth, so centred. -->
-                  <StackPanel Grid.Row="1" MaxWidth="460" Margin="24,32,24,40">
+                  <!-- Stretched with a MaxWidth, so centred: as wide as a
+                       list of recent files needs (v:RecentFiles), a parse's
+                       name beside its time to the second. -->
+                  <StackPanel Grid.Row="1" MaxWidth="600" Margin="24,32,24,40">
                     <Border Width="40" Height="40" CornerRadius="10" HorizontalAlignment="Center"
                             Background="{DynamicResource Bg1Brush}" BorderBrush="{DynamicResource Line3Brush}"
                             BorderThickness="1" SnapsToDevicePixels="True">
@@ -212,7 +214,7 @@
                     <TextBlock Text="{TemplateBinding Title}" Style="{StaticResource SlotTitle}" HorizontalAlignment="Center"
                                Margin="0,12,0,0"/>
                     <TextBlock Text="{TemplateBinding Text}" Style="{StaticResource Label}" TextWrapping="Wrap"
-                               TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Margin="0,5,0,18"/>
+                               TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="480" Margin="0,5,0,18"/>
                     <ContentPresenter/>
                   </StackPanel>
                 </Grid>
@@ -524,7 +526,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Text2Brush}"/>
     </Style>
     <!-- The same two in a row under a character, which is plain unless
-         "shade actions and heals" is on. -->
+         "shade targets, actions and heals" is on. -->
     <Style x:Key="SubFig" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
       <Style.Triggers>
         <Trigger Property="Text" Value="&#x2014;">
@@ -533,7 +535,7 @@
         <MultiTrigger>
           <MultiTrigger.Conditions>
             <Condition Property="Text" Value="&#x2014;"/>
-            <Condition Property="v:Shading.Actions" Value="True"/>
+            <Condition Property="v:Shading.Neutral" Value="True"/>
           </MultiTrigger.Conditions>
           <Setter Property="Foreground" Value="{DynamicResource ShadedDashBrush}"/>
         </MultiTrigger>
@@ -661,17 +663,59 @@
         </Trigger>
       </Style.Triggers>
     </Style>
-    <!-- The same behind a row under a character, with no colour: there
-         only while "shade actions and heals" is on. -->
-    <Style x:Key="SubShade" TargetType="Rectangle">
+    <!-- The same behind a row that is not a character's (a target, an
+         action, a heal, a fight, a damage type), in the neutral slate: gone
+         while "shade targets, actions and heals" is off. -->
+    <Style x:Key="NeutralShade" TargetType="Rectangle">
       <Setter Property="RenderTransformOrigin" Value="0,0.5"/>
       <Setter Property="IsHitTestVisible" Value="False"/>
-      <Setter Property="Fill" Value="{DynamicResource ActionShadeBrush}"/>
-      <Setter Property="Visibility" Value="Collapsed"/>
+      <Setter Property="Fill" Value="{DynamicResource NeutralShadeBrush}"/>
       <Style.Triggers>
-        <Trigger Property="v:Shading.Actions" Value="True">
-          <Setter Property="Visibility" Value="Visible"/>
+        <Trigger Property="v:Shading.Neutral" Value="False">
+          <Setter Property="Visibility" Value="Collapsed"/>
         </Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- Either of the two, for a row template that draws both kinds (the
+         Overview's, whose rows under a character are targets): the row's
+         Neutral says which. A character's is in the row's Shade, under
+         "shade characters"; a neutral one is the slate, under "shade
+         targets, actions and heals". In a floating panel a character's is
+         the row's PanelShade. -->
+    <Style x:Key="ShareShade" TargetType="Rectangle">
+      <Setter Property="RenderTransformOrigin" Value="0,0.5"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+      <Setter Property="Fill" Value="{Binding Shade}"/>
+      <Style.Triggers>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding Neutral}" Value="False"/>
+            <Condition Binding="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}}" Value="True"/>
+          </MultiDataTrigger.Conditions>
+          <Setter Property="Fill" Value="{Binding PanelShade}"/>
+        </MultiDataTrigger>
+        <!-- A neutral row may bring its own slate (Compare's, fainter). -->
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding Neutral}" Value="True"/>
+            <Condition Binding="{Binding Shade}" Value="{x:Null}"/>
+          </MultiDataTrigger.Conditions>
+          <Setter Property="Fill" Value="{DynamicResource NeutralShadeBrush}"/>
+        </MultiDataTrigger>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding Neutral}" Value="False"/>
+            <Condition Binding="{Binding Path=(v:Shading.Characters), RelativeSource={RelativeSource Self}}" Value="False"/>
+          </MultiDataTrigger.Conditions>
+          <Setter Property="Visibility" Value="Collapsed"/>
+        </MultiDataTrigger>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding Neutral}" Value="True"/>
+            <Condition Binding="{Binding Path=(v:Shading.Neutral), RelativeSource={RelativeSource Self}}" Value="False"/>
+          </MultiDataTrigger.Conditions>
+          <Setter Property="Visibility" Value="Collapsed"/>
+        </MultiDataTrigger>
       </Style.Triggers>
     </Style>
 
@@ -905,14 +949,17 @@
 
     <!-- The two session buttons. They are the only controls that change what
          is measured rather than what is shown, so they are the widest on the
-         bar and the only ones whose fill says a state. Their own template,
-         because a plain button repaints its fill when pointed at: these keep
-         their colour and only dim. Each carries a glyph before its word, so
-         the pair reads out of the corner of an eye. -->
+         bar and the only ones whose colour says a state: then they are
+         tinted in it (TintFace, as every coloured button is). Their own
+         template while they have no colour, because a plain button repaints
+         its fill when pointed at: these only dim. Each carries a glyph
+         before its word, so the pair reads out of the corner of an eye. -->
     <Style x:Key="SessionButton" TargetType="ButtonBase">
       <Setter Property="MinWidth" Value="92"/>
       <Setter Property="Height" Value="26"/>
       <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="FontSize" Value="{StaticResource BodySize}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Background" Value="{DynamicResource Bg3Brush}"/>
@@ -984,31 +1031,30 @@
     </DataTemplate>
 
     <!-- Start is the thing to press until it has been pressed; while it
-         waits for the first hit it wears the waiting colour; once the clock
-         runs it steps back, because Restart is a re-do; and pressed then,
-         it is Confirm in the colour of something lost, until it is answered.
-         Over a parse that is only being looked at it can do nothing, and is
-         drawn as a disabled button is. A filled look has no edge of another
-         colour. Bound to the view model's session, wherever the button is:
-         the main window's bar and every floating panel's carry the same
-         pair. -->
+         waits for the first hit there is nothing to start afresh, so it is
+         drawn as a disabled button is (the tag and Cancel say it is armed);
+         once the clock runs it steps back, because Restart is a re-do; and
+         pressed then, it is Confirm in the colour of something lost, until
+         it is answered. Over a parse that is only being looked at it can do
+         nothing, and is drawn as a disabled button is. A coloured look is tinted in that
+         colour (TintFace). Bound to the view model's session, wherever the
+         button is: the main window's bar and every floating panel's carry
+         the same pair. -->
     <Style x:Key="StartButton" TargetType="Button" BasedOn="{StaticResource SessionButton}">
       <Setter Property="ContentTemplate" Value="{StaticResource StartFace}"/>
       <Style.Triggers>
         <DataTrigger Binding="{Binding View.StartLook}" Value="Confirm">
-          <Setter Property="Background" Value="{DynamicResource CritBrush}"/>
-          <Setter Property="BorderBrush" Value="{DynamicResource CritBrush}"/>
-          <Setter Property="Foreground" Value="{DynamicResource OnCritBrush}"/>
+          <Setter Property="Template" Value="{StaticResource TintFace}"/>
+          <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>
         </DataTrigger>
         <DataTrigger Binding="{Binding View.StartLook}" Value="Idle">
-          <Setter Property="Background" Value="{DynamicResource LiveBrush}"/>
-          <Setter Property="BorderBrush" Value="{DynamicResource LiveBrush}"/>
-          <Setter Property="Foreground" Value="{DynamicResource OnLiveBrush}"/>
+          <Setter Property="Template" Value="{StaticResource TintFace}"/>
+          <Setter Property="Foreground" Value="{DynamicResource LiveBrush}"/>
         </DataTrigger>
         <DataTrigger Binding="{Binding View.StartLook}" Value="Armed">
-          <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-          <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-          <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+          <Setter Property="Background" Value="{DynamicResource Bg2Brush}"/>
+          <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+          <Setter Property="Foreground" Value="{DynamicResource Text4Brush}"/>
         </DataTrigger>
         <DataTrigger Binding="{Binding View.StartLook}" Value="Locked">
           <Setter Property="Background" Value="{DynamicResource Bg2Brush}"/>
@@ -1017,15 +1063,20 @@
         </DataTrigger>
       </Style.Triggers>
     </Style>
-    <!-- Pause, or Cancel while armed. Filled only while it is holding the
-         clock; with nothing to pause, drawn as a disabled button is. -->
+    <!-- Pause, or Cancel while armed or while a restart is asked about,
+         tinted red as Confirm is. While it is holding the clock it is
+         Resume, the thing to press, tinted green as Start is before its first
+         press; with nothing to pause, drawn as a disabled button is. -->
     <Style x:Key="SecondButton" TargetType="Button" BasedOn="{StaticResource SessionButton}">
       <Setter Property="ContentTemplate" Value="{StaticResource SecondFace}"/>
       <Style.Triggers>
+        <DataTrigger Binding="{Binding View.SecondLook}" Value="Cancel">
+          <Setter Property="Template" Value="{StaticResource TintFace}"/>
+          <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>
+        </DataTrigger>
         <DataTrigger Binding="{Binding View.SecondLook}" Value="Held">
-          <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-          <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-          <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+          <Setter Property="Template" Value="{StaticResource TintFace}"/>
+          <Setter Property="Foreground" Value="{DynamicResource LiveBrush}"/>
         </DataTrigger>
         <DataTrigger Binding="{Binding View.SecondLook}" Value="Off">
           <Setter Property="Background" Value="{DynamicResource Bg2Brush}"/>

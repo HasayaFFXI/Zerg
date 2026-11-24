@@ -31,7 +31,7 @@
     </ResourceDictionary.MergedDictionaries>
 
     <!-- The main window's pair, sized for a bar one line tall. Still the
-         largest things on it, and the only ones with a fill. -->
+         largest things on it, and the only ones with a colour. -->
     <!-- 20 tall, as wide as its word, and the word alone: the glyph is
          left out by taking the main window's content template off. -->
     <Style x:Key="BarStart" TargetType="Button" BasedOn="{StaticResource StartButton}">
@@ -154,7 +154,8 @@
                when the panel is too narrow for all of them. -->
           <!-- Columns first, on a panel with a table: its menu lists the
                panel's own columns (TableColumns.Floating), and the tools
-               stay showing while it is open. None on a chart's. -->
+               stay showing while it is open. On a Timeline's, Plot in its
+               place: the panel's own lanes (TimelinePlot.Floating). -->
           <Grid x:Name="Tools" Grid.ColumnSpan="2" HorizontalAlignment="Right" Width="125" Margin="0,0,-1,0"
                 Opacity="0" IsHitTestVisible="False" Effect="{StaticResource PanelHalo}">
             <Grid.ColumnDefinitions>
@@ -164,6 +165,7 @@
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <v:ColumnsButton x:Name="ColumnsTool" Compact="True" Margin="0,0,7,0" Visibility="Collapsed"/>
+            <v:PlotButton x:Name="PlotTool" Compact="True" Margin="0,0,7,0" Visibility="Collapsed"/>
             <Slider Grid.Column="1" Minimum="15" Maximum="100" SmallChange="1" LargeChange="10" VerticalAlignment="Center"
                     IsSnapToTickEnabled="True" TickFrequency="1" Value="{Binding Opacity}"
                     AutomationProperties.Name="Panel opacity"

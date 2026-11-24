@@ -43,6 +43,12 @@ public sealed partial class CompareRow(string key, CompareRowKind kind) : Row(ke
     /// <summary>The tag is A's: drawn in A's colour.</summary>
     [ObservableProperty] private bool tagA;
     [ObservableProperty] private Brush? swatch;
+    /// <summary>A character's row (in Overview, a heading in Actions, a
+    /// person healed): shaded in their colour (<see cref="Shade"/>). Every
+    /// other row (a target, an action, a heal, a pair) is shaded in the
+    /// neutral slate.</summary>
+    [ObservableProperty] private bool neutral = true;
+    [ObservableProperty] private Brush? shade;
     /// <summary>B's leading figure over B's leader: the row's shade.</summary>
     [ObservableProperty] private double fraction;
     /// <summary>A's leading figure over B's leader: A's tick.</summary>
@@ -140,6 +146,8 @@ public sealed partial class LiveRow(string key) : Row(key)
     [ObservableProperty] private string tag = "";
     [ObservableProperty] private bool tagA;
     [ObservableProperty] private Brush? swatch;
+    /// <summary>The character's shade, in the colour they have on a panel.</summary>
+    [ObservableProperty] private Brush? shade;
     [ObservableProperty] private double fraction;
     [ObservableProperty] private double tickA;
     [ObservableProperty] private Cell rate = Cell.Blank;

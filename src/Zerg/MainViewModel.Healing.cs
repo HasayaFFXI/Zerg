@@ -60,7 +60,7 @@ public sealed partial class MainViewModel
         var own = Healing.AsEvents(c.Heals);
         DrawHealTiles(c, own);
         // The Timeline is the whole session's, whatever range is picked.
-        DrawHealLine(c, HealingRange != null ? Healing.AsEvents(c.HealTimeline) : own);
+        DrawHealLine(c, TimelineRange != null ? c.HealTimeline : c.Heals);
         DrawHealBars(c);
         DrawHeals(c);
         DrawHealDrill(c);
@@ -111,29 +111,23 @@ public sealed partial class MainViewModel
     /// <summary>What an empty healing chart says.</summary>
     [ObservableProperty] private string healEmptyText = "";
 
-    void DrawHealLine(Snapshot c, IReadOnlyList<CombatEvent> rows)
+    void DrawHealLine(Snapshot c, IReadOnlyList<HealEvent> heals)
     {
         // A line for everyone who healed anything, or whose pet did. Every healer
         // keeps their own: a party has two or three, so there is no pack to
         // fold into an "others" line as the damage chart does.
-        var healers = HealingRange != null ? Healing.Totals(c.HealTimeline) : c.Healing;
+        var healers = TimelineRange != null ? Healing.Totals(c.HealTimeline) : c.Healing;
         var names = healers.Actors.Where(a => a.Total > 0).Select(a => a.Name).ToList();
 
         double? now = Shown.Session.StartedAt != null ? c.Clock : null;
-        var cum = Counting.Cumulative(rows, names, 0, now);
-
-        // Largest total last, so the leading line is drawn on top.
-        var lines = cum.Series.Select(s => new Drawn(s.Name, new LineSeries(NameOf(s.Name), s.Values, ColorOf(s.Name))))
-                              .OrderBy(l => l.Series.Values.Length > 0 ? l.Series.Values[^1] : 0).ToList();
+        if (names.Count == 0 || TimeGrid.Of(heals.Select(h => h.T), 0, now, zoom: TimelineRange) is not { } grid)
+        {
+            HealLine = PanelHealLine = null;
+            return;
+        }
         // The same deaths and kills as the damage chart's: a healer sees
         // where the fights were and who went down.
-        HealLine = new LineModel(cum.Times, lines.Select(l => l.Series).ToList(), cum.Live == true,
-                                 Running: cum.Live == true && Shown.Session.Running,
-                                 Deaths: ChartDeaths(c, lines.Select(l => l.Real).ToList()), Kills: ChartKills(c.TimelineKilled));
-        PanelHealLine = AppTheme.IsDark ? HealLine : HealLine with
-        {
-            Series = lines.Select(l => l.Series with { Color = PanelColorOf(l.Real!) }).ToList(),
-        };
+        DrawHealPlot(c, heals, grid, names);
     }
 
     // ------------------------------------------------------ healing overview
@@ -260,7 +254,8 @@ public sealed partial class MainViewModel
     /// away their targets, and under it while it is open each target they
     /// healed. A target's row is the caster's healing on them; its Healing %
     /// is its share of the caster's, so the rows under a heading add to
-    /// 100%, shaded in the caster's colour out of their largest target's.
+    /// 100%. A person healed is a character: their row is shaded in their
+    /// own colour, out of the caster's largest target's.
     /// </summary>
     void DrawCasterRows(Snapshot c, List<HealerTotals> actors, double top)
     {
@@ -286,10 +281,11 @@ public sealed partial class MainViewModel
             (row, l) =>
             {
                 var a = l.Caster;
-                row.Shade = ShadeOf(a.Name);
                 row.ShowJob = !HideNames;
                 if (l.At is { } t)
                 {
+                    row.Shade = ShadeOf(t.Name);
+                    row.Swatch = SwatchOf(t.Name);
                     bool counts = OverviewTicks.Counts(casters, targets, a.Name, t.Name);
                     row.Total = t.Total;
                     row.Fraction = RowMarks.Fraction(t.Total, l.Top);
@@ -304,6 +300,7 @@ public sealed partial class MainViewModel
                     return;
                 }
                 var tick = CasterTick(c, a.Name);
+                row.Shade = ShadeOf(a.Name);
                 row.Total = a.Total;
                 row.Fraction = RowMarks.Fraction(a.Total, l.Top);
                 row.Open = openCasters.Contains(a.Name);
@@ -315,8 +312,8 @@ public sealed partial class MainViewModel
                           (row.Open ? "Select to put away their targets" : "Select to show their targets");
                 row.Name = NameOf(a.Name);
                 row.Swatch = SwatchOf(a.Name);
-                row.Job = Roster.JobLabel(a.Name) is { Length: > 0 } job ? job : None;
-                row.JobTip = Roster.JobTitle(a.Name);
+                row.Job = JobCell(a.Name);
+                row.JobTip = JobTip(a.Name);
                 row.Healing = Format.Int(a.Total);
                 row.Share = Percent(a.Share);
                 row.Hps = HpsOf(c, a.Total);
@@ -363,8 +360,10 @@ public sealed partial class MainViewModel
     /// The By target tab: each target (a person healed) as a heading with
     /// everything that reached them of the spells isolated, pressed to show
     /// or put away the casters under it. A target's Healing % is its share
-    /// of what everyone healed; a caster's is their share of what this
-    /// target got, shaded to their healing out of its leader's.
+    /// of what everyone healed, and its heading is shaded in their colour to
+    /// what reached them out of what reached the one healed most; a
+    /// caster's is their share of what this target got, shaded to their
+    /// healing out of its leader's.
     /// </summary>
     void DrawHealTargetRows(Snapshot c)
     {
@@ -402,8 +401,10 @@ public sealed partial class MainViewModel
                 {
                     var tick = HealedTick(c, p.Name);
                     row.Total = p.Total;
-                    row.Shade = null;
-                    row.Fraction = 0;
+                    // On the raised surface, as a heading in the Heals table is.
+                    row.Shade = HeadingShadeOf(p.Name);
+                    row.Swatch = SwatchOf(p.Name);
+                    row.Fraction = RowMarks.Fraction(p.Total, l.Top);
                     row.Name = NameOf(p.Name);
                     row.Open = openHealTargets.Contains(p.Name);
                     row.Show(TickOf(tick));
@@ -427,8 +428,8 @@ public sealed partial class MainViewModel
                 row.Tip = RowTip(a.Name, Format.Int(a.Avg) + " avg per cast on " + NameOf(p.Name));
                 row.Name = NameOf(a.Name);
                 row.Swatch = SwatchOf(a.Name);
-                row.Job = Roster.JobLabel(a.Name) is { Length: > 0 } job ? job : None;
-                row.JobTip = Roster.JobTitle(a.Name);
+                row.Job = JobCell(a.Name);
+                row.JobTip = JobTip(a.Name);
                 WritePart(row, c, a, p.Total > 0 ? Percent(a.Total / p.Total) : None);
             });
     }
@@ -810,10 +811,14 @@ public sealed partial class MainViewModel
                 row.Label = (healed ? "Heals on " : "Heals of ") + NameOf(h.Name);
                 return;
             }
-            // A person is drawn in their colour; a heal has no swatch.
+            // A person is drawn in their colour, and their line shaded in it;
+            // a heal has no swatch, and its line is shaded in the neutral slate.
             row.Name = l.Person ? NameOf(l.Name) : l.Name;
             row.Swatch = l.Person ? SwatchOf(l.Name) : null;
             row.PanelSwatch = l.Person ? Solid(PanelColorOf(l.Name)) : null;
+            row.Neutral = !l.Person;
+            row.Shade = l.Person ? ShadeOf(l.Name) : null;
+            row.PanelShade = l.Person ? PanelShadeOf(l.Name) : null;
             row.Casts = Format.Int(l.Casts);
             row.Total = Format.Int(l.Total);
             row.Avg = Format.Int(l.Avg);

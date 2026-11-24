@@ -47,6 +47,15 @@ public sealed class ParseImportException(ImportError reason) : Exception(Invalid
 /// <param name="Exported">When it was exported (ISO 8601), if recorded.</param>
 public sealed record ImportedParse(EventReader Source, Session Session, int Skipped, string? File, string? Exported);
 
+/// <summary>What a parse's head says of it, read without its records
+/// (<see cref="ParseFile.Head(string)"/>): what a list of parses shows.</summary>
+/// <param name="Owner">Whose parse: the character the addon ran as, if recorded.</param>
+/// <param name="StartedAt">When its clock started, Unix milliseconds.</param>
+/// <param name="PausedAt">When its clock stopped.</param>
+/// <param name="Length">How long the clock ran, its pauses left out.</param>
+/// <param name="Party">How many players it has.</param>
+public sealed record ParseHead(string? Owner, double StartedAt, double PausedAt, double Length, int Party);
+
 /// <summary>
 /// A paused parse, saved for another copy of Zerg to open.
 ///
@@ -175,7 +184,12 @@ public static class ParseFile
             w.WriteEndObject();
 
             w.WriteStartArray("jobs");
-            foreach (var (name, job) in roster.Jobs) WriteJob(w, name, job);
+            // The line held at the zero and those written up to the end,
+            // with their times: an import reads the job at its own zero,
+            // and a range cut from it later at the range's.
+            foreach (var (name, lines) in roster.Jobs)
+                foreach (var line in Roster.Spanning(lines, session.StartedAt, paused))
+                    WriteJob(w, name, line);
             w.WriteEndArray();
             // The object is left open: the two lists follow, a record a line.
             w.Flush();
@@ -326,11 +340,14 @@ public static class ParseFile
     }
 
     /// <summary>A roster job → the job line it came from; the sub-job trio is
-    /// left out when there is no sub-job, as the addon writes it.</summary>
-    static void WriteJob(Utf8JsonWriter w, string name, JobInfo j)
+    /// left out when there is no sub-job, as the addon writes it, and the
+    /// time when the line had none (a parse exported before times were kept).</summary>
+    static void WriteJob(Utf8JsonWriter w, string name, JobLine line)
     {
+        var j = line.Job;
         w.WriteStartObject();
         w.WriteString("kind", "job");
+        if (line.T is double t) Number(w, "t", t);
         w.WriteString("actor", name);
         w.WriteString("main", j.Main);
         Number(w, "mainId", j.MainId);
@@ -485,6 +502,92 @@ public static class ParseFile
         foreach (var h in heals.EnumerateArray())
             if (KindOf(h) == "heal") r.Feed(EventRecord.Read(h));
 
+        r.Roster.At = session.StartedAt;
         return new ImportedParse(r, session, skipped, Text(doc, "file"), Text(doc, "exported"));
+    }
+
+    // ---------------------------------------------------------------- head
+
+    /// <summary>How far into a file its head is looked for. Export writes
+    /// the head first, a few kilobytes of it (an alliance's evening, a
+    /// dozen); past this, the file is not one Zerg wrote.</summary>
+    public const int HeadReach = 64 * 1024;
+
+    /// <summary>
+    /// What a parse file's head says of it, from its first
+    /// <see cref="HeadReach"/> bytes alone: for a list of parses, which reads
+    /// a line's facts without reading a parse that may run to megabytes.
+    /// Null for anything that is not a parse this Zerg opens (another
+    /// version's, an event file, a file cut short in its head), and for a
+    /// file that cannot be read. The records are not looked at: a parse
+    /// listed may still be refused when it is opened.
+    /// </summary>
+    public static ParseHead? Head(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
+                                          FileShare.ReadWrite | FileShare.Delete, bufferSize: 1);
+            return Head(fs);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                       or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A parse's head, read from the start of <paramref name="stream"/>.</summary>
+    public static ParseHead? Head(Stream stream)
+    {
+        var buffer = new byte[HeadReach];
+        int read = stream.ReadAtLeast(buffer, HeadReach, throwOnEndOfStream: false);
+        return Head(buffer.AsSpan(0, read), final: read < HeadReach);
+    }
+
+    /// <summary>The head's properties, one by one up to the event list,
+    /// which Export writes after them. A document that ends before it, or a
+    /// value cut off at the end of the bytes read, is no head.</summary>
+    static ParseHead? Head(ReadOnlySpan<byte> bytes, bool final)
+    {
+        // A byte order mark, which Export does not write but an editor may.
+        if (bytes.StartsWith("﻿"u8)) bytes = bytes[3..];
+        var reader = new Utf8JsonReader(bytes, final, new JsonReaderState(new JsonReaderOptions { MaxDepth = 16 }));
+        string? format = null, owner = null;
+        double? version = null;
+        Session? session = null;
+        int party = 0;
+        try
+        {
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return null;
+            while (true)
+            {
+                if (!reader.Read() || reader.TokenType != JsonTokenType.PropertyName) return null;
+                var name = reader.GetString();
+                if (name == "events") break;
+                if (!JsonDocument.TryParseValue(ref reader, out var value)) return null;
+                using var _ = value;
+                var v = value.RootElement;
+                switch (name)
+                {
+                    case "format": format = v.ValueKind == JsonValueKind.String ? v.GetString() : null; break;
+                    case "version": version = v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null; break;
+                    case "owner": owner = v.ValueKind == JsonValueKind.String ? v.GetString() : null; break;
+                    case "session": session = ReadSession(v); break;
+                    case "kinds":
+                        if (v.ValueKind == JsonValueKind.Object)
+                            party = v.EnumerateObject().Count(k => k.Value.ValueKind == JsonValueKind.String
+                                                                   && k.Value.GetString() == "player");
+                        break;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        if (format != FormatName || version != Version || session is not { StartedAt: double started, PausedAt: double paused })
+            return null;
+        return new ParseHead(string.IsNullOrEmpty(owner) ? null : owner, started, paused, session.Elapsed(paused), party);
     }
 }

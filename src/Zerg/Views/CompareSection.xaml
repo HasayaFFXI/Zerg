@@ -5,9 +5,9 @@
              x:Name="Section"
              v:DeltaCell.NameA="{Binding A.Called}" v:DeltaCell.NameB="{Binding B.Called}">
   <!-- The Compare section's bands: the runs band (the two sides' chips,
-       and Swap), then the band of eight figures;
-       while B holds nothing, B's name and the ways to fill it in the panes'
-       place. They stand above the panes (Views/ComparePanes) in the main
+       and Swap), then the band of eight figures; there once both sides
+       hold a run (until then the Compare page, Views/ComparePage, is in
+       their place). They stand above the panes (Views/ComparePanes) in the main
        window's page, as the band of figures does over the live sections.
        The data context is the CompareViewModel. Numbers and names only: no
        notes. -->
@@ -125,6 +125,19 @@
               </Style>
             </TextBlock.Style>
           </TextBlock>
+          <!-- Whose run, as the Compare page's list has it; none for the ways to another. -->
+          <TextBlock DockPanel.Dock="Left" Text="{Binding Character}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold"
+                     VerticalAlignment="Center" MaxWidth="110" TextTrimming="CharacterEllipsis" Margin="0,0,8,0">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Character}" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
           <TextBlock Text="{Binding Label}" FontSize="{StaticResource BodySize}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
       </Button>
@@ -161,7 +174,7 @@
             <TextBlock Text="{Binding ScopeText}" FontSize="{StaticResource BodySize}" Margin="6,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource AccentBrush}"/>
             <Button Style="{StaticResource IconButton}" Command="{Binding RenameCommand}" Width="20" Height="20" Margin="4,0,0,0"
-                    Focusable="False" ToolTip="Rename (F2)" AutomationProperties.Name="Rename">
+                    Focusable="False" ToolTip="Rename (F2)" AutomationProperties.Name="{Binding Letter, StringFormat=Rename {0}}">
               <TextBlock Text="&#xE8AC;" Style="{StaticResource Icon}" FontSize="11" Foreground="{DynamicResource Text3Brush}"/>
             </Button>
             <Path Style="{StaticResource MenuChevron}"
@@ -178,21 +191,16 @@
           </StackPanel>
         </Button>
 
-        <!-- The picker: the name first (focused, selected), the sources,
-             then the scope. Esc or a press elsewhere shuts it. -->
+        <!-- The picker: the runs (the Compare page's, as compact lines),
+             the ways to another and Clear, then the scope. It opens on its
+             first line; the name is changed on the chip (F2, the pencil).
+             Esc or a press elsewhere shuts it. -->
         <Popup IsOpen="{Binding Picking, Mode=TwoWay}" StaysOpen="False" Placement="Bottom" AllowsTransparency="True"
                PlacementTarget="{Binding ElementName=ChipButton}" VerticalOffset="4" Opened="OnPickerOpened">
-          <Border Width="360" Background="{DynamicResource Bg2Brush}" BorderBrush="{DynamicResource Line3Brush}"
+          <Border Width="400" Background="{DynamicResource Bg2Brush}" BorderBrush="{DynamicResource Line3Brush}"
                   BorderThickness="1" CornerRadius="8" Padding="4,4,4,6" PreviewKeyDown="OnPickerKey"
                   TextElement.FontFamily="{DynamicResource TextFont}" TextElement.Foreground="{DynamicResource Text1Brush}">
             <StackPanel KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle">
-              <DockPanel Height="30" Margin="10,0">
-                <TextBlock Text="Name" Width="42" FontSize="{StaticResource BodySize}" VerticalAlignment="Center" Foreground="{DynamicResource Text3Brush}"/>
-                <TextBox x:Name="PickName" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Height="24"
-                         FontFamily="{DynamicResource TextFont}" FontSize="{StaticResource BodySize}"
-                         VerticalContentAlignment="Center" AutomationProperties.Name="Run name"/>
-              </DockPanel>
-              <Rectangle Style="{StaticResource PickRule}"/>
               <ItemsControl ItemsSource="{Binding Options}" ItemTemplate="{StaticResource Option}" Focusable="False"/>
               <Rectangle Style="{StaticResource PickRule}"/>
               <StackPanel Orientation="Horizontal" Margin="10,4,10,0">
@@ -271,20 +279,6 @@
         </DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
-
-    <DataTemplate x:Key="EmptyOption">
-      <Border Height="34" Margin="0,0,0,6" Padding="12,0" CornerRadius="4" BorderThickness="1"
-              BorderBrush="{DynamicResource Line2Brush}" Background="{DynamicResource Bg2Brush}">
-        <DockPanel>
-          <Control DockPanel.Dock="Left" Style="{StaticResource RunTag}" Template="{StaticResource RunTagB}"/>
-          <Button DockPanel.Dock="Right" Content="Use" Command="{Binding Command}" Height="22" Padding="10,0"
-                  AutomationProperties.Name="{Binding Label, StringFormat='Use {0}'}"/>
-          <TextBlock Text="{Binding Label}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-          <TextBlock Text="{Binding Note}" FontSize="{StaticResource SmallSize}" Margin="10,0,0,0" VerticalAlignment="Center"
-                     Foreground="{DynamicResource Text3Brush}" Typography.NumeralAlignment="Tabular"/>
-        </DockPanel>
-      </Border>
-    </DataTemplate>
   </UserControl.Resources>
 
   <StackPanel Background="{DynamicResource Bg1Brush}">
@@ -321,17 +315,5 @@
     </ItemsControl>
     <Rectangle Height="1" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"
                Visibility="{Binding ShowsPanes, Converter={StaticResource Visible}}"/>
-
-    <!-- B holds nothing: the empty block every pane uses (App.xaml,
-         EmptyBlock), and the quickest ways to fill B under it. -->
-    <StackPanel Style="{StaticResource EmptyBlock}" MinHeight="240"
-                Visibility="{Binding ShowsEmpty, Converter={StaticResource Visible}}">
-      <TextBlock Text="Choose two runs" Style="{StaticResource EmptyTitle}"/>
-      <TextBlock Style="{StaticResource EmptyNote}"
-                 Text="A is the run you compare against. B is the run you're looking at, usually this session."/>
-      <TextBlock Text="Use for B" Style="{StaticResource Label}" Margin="0,14,0,6"/>
-      <ItemsControl ItemsSource="{Binding EmptyOptions}" ItemTemplate="{StaticResource EmptyOption}" Focusable="False"
-                    Width="420" HorizontalAlignment="Left"/>
-    </StackPanel>
   </StackPanel>
 </UserControl>

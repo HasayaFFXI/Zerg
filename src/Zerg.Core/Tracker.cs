@@ -206,6 +206,10 @@ public sealed record Snapshot(IReadOnlyList<CombatEvent> Events, Aggregate Total
     /// with no range cut.</summary>
     public IReadOnlyList<HealEvent> HealTimeline { get; init; } = [];
 
+    /// <summary>The session's bases overcure is measured against
+    /// (<see cref="Overcure.Fit"/>), for a Timeline's overcure lanes.</summary>
+    public Overcure Overcure { get; init; } = Overcure.None;
+
     /// <summary>The kills and deaths the Timelines mark: <see cref="Kills"/>
     /// with no range cut.</summary>
     public KillTotals TimelineKills { get; init; } = KillTotals.None;
@@ -326,10 +330,33 @@ public sealed class Tracker
     /// <summary>An imported parse, to be counted as a session is. The owner
     /// is the exporter's, so slot 0 and the one name Hide names keeps are
     /// theirs, not the viewer's.</summary>
-    public static Tracker Of(ImportedParse parse) => new()
+    public static Tracker Of(ImportedParse parse)
     {
-        Imported = true, File = parse.File, Reader = parse.Source, Session = parse.Session,
-    };
+        var t = new Tracker { Imported = true, File = parse.File, Reader = parse.Source, Session = parse.Session };
+        t.Hold();
+        return t;
+    }
+
+    /// <summary>The roster's jobs are read at the start of
+    /// <paramref name="cut"/> (a range measured on the session clock) or,
+    /// with none, at this session's zero (<see cref="Roster.At"/>): what
+    /// each character was when the stretch began. Before the clock starts,
+    /// their newest. A switch is looked for up to the stretch's end; for the
+    /// whole session, its end, or none while it runs.</summary>
+    void Hold(ClockRange? cut = null)
+    {
+        var roster = Reader.Roster;
+        if (cut != null && Session.TimeOf(cut.From) is double from)
+        {
+            roster.At = from;
+            roster.Until = Session.TimeOf(cut.To);
+        }
+        else
+        {
+            roster.At = Session.StartedAt;
+            roster.Until = Session.EndedAt ?? Session.PausedAt;
+        }
+    }
 
     /// <summary>A replayed event file is an import too, read only, with
     /// one difference: its clock is the range picked over it, and is given
@@ -355,7 +382,9 @@ public sealed class Tracker
     /// </summary>
     public void Crop(Session? range)
     {
-        if (Replayed) Session = range ?? Session.Idle();
+        if (!Replayed) return;
+        Session = range ?? Session.Idle();
+        Hold();
     }
     public EventReader Reader { get; private set; } = new();
     public Session Session { get; private set; } = Session.Idle();
@@ -437,6 +466,7 @@ public sealed class Tracker
         Cast.Rewind();
         Session = Session.Arm(now);
         AskedAt = null;
+        Hold();
     }
 
     /// <summary>
@@ -488,7 +518,9 @@ public sealed class Tracker
     /// </summary>
     public void Cancel()
     {
-        if (Session.Armed) Session = Session.Idle();
+        if (!Session.Armed) return;
+        Session = Session.Idle();
+        Hold();
     }
 
     /// <summary>
@@ -622,21 +654,26 @@ public sealed class Tracker
     /// and no rate (HPS stays: the casters were healing all through).</param>
     /// <param name="spells">Spells to isolate healing to: only heals of
     /// these are counted. Heals alone, as targets.</param>
-    /// <param name="range">The Damage section's range (<see cref="ClockRange"/>):
+    /// <param name="range">The range damage is counted over (<see cref="ClockRange"/>):
     /// only damage, kills, deaths and delay inside it are counted, over its
     /// own clock. Null: the whole session. The Timeline's rows are not cut.</param>
-    /// <param name="healRange">The Healing section's range: heals and support
+    /// <param name="healRange">The range heals and support are counted over,
     /// likewise. It moves no damage figure, as <paramref name="range"/> moves
-    /// no healing figure.</param>
+    /// no healing figure. Zerg passes one range as both (the Timelines share
+    /// it); they are apart here so each cut can be tested alone.</param>
+    /// <param name="jobs">The range the jobs are read over
+    /// (<see cref="Roster.At"/>): Zerg's is the Timelines' range.
+    /// Null: the whole session. Jobs are one answer for everything drawn,
+    /// colours included, so there is one such range, not one a section.</param>
     public Snapshot Count(IReadOnlySet<string>? characters, bool skillchains, double? now = null,
                           IReadOnlySet<string>? targets = null, IReadOnlySet<string>? types = null,
                           Fight? fight = null, IReadOnlySet<string>? healers = null,
                           ClockRange? range = null, ClockRange? healRange = null,
-                          IReadOnlySet<string>? healTargets = null, IReadOnlySet<string>? spells = null)
+                          IReadOnlySet<string>? healTargets = null, IReadOnlySet<string>? spells = null,
+                          ClockRange? jobs = null)
     {
         var all = Reader.Events;
         var roster = Reader.Roster;
-        Cast.Assign(all, roster);
 
         bool latched = false;
         if (Session.Armed &&
@@ -646,10 +683,16 @@ public sealed class Tracker
             Session.Start(zero);
             latched = true;
         }
-
         // The one call that knows the time of day: it drops what the session
         // does not cover and puts the rest on its clock.
         var session = Scoped(skillchains);
+
+        // After the zero, so the shades and the names in place of names are
+        // worked out from the jobs held at it, or at the start of the range
+        // the jobs are read over, measured as the figures' ranges are (from
+        // its first row; the range as dragged if no row is in it).
+        Hold(jobs is null ? null : ClockRange.Measure(jobs, session) ?? jobs);
+        Cast.Assign(all, roster);
 
         // A range picked on a Timeline is measured over every row the
         // session counts, whoever is isolated, as the session's own zero
@@ -767,7 +810,7 @@ public sealed class Tracker
             IsolatedHealers = healWho != null ? Targets.Sorted(healWho) : [],
             IsolatedHealTargets = healTo != null ? Targets.Sorted(healTo) : [],
             IsolatedSpells = onlySpells != null ? Targets.Sorted(onlySpells) : [],
-            Heals = healShown, Healing = healing, Healers = byHealer.Actors, Support = support, Enfeebles = enfeebles,
+            Heals = healShown, Healing = healing, Overcure = overcure, Healers = byHealer.Actors, Support = support, Enfeebles = enfeebles,
             HealGroups = groups,
             HealTargets = Targets.Pickable(healTargetTotals.Keys).Select(n => new TargetTotal(n, healTargetTotals[n])).ToList(),
             AllHealTargets = healTargetTotals.Values.Sum(),

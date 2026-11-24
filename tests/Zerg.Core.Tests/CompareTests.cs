@@ -317,6 +317,43 @@ public class CompareTests
         Assert.Equal(("100.0%", "25.0%", Change.Blank), (attack["share"].A, attack["share"].B, attack["share"].Change));
     }
 
+    // A character's heading in Actions is shaded as their row in Overview
+    // is, out of B's leader; their actions out of B's largest action, which
+    // an action used only in A never sets (its A figure is a tick, clamped).
+    [Fact]
+    public void Actions_headings_are_shaded_and_an_action_in_A_alone_sets_no_scale()
+    {
+        var a = Run(30, Lines.Hit(10, "Hasaya", 100), Lines.Hit(11, "Hasaya", 2000, kind: "ws", action: "Big"),
+                    Lines.Hit(12, "Tank", 50));
+        var b = Run(30, Lines.Hit(10, "Hasaya", 300), Lines.Hit(11, "Hasaya", 900, kind: "ws", action: "Tachi: Gekko"),
+                    Lines.Hit(12, "Tank", 100));
+        var s = Sheet(a, b);
+
+        var hasaya = s.Actions.Single(g => g.Head.Key == "Hasaya");
+        var tank = s.Actions.Single(g => g.Head.Key == "Tank");
+        Assert.Equal(1d, hasaya.Head.Fraction);
+        Assert.Equal(100 / 1200d, tank.Head.Fraction, 6);
+        Assert.Equal(50 / 1200d, tank.Head.TickA, 6);
+        Assert.Equal(1d, hasaya.Lines.Single(l => l.Key == "Tachi: Gekko").Fraction);
+        Assert.Equal(300 / 900d, hasaya.Lines.Single(l => l.Key == "Attack").Fraction, 6);
+        var big = hasaya.Lines.Single(l => l.Key == "Big");
+        Assert.Equal((0d, 1d), (big.Fraction, big.TickA));
+    }
+
+    // Overview's By target: a target's heading is shaded to what it took in
+    // B out of what the target that took most took.
+    [Fact]
+    public void A_targets_heading_is_shaded_out_of_the_target_that_took_most()
+    {
+        var a = Run(30, Lines.Hit(10, "Hasaya", 100, target: "Tiger"), Lines.Hit(11, "Hasaya", 100, target: "Bat"));
+        var b = Run(30, Lines.Hit(10, "Hasaya", 400, target: "Tiger"), Lines.Hit(11, "Hasaya", 100, target: "Bat"));
+        var groups = Sheet(a, b).TargetGroups();
+
+        Assert.Equal(1d, groups.Single(g => g.Head.Key == "Tiger").Head.Fraction);
+        var bat = groups.Single(g => g.Head.Key == "Bat").Head;
+        Assert.Equal((0.25, 0.25), (bat.Fraction, bat.TickA));
+    }
+
     [Fact]
     public void Any_action_can_be_set_against_any_other_of_either_run()
     {

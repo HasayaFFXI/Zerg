@@ -70,8 +70,7 @@
          No character's colour: a target and a type have none, and the
          accent is kept for what is isolated. Gone while "shade characters"
          is off (RowShade), when the small bar beside the share is drawn. -->
-    <Style x:Key="Shade" TargetType="Rectangle" BasedOn="{StaticResource RowShade}">
-      <Setter Property="Fill" Value="{DynamicResource ActionShadeBrush}"/>
+    <Style x:Key="Shade" TargetType="Rectangle" BasedOn="{StaticResource NeutralShade}">
       <Setter Property="Margin" Value="0,0,0,1"/>
     </Style>
 
@@ -90,7 +89,7 @@
             <v:Cells Style="{StaticResource Table}" Margin="0,0,14,1">
               <TextBlock Text="{Binding Name}" Style="{StaticResource PickName}"/>
               <TextBlock Text="{Binding Damage}" Style="{StaticResource Fig}" FontWeight="SemiBold" Padding="2,0,8,0"/>
-              <v:SmallBar For="Character" Length="42" Value="{Binding Fraction}" Fill="{DynamicResource Text3Brush}">
+              <v:SmallBar Neutral="True" Length="42" Value="{Binding Fraction}">
                 <TextBlock Text="{Binding Share}" Style="{StaticResource FigQuiet}" Padding="2,0,8,0"/>
               </v:SmallBar>
               <v:LowMark Rate="{Binding AccuracyRate}" Raise="1" Style="{StaticResource More}">
@@ -167,7 +166,7 @@
           </v:SortHead>
           <v:SortHead Column="killTime" Style="{StaticResource More}">
             <TextBlock Text="Kill time" Style="{StaticResource Head}" Padding="2,0,8,0"
-                       ToolTip="How long the party took to kill one of this name, on average: from the first row at it to its death"/>
+                       ToolTip="How long the party took to kill one of this name, on average: from the party's first damage to it to its death"/>
           </v:SortHead>
         </v:Cells>
         <Rectangle Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>

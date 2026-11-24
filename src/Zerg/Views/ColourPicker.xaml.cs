@@ -8,8 +8,8 @@ namespace Zerg.Views;
 
 /// <summary>
 /// A colour picker: a square (<see cref="ColourField"/>), a strip
-/// (<see cref="HueStrip"/>), a swatch, the colour's code in a field, and a
-/// word about the colour (<see cref="Band"/>).
+/// (<see cref="HueStrip"/>), a swatch, and the colour's code in a field,
+/// with a word beside it when what is typed is not a colour's.
 ///
 /// <para>It holds one colour, as a hue, a saturation and a brightness
 /// (<c>Zerg.Core/Hsv</c>), not as red, green and blue: black has no hue
@@ -18,17 +18,11 @@ namespace Zerg.Views;
 ///
 /// <para>Whoever uses it says which colour it starts from
 /// (<see cref="Show"/>), hears every colour picked (<see cref="Picked"/>:
-/// each point of a drag, each key, a code taken), and says what is written
-/// beside the code. It neither saves nor knows whose colour it is.</para>
+/// each point of a drag, each key, a code taken). It neither saves nor
+/// knows whose colour it is.</para>
 /// </summary>
 public partial class ColourPicker : UserControl
 {
-    /// <summary>What is written after "band": how strong a band of the
-    /// colour picked comes out, in whole percent. Whoever uses the picker
-    /// works it out.</summary>
-    public static readonly DependencyProperty BandProperty =
-        DependencyProperty.Register(nameof(Band), typeof(int), typeof(ColourPicker), new PropertyMetadata(0));
-
     /// <summary>The code typed in was not a colour's.</summary>
     public static readonly DependencyProperty BadProperty =
         DependencyProperty.Register(nameof(Bad), typeof(bool), typeof(ColourPicker), new PropertyMetadata(false));
@@ -44,7 +38,6 @@ public partial class ColourPicker : UserControl
         Draw();
     }
 
-    public int Band { get => (int)GetValue(BandProperty); set => SetValue(BandProperty, value); }
     public bool Bad { get => (bool)GetValue(BadProperty); private set => SetValue(BadProperty, value); }
 
     /// <summary>The colour picked.</summary>

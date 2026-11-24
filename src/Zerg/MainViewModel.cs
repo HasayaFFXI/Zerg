@@ -53,7 +53,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// targets and spells its healing is isolated to.</summary>
     sealed record Looking(DrillOn? Drill, DrillOn? HealDrill, DrillOn? PersonDrill, DrillOn? HealedDrill, string[] Characters,
                           string[] Healers, string[] HealTargets, string[] Spells, string[] Targets, string[] Types, Fight? Fight,
-                          ClockRange? DamageRange, ClockRange? HealingRange, Session? RangedOf);
+                          ClockRange? Range, Session? RangedOf);
 
     /// <summary>
     /// What each parse that is not on screen was left being looked into
@@ -86,7 +86,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(IsView), nameof(IsCompare), nameof(ShowsParse),
                               nameof(FillsPage), nameof(HideNamesTip), nameof(IsSettings), nameof(ShowsSkillchains),
-                              nameof(ShowsViewed), nameof(ViewPage), nameof(IsParse), nameof(ParsePage), nameof(IsReplay))]
+                              nameof(ShowsViewed), nameof(ViewPage), nameof(IsParse), nameof(ParsePage), nameof(IsReplay),
+                              nameof(ComparesRuns))]
     private string section;
 
     public const string DamageSection = "Damage", HealingSection = "Healing", ViewSection = "View", CompareSection = "Compare",
@@ -130,12 +131,29 @@ public sealed partial class MainViewModel : ObservableObject
     public bool FillsPage => ShowsParse || IsCompare;
 
     /// <summary>Include Skillchains is offered: over damage, and in Compare,
-    /// whose runs it counts as the live sections do.</summary>
-    public bool ShowsSkillchains => IsDamage || IsCompare;
+    /// whose runs it counts as the live sections do, once it has two.</summary>
+    public bool ShowsSkillchains => IsDamage || ComparesRuns;
+
+    /// <summary>Compare is on screen with both its runs: its side and
+    /// filters are on the command bar. On the Compare page, with a side
+    /// still to fill, they are not: there is nothing yet for them to cut.</summary>
+    public bool ComparesRuns => IsCompare && Compare is { Ready: true };
+
+    /// <summary>Compare's sides were filled or let go.</summary>
+    internal void ComparingChanged()
+    {
+        OnPropertyChanged(nameof(ComparesRuns));
+        OnPropertyChanged(nameof(ShowsSkillchains));
+    }
+
+    /// <summary>Whose session is followed, and when its clock started: the
+    /// Compare page's line for it.</summary>
+    internal string? LiveOwner => live.Reader.Roster.Owner;
+    internal double? LiveStartedAt => live.Session.StartedAt;
 
     /// <summary>The View section is on screen with a parse open: the command
-    /// bar's first group is that parse (its tag, its name, Open another and
-    /// Close) where the live sections have Start and Pause, and the side it
+    /// bar's first group is that parse (its tag and its name) where the
+    /// live sections have Start and Pause, and the side it
     /// shows (Damage | Healing) leads the section's own group.</summary>
     public bool ShowsViewed => Viewing;
 
@@ -429,6 +447,7 @@ public sealed partial class MainViewModel : ObservableObject
         skillchains = settings.Skillchains;
         hideNames = settings.HideNames;
         groupSmallLines = settings.GroupSmallLines;
+        MakePlots();
         healsBy = settings.HealsBy is HealsByCaster or HealsByTarget ? settings.HealsBy : HealsBySpell;
         supportBy = settings.SupportBy == SupportByEnfeebles ? SupportByEnfeebles : SupportByBuffs;
         filtersBy = settings.FiltersBy == FiltersByTypes ? FiltersByTypes : FiltersByTargets;
@@ -444,7 +463,7 @@ public sealed partial class MainViewModel : ObservableObject
         TargetFilter.Columns = new TableColumns(Tables.Targets, settings);
         TypeFilter.Columns = new TableColumns(Tables.Types, settings);
         shadeCharacters = settings.ShadeCharacters;
-        shadeActions = settings.ShadeActions;
+        shadeNeutral = settings.ShadeNeutral;
         lowAccuracy = LowMark.Clamp(settings.LowAccuracy);
         // As the file has them; AppTheme was given the same two at startup.
         runA = RunColours.Normal(settings.RunA);
@@ -536,8 +555,10 @@ public sealed partial class MainViewModel : ObservableObject
             settings.Save();
         }
         if (IsParse) parseSide = value;
-        // What is in the folder now, each time the page is opened.
+        // What is in the folder now, each time the page is opened; and the
+        // parses opened or exported lately, each time the View page is.
         if (IsReplay) ListEventFiles();
+        if (ViewPage) ListParseFiles();
         Compare.Active = IsCompare;
         MarkTabs();
         Recount();
@@ -786,7 +807,7 @@ public sealed partial class MainViewModel : ObservableObject
                 looking[drawn] = new(drill, healDrill, personDrill, healedDrill, [.. CharacterFilter.Picked],
                                      [.. HealerFilter.Picked], [.. HealTargetFilter.Picked], [.. SpellFilter.Picked],
                                      [.. TargetFilter.Picked], [.. TypeFilter.Picked], fight,
-                                     DamageRange, HealingRange, rangedOf);
+                                     TimelineRange, rangedOf);
             drawn = Shown;
             looking.Remove(drawn, out var back);
             (drill, healDrill, personDrill, healedDrill) = (back?.Drill, back?.HealDrill, back?.PersonDrill, back?.HealedDrill);
@@ -797,16 +818,19 @@ public sealed partial class MainViewModel : ObservableObject
             TargetFilter.Set(back?.Targets ?? []);
             TypeFilter.Set(back?.Types ?? []);
             fight = back?.Fight;
-            (DamageRange, HealingRange, rangedOf) = (back?.DamageRange, back?.HealingRange, back?.RangedOf);
+            (TimelineRange, rangedOf) = (back?.Range, back?.RangedOf);
         }
         KeepRanges();
+        // One range for both sections, and the jobs (and so the colours and
+        // names in place of names) read at its start.
         var c = snapshot = Shown.Count(CharacterFilter.Only, Skillchains, now, TargetFilter.Only, TypeFilter.Only, fight,
-                                       HealerFilter.Only, DamageRange, HealingRange, HealTargetFilter.Only, SpellFilter.Only);
+                                       HealerFilter.Only, TimelineRange, TimelineRange, HealTargetFilter.Only, SpellFilter.Only,
+                                       TimelineRange);
         if (c.Latched) LogSession("started");
         // A drill-down into an action never used on what is isolated closes,
         // as it does when its character is not among those isolated; one set
         // beside it goes.
-        if (c.Scope.Count > 0 || c.IsolatedTypes.Count > 0 || c.IsolatedCharacters.Count > 0 || DamageRange != null)
+        if (c.Scope.Count > 0 || c.IsolatedTypes.Count > 0 || c.IsolatedCharacters.Count > 0 || TimelineRange != null)
             drill = Still(drill, (actor, action) => c.Totals.Actors.Any(a => a.Name == actor && a.Actions.ContainsKey(action)));
         View = SessionView.Of(Shown.Session, Viewing, live.Asking, replay: Viewing && Shown.Replayed);
         DescribeParse();
@@ -854,26 +878,25 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var s = Shown.Session;
         double ms = s.Elapsed(now);
-        // A section with a range picked is over the range's clock, which
-        // time does not move: its figures stand still on the beat.
-        double secs = (DamageRange != null ? snapshot?.Elapsed ?? 0 : ms) / 1000;
-        double healSecs = (HealingRange != null ? snapshot?.HealElapsed ?? 0 : ms) / 1000;
+        // With a range picked both sections are over the range's clock,
+        // which time does not move: their figures stand still on the beat.
+        bool ranged = TimelineRange != null;
+        double secs = (ranged ? snapshot?.Elapsed ?? 0 : ms) / 1000;
+        double healSecs = (ranged ? snapshot?.HealElapsed ?? 0 : ms) / 1000;
         var agg = snapshot?.Totals;
 
         // The word beside the clock, and the clock's colour. A change only
         // when the session's state changes: on every other beat this is the
         // value it already had, and nothing is told or redrawn.
         Tag = View.Tag;
-        (ClockLabel, ClockText, ClockTenths, ClockNote) = BandClock(DamageRange, secs * 1000, s, now, Viewing);
-        (HealClockLabel, HealClockText, HealClockTenths, HealClockNote) = BandClock(HealingRange, healSecs * 1000, s, now, Viewing);
+        (ClockLabel, ClockText, ClockTenths, ClockNote) = BandClock(TimelineRange, secs * 1000, s, now, Viewing);
         bool replay = Viewing && Shown.Replayed;
-        TotalNote = totalShare + (DamageRange != null ? InRange
+        TotalNote = totalShare + (ranged ? InRange
             : SessionText.TotalNote(s, agg is { Actors.Count: > 0 }, Viewing, replay: replay));
         var heals = snapshot?.Healing;
-        HealTotalNote = healTotalShare + (HealingRange != null ? InRange
+        HealTotalNote = healTotalShare + (ranged ? InRange
             : SessionText.TotalNote(s, heals is { Actors.Count: > 0 }, Viewing, what: "healing", replay: replay));
-        // In both sections' bands, so on either beat: over the range of the
-        // section on screen, if it has one.
+        // In both sections' bands, so on either beat.
         if (damage || healing) KillsNote = IsHealing ? HealKillRate(healSecs) : KillRate(secs);
 
         if (damage)
@@ -1041,12 +1064,16 @@ public sealed partial class MainViewModel : ObservableObject
     // strength is worked out once per colour and surface; the brush is
     // Inks', as every brush is.
 
-    /// <summary>What a shade lies on, which decides how strong it may be.</summary>
-    enum ShadeOn { Row, Heading, Strip, PanelHeading }
+    /// <summary>What a shade lies on, which decides how strong it may be.
+    /// A Compare row (<see cref="ShadeOn.Compare"/>, and its live panel's,
+    /// <see cref="ShadeOn.PanelCompare"/>) carries the red a worse change is
+    /// written in and the green of a better one as well as the quieter ink,
+    /// so it is as strong as leaves all three legible (RowShade.Changes).</summary>
+    internal enum ShadeOn { Row, Heading, Strip, PanelHeading, Compare, PanelCompare }
 
     static readonly Dictionary<(Color Colour, ShadeOn On, bool Dark), int> ShadeStrengths = [];
 
-    static SolidColorBrush Shade(Color c, ShadeOn on, bool dark)
+    internal static SolidColorBrush Shade(Color c, ShadeOn on, bool dark)
     {
         if (ShadeStrengths.TryGetValue((c, on, dark), out var known)) return Inks.At(c, known);
         // Bounded as the brushes are: a colour picked and dropped goes too.
@@ -1054,11 +1081,22 @@ public sealed partial class MainViewModel : ObservableObject
         static (byte, byte, byte) Rgb(Color x) => (x.R, x.G, x.B);
         // In a panel, against the panel's own backdrop and ink, which are
         // the same whatever the theme (RowShade.Strip).
-        int percent = on == ShadeOn.Strip ? RowShade.Strip(Rgb(c))
-            : on == ShadeOn.PanelHeading ? RowShade.PanelHeading(Rgb(c))
-            : RowShade.Strength(Rgb(c), Rgb(AppTheme.Token(on == ShadeOn.Heading ? "Bg2" : "Bg1", dark)),
-                                Rgb(AppTheme.Token("Text2", dark)),
-                                dark ? RowShade.DarkTarget : RowShade.LightTarget, dark ? RowShade.DarkCap : RowShade.LightCap);
+        int Table(ShadeOn on) =>
+            RowShade.Strength(Rgb(c), Rgb(AppTheme.Token(on == ShadeOn.Heading ? "Bg2" : "Bg1", dark)),
+                              Rgb(AppTheme.Token("Text2", dark)),
+                              dark ? RowShade.DarkTarget : RowShade.LightTarget, dark ? RowShade.DarkCap : RowShade.LightCap);
+        // A panel's red and green are the dark theme's whatever the theme.
+        int Changes(bool panel) =>
+            RowShade.Changes(Rgb(c), panel ? RowShade.PanelBackdrop : Rgb(AppTheme.Token("Bg1", dark)),
+                             Rgb(AppTheme.Token("Crit", panel || dark)), Rgb(AppTheme.Token("Live", panel || dark)));
+        int percent = on switch
+        {
+            ShadeOn.Strip => RowShade.Strip(Rgb(c)),
+            ShadeOn.PanelHeading => RowShade.PanelHeading(Rgb(c)),
+            ShadeOn.Compare => Math.Min(Table(ShadeOn.Row), Changes(panel: false)),
+            ShadeOn.PanelCompare => Math.Min(RowShade.Strip(Rgb(c)), Changes(panel: true)),
+            _ => Table(on),
+        };
         // The strength is the brush's own, so whatever is filled with it
         // needs no opacity of its own.
         ShadeStrengths[(c, on, dark)] = percent;
@@ -1094,5 +1132,35 @@ public sealed partial class MainViewModel : ObservableObject
     bool Aliased(string name) => HideNames && Shown.Cast.AliasOf(name) != null;
 
     /// <summary>The job that rides beside a name, or "" when the name is the job.</summary>
-    string JobBadge(string name) => Aliased(name) ? "" : Roster.JobLabel(name);
+    string JobBadge(string name) => Aliased(name) ? "" : JobText(name);
+
+    /// <summary>"BRD/THF", with a * when the character changed job over
+    /// what is on screen; "" with no job on record.</summary>
+    string JobText(string name)
+    {
+        var job = Roster.JobLabel(name);
+        return job.Length > 0 && Roster.Switched(name) ? job + Switch : job;
+    }
+
+    /// <summary>The mark beside a job that was not the only one held.</summary>
+    const string Switch = "*";
+
+    /// <summary>A Job cell: the job, or a dash.</summary>
+    string JobCell(string name) => JobText(name) is { Length: > 0 } job ? job : None;
+
+    /// <summary>
+    /// A Job cell's tooltip: the jobs in full, and each one changed to
+    /// after, at its time on the session clock ("RDM75 / BLM37" over "then
+    /// MNK75 / WAR37 at 00:19:17").
+    /// </summary>
+    string JobTip(string name)
+    {
+        var tip = Roster.JobTitle(name);
+        foreach (var line in Roster.Switches(name))
+        {
+            var at = line.T is double t && Shown.Session.At(t) is double clock ? " at " + Format.Elapsed(clock) : "";
+            tip += "\nthen " + Roster.Title(line.Job) + at;
+        }
+        return tip;
+    }
 }

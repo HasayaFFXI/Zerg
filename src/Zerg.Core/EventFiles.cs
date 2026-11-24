@@ -81,7 +81,11 @@ public static class EventFiles
     /// its first and its last few kilobytes alone: what a list of files says
     /// about each without reading it. Null for either end with no time in
     /// reach. The meta line's time is when the addon loaded, perhaps at
-    /// character select, and is passed over.
+    /// character select, and is passed over; so are job lines, written at
+    /// each login and job change, before any fight, as a replay's first and
+    /// last (<see cref="Replay.First"/>) pass them over. A file of those
+    /// lines alone has no times: it has nothing to replay. Nor has a file
+    /// in the old format's seconds, whose records do not read.
     /// </summary>
     public static (double? First, double? Last) Times(string path)
     {
@@ -95,7 +99,8 @@ public static class EventFiles
             var tail = new byte[(int)(fs.Length - fs.Position)];
             fs.ReadExactly(tail);
             static IEnumerable<double> Stamps(IEnumerable<string> lines) =>
-                lines.Select(EventRecord.Parse).Where(r => r is { Malformed: false, T: not null } && r.Kind != "meta")
+                lines.Select(EventRecord.Parse).Where(r => r is { Malformed: false, T: not null }
+                                                           && r.Kind is not ("meta" or "job"))
                      .Select(r => r!.T!.Value);
             var first = Stamps(Encoding.UTF8.GetString(head).Split('\n')).Cast<double?>().FirstOrDefault();
             var last = Stamps(Encoding.UTF8.GetString(tail).Split('\n').Reverse()).Cast<double?>().FirstOrDefault();

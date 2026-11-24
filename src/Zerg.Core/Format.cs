@@ -92,6 +92,33 @@ public static class Format
         TryLocal(ms, out var d) ? d.ToString("yyyy'-'MM'-'dd", Us) : "—";
 
     /// <summary>
+    /// When something on disk was recorded, local, to the second, as a list
+    /// of files says it: "Nov 18, 21:35:04 – 22:37:15". The end is a time of
+    /// day alone, on whatever day it fell. Empty when either end is no time
+    /// a clock can show.
+    /// </summary>
+    public static string Span(double from, double to) =>
+        TryLocal(from, out var a) && TryLocal(to, out var b)
+            ? a.ToString("MMM d', 'HH':'mm':'ss", Us) + " – " + b.ToString("HH':'mm':'ss", Us)
+            : "";
+
+    /// <summary>When something still going on began, as <see cref="Span"/>
+    /// writes a finished one: "Nov 24, 21:35:04 – now". Empty for no time a
+    /// clock can show.</summary>
+    public static string Since(double from) =>
+        TryLocal(from, out var a) ? a.ToString("MMM d', 'HH':'mm':'ss", Us) + " – now" : "";
+
+    /// <summary>
+    /// A file's size as a list of files says it: "empty", whole kilobytes
+    /// rounded up ("1 KB" for a few bytes), and from a megabyte on, megabytes
+    /// to the tenth ("2.7 MB"). Kilo is 1,024.
+    /// </summary>
+    public static string Size(long bytes) =>
+        bytes <= 0 ? "empty"
+        : bytes >= 1024 * 1024 ? Num(bytes / (1024.0 * 1024), 1) + " MB"
+        : Int(Math.Max(1, Math.Ceiling(bytes / 1024.0))) + " KB";
+
+    /// <summary>
     /// Milliseconds since the zero → the label Zerg reads time in: <c>m:ss</c>
     /// under an hour, <c>h:mm:ss</c> over. The leading field is unpadded, so
     /// <c>3:07</c> cannot be misread as a time of day.

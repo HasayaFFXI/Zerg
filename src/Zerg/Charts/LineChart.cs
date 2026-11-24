@@ -32,14 +32,29 @@ namespace Zerg.Charts;
 ///
 /// <para><b>A range is picked by dragging across it</b> (a Timeline), as
 /// <see cref="RangeChart"/> says. Its layer is over the lines, placed by the
-/// time axis as they are, so it moves with the edge.</para>
+/// time axis as they are, so it moves with the edge. The chart zooms into
+/// the range picked (<see cref="RangeChart.ViewOf"/>): the view is the
+/// layout's span, the value axes are of what is in it, the lines are cut at
+/// the plot's edges and drawn only where they cross it, and a line's marker
+/// and label are where it leaves the view.</para>
 /// </summary>
 public sealed class LineChart : RangeChart
 {
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(nameof(Model), typeof(LineModel),
-        typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+        typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) =>
+        {
             // New data states its own edge; one stepped to earlier belongs to the old data.
-            (d, _) => ((LineChart)d).edge = double.NaN));
+            var chart = (LineChart)d;
+            chart.edge = double.NaN;
+            chart.Fit();
+        }));
+
+    /// <summary>How many of the model's lanes the chart has room for
+    /// (<see cref="LineLayout.Fits"/>): it says so whenever its height or
+    /// its lanes change, for the Plot button to say how many are put aside.
+    /// Bind it one way to the source.</summary>
+    public static readonly DependencyProperty LanesShownProperty = DependencyProperty.Register(nameof(LanesShown), typeof(int),
+        typeof(LineChart), new FrameworkPropertyMetadata(TimelinePlot.Most, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
 
     public static readonly DependencyProperty EndLabelsProperty = DependencyProperty.Register(nameof(EndLabels), typeof(bool),
         typeof(LineChart), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -80,6 +95,7 @@ public sealed class LineChart : RangeChart
     double drawnW, drawnH;
     bool drawnCompact, drawnEndLabels;
     string? drawnEmpty;
+    ClockRange? drawnView;
     int drawnEpoch = -1;
 
     // The model's grid with the edge in its last place: one copy for as long
@@ -96,6 +112,22 @@ public sealed class LineChart : RangeChart
     }
 
     public LineModel? Model { get => (LineModel?)GetValue(ModelProperty); set => SetValue(ModelProperty, value); }
+
+    public int LanesShown { get => (int)GetValue(LanesShownProperty); set => SetValue(LanesShownProperty, value); }
+
+    /// <summary>Says how many lanes fit, when that changed.</summary>
+    void Fit()
+    {
+        if (Model is not { } m || ActualHeight < 1) return;
+        int fits = LineLayout.Fits(ActualHeight, m.AllLanes.Count, Compact);
+        if (fits != LanesShown) SetCurrentValue(LanesShownProperty, fits);
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        if (sizeInfo.HeightChanged) Fit();
+    }
 
     /// <summary>Name every line at its end, in the margin right of the plot,
     /// in place of a legend; and draw the line that leads stronger than the
@@ -123,7 +155,10 @@ public sealed class LineChart : RangeChart
     /// <summary>A death: its X and its tick.</summary>
     public Brush DeathInk { get => Get(DeathInkProperty); set => SetValue(DeathInkProperty, value); }
 
-    Brush InkOf(LineSeries s) => s.Group ? Muted : Solid(s.Color);
+    Brush InkOf(LineSeries s) => s.Group ? Muted : s.Party ? Ink : Solid(s.Color);
+
+    /// <summary>A line of a lane, by the lane's index and its own.</summary>
+    static LineSeries SeriesOf(LineModel m, int lane, int series) => m.AllLanes[lane].Series[series];
 
     protected override void Paint(double w, double h)
     {
@@ -143,9 +178,12 @@ public sealed class LineChart : RangeChart
         var times = Grid(m);
         bool compact = Compact, endLabels = EndLabels;
         var empty = EmptyText;
+        // Of the model's grid, not the stepped edge: a view cut short by the
+        // edge moves with a count, not with every step.
+        var view = m.Times.Length > 0 ? ViewOf(m.Times[0], m.Times[^1]) : null;
 
         if (layout != null && ReferenceEquals(m, drawnModel) && w == drawnW && h == drawnH && compact == drawnCompact
-            && endLabels == drawnEndLabels && empty == drawnEmpty && Epoch == drawnEpoch)
+            && endLabels == drawnEndLabels && empty == drawnEmpty && Epoch == drawnEpoch && view == drawnView)
         {
             // The edge stepped, and nothing else: the time axis is worked
             // out again and the two layers that follow it are drawn.
@@ -156,10 +194,10 @@ public sealed class LineChart : RangeChart
         {
             // The model is the caller's and may be drawn by another chart too,
             // so the edge is in a copy of its grid (Grid), never in the model.
-            layout = LineLayout.Compute(w, h, times, m.Series, compact, endLabels,
-                                        (s, bold) => Text(s, LabelSize, bold, bold ? Ink : Ink2).Width);
-            (drawnModel, drawnW, drawnH, drawnCompact, drawnEndLabels, drawnEmpty, drawnEpoch) =
-                (m, w, h, compact, endLabels, empty, Epoch);
+            layout = LineLayout.Compute(w, h, times, m.AllLanes, compact, endLabels,
+                                        (s, bold) => Text(s, LabelSize, bold, bold ? Ink : Ink2).Width, view);
+            (drawnModel, drawnW, drawnH, drawnCompact, drawnEndLabels, drawnEmpty, drawnEpoch, drawnView) =
+                (m, w, h, compact, endLabels, empty, Epoch, view);
             if (layout.Empty)
             {
                 Clear(axis);
@@ -208,8 +246,16 @@ public sealed class LineChart : RangeChart
             var text = Text(t.Label, AxisSize, false, Muted);
             Label(dc, text, plot.X - LineLayout.YLabelGap - text.Width, y - text.Height / 2);
         }
-        var floor = SnapLine(l.AxisY);
-        dc.DrawLine(Hairline(AxisInk), new Point(plot.X, floor), new Point(plot.Right, floor));
+        // Each lane's floor; the last is the time axis's baseline. A lane's
+        // name over it, in small capitals, while there are two or more.
+        foreach (var lane in l.Lanes)
+        {
+            var floor = SnapLine(lane.Floor);
+            dc.DrawLine(Hairline(AxisInk), new Point(plot.X, floor), new Point(plot.Right, floor));
+            if (double.IsNaN(lane.TitleY) || lane.Title.Length == 0) continue;
+            var title = Text(lane.Title.ToUpperInvariant(), AxisSize - 0.5, true, Ink2);
+            Label(dc, title, plot.X, lane.TitleY - title.Height / 2);
+        }
     }
 
     /// <summary>The time axis: a tick and a label per round time. It moves
@@ -263,10 +309,56 @@ public sealed class LineChart : RangeChart
     {
         using var dc = lines.RenderOpen();
         var deaths = m.Deaths ?? [];
-        for (int i = 0; i < m.Series.Count; i++)
+        var all = m.AllLanes;
+        // Zoomed, the samples in view and the one either side, whose lines
+        // run to the plot's edges and are cut there (with room for a pen's
+        // width over and under the lane, where its top and floor are).
+        var (from, to) = l.Zoomed ? (Math.Max(0, Math.Min(l.First, l.Last) - 1), Math.Max(l.First, l.Last) + 1)
+                                  : (0, times.Length - 1);
+        foreach (var box in l.Lanes)
         {
-            var s = m.Series[i];
-            var down = deaths.Where(d => d.Series == i).ToList();
+            var lane = all[box.Index];
+            if (l.Zoomed) dc.PushClip(new RectangleGeometry(new Rect(box.Plot.X, box.Plot.Y - 3, box.Plot.W, box.Plot.H + 6)));
+            if (box.Dots) DrawDots(dc, l, box, lane, times, from, to);
+            else DrawLane(dc, l, box, lane, deaths, times, from, to);
+            if (l.Zoomed) dc.Pop();
+        }
+    }
+
+    /// <summary>Which line of a lane a death is marked on: its character's,
+    /// by key, or by index in the first lane of a chart without keys.</summary>
+    static int? DeathLine(LineDeath d, LineLane lane, int index)
+    {
+        if (d.Key is { } key)
+        {
+            for (int i = 0; i < lane.Series.Count; i++)
+                if (lane.Series[i].Key == key) return i;
+            return null;
+        }
+        return index == 0 ? d.Series : null;
+    }
+
+    /// <summary>An each-one lane: a dot at every value, no line between.</summary>
+    void DrawDots(DrawingContext dc, LineLayout l, LaneBox box, LineLane lane, double[] times, int from, int to)
+    {
+        foreach (var s in lane.Series)
+        {
+            var ink = InkOf(s);
+            int n = Math.Min(Math.Min(times.Length, s.Values.Length), to + 1);
+            for (int j = from; j < n; j++)
+                if (double.IsFinite(s.Values[j]))
+                    dc.DrawEllipse(ink, null, new Point(l.Px(times[j]), box.Py(s.Values[j])),
+                                   LineLayout.DotRadius, LineLayout.DotRadius);
+        }
+    }
+
+    void DrawLane(DrawingContext dc, LineLayout l, LaneBox box, LineLane lane, IReadOnlyList<LineDeath> deaths, double[] times,
+                  int from, int to)
+    {
+        for (int i = 0; i < lane.Series.Count; i++)
+        {
+            var s = lane.Series[i];
+            var down = deaths.Where(d => DeathLine(d, lane, box.Index) == i).ToList();
             // Down between two grid times: after a death, before the next action.
             bool Down(double t0, double t1) => down.Any(d => t0 >= d.At && t1 <= (d.Next ?? double.PositiveInfinity));
             var g = new StreamGeometry();
@@ -275,12 +367,12 @@ public sealed class LineChart : RangeChart
             using (var dash = dashed?.Open())
             {
                 bool pen = false;
-                int n = Math.Min(times.Length, s.Values.Length);
+                int n = Math.Min(Math.Min(times.Length, s.Values.Length), to + 1);
                 Point last = default;
-                for (int j = 0; j < n; j++)
+                for (int j = from; j < n; j++)
                 {
                     if (!double.IsFinite(s.Values[j])) { pen = false; continue; }
-                    var p = new Point(l.Px(times[j]), l.Py(s.Values[j]));
+                    var p = new Point(l.Px(times[j]), box.Py(s.Values[j]));
                     if (pen && dash != null && Down(times[j - 1], times[j]))
                     {
                         dash.BeginFigure(last, false, false);
@@ -295,7 +387,7 @@ public sealed class LineChart : RangeChart
             }
             g.Freeze();
             var ink = InkOf(s);
-            dc.DrawGeometry(null, LinePen(ink, s.Group, lead: i == l.Leader), g);
+            dc.DrawGeometry(null, LinePen(ink, s.Group, lead: i == box.Leader), g);
             if (dashed != null)
             {
                 dashed.Freeze();
@@ -309,11 +401,12 @@ public sealed class LineChart : RangeChart
         var cross = CachedPen(DeathInk, 10, () => new Pen(DeathInk, 1.75) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
         foreach (var d in deaths)
         {
-            if (d.Series is not int si || si >= m.Series.Count || d.At < l.T0 || d.At > l.T1) continue;
+            if (DeathLine(d, lane, box.Index) is not int si || si >= lane.Series.Count || d.At < l.T0 || d.At > l.T1) continue;
             int j = AtOrBefore(times, d.At);
-            var values = m.Series[si].Values;
-            double v = j >= 0 && j < values.Length && double.IsFinite(values[j]) ? values[j] : 0;
-            double x = l.Px(d.At), y = l.Py(v), r = CrossReach;
+            var values = lane.Series[si].Values;
+            // Where the line stood then; a ratio lifted there has no place for an X.
+            if (j < 0 || j >= values.Length || !double.IsFinite(values[j])) continue;
+            double x = l.Px(d.At), y = box.Py(values[j]), r = CrossReach;
             foreach (var pen in new[] { ring, cross })
             {
                 dc.DrawLine(pen, new Point(x - r, y - r), new Point(x + r, y + r));
@@ -344,15 +437,15 @@ public sealed class LineChart : RangeChart
         var plot = l.Plot;
         using var dc = front.RenderOpen();
 
-        // The edge of a session that is counting.
-        if (m.Running)
+        // The edge of a session that is counting, when the plot runs to it.
+        if (m.Running && l.Last == m.Times.Length - 1)
         {
             var x = SnapLine(plot.Right);
             dc.DrawLine(FaintHairline(LiveInk, LiveStrength), new Point(x, plot.Y), new Point(x, plot.Bottom));
         }
 
         foreach (var mark in l.Markers)
-            dc.DrawEllipse(InkOf(m.Series[mark.Series]), Ring, new Point(mark.X, mark.Y),
+            dc.DrawEllipse(InkOf(SeriesOf(m, mark.Lane, mark.Series)), Ring, new Point(mark.X, mark.Y),
                            LineLayout.MarkerRadius, LineLayout.MarkerRadius);
 
         var leader = Hairline(LeaderInk);
@@ -385,8 +478,10 @@ public sealed class LineChart : RangeChart
 
     protected override string Summary()
     {
-        if (Model is not { Times.Length: > 0, Series.Count: > 0 } m) return Nothing("No data");
-        var summary = LineLayout.Summary(m.Times, m.Series.Select(s => (s.Name, s.Values)).ToList());
+        if (Model is not { Times.Length: > 0 } m || m.AllLanes[0].Series.Count == 0) return Nothing("No data");
+        var summary = LineLayout.Summary(m.Times, m.AllLanes[0].Series.Select(s => (s.Name, s.Values)).ToList());
+        if (m.AllLanes.Count > 1)
+            summary = string.Join(", ", m.AllLanes.Take(layout?.Lanes.Count ?? 1).Select(x => x.Title)) + ". " + summary;
         int kills = m.Kills?.Count ?? 0, deaths = m.Deaths?.Count ?? 0;
         return kills + deaths == 0 ? summary
             : summary + ". " + Format.Int(kills) + (kills == 1 ? " kill, " : " kills, ") +
@@ -395,9 +490,14 @@ public sealed class LineChart : RangeChart
 
     protected override Readout? ReadoutAt(Point p)
     {
-        hover = layout?.Hover(p.X, p.Y);
+        // Only over a layout drawn for this model: a new one (a range let
+        // go, and with it the zoomed grid) has other samples, and is read
+        // once it is drawn.
+        hover = ReferenceEquals(drawnModel, Model) ? layout?.Hover(p.X, p.Y) : null;
         if (hover == null || Model is not { } m) return null;
-        var rows = hover.Rows.Select(r => new ReadoutRow(r.Label, r.Value, InkOf(m.Series[r.Series]))).ToList();
+        var rows = hover.Columns != null
+            ? hover.Table.Select(r => new ReadoutRow(r.Name, "", InkOf(SeriesOf(m, r.Lane, r.Series))) { Values = r.Values }).ToList()
+            : hover.Rows.Select(r => new ReadoutRow(r.Label, r.Value, InkOf(SeriesOf(m, 0, r.Series)))).ToList();
         // What fell in the stretch the crosshair reads: from halfway back to
         // the grid time before it to halfway on to the one after.
         var times = Grid(m);
@@ -411,7 +511,11 @@ public sealed class LineChart : RangeChart
             if (d.At > from && d.At <= to)
                 rows.Add(new ReadoutRow(d.Name + " died", d.Next is double next
                     ? "acted again " + Format.Elapsed(next) : "not acted since", DeathInk));
-        return new Readout(hover.Index, hover.Head, null, rows, hover.AnchorX, p.Y);
+        return new Readout((hover.Index, hover.Lane), hover.Head, null, rows, hover.AnchorX, p.Y)
+        {
+            Columns = hover.Columns,
+            Lit = hover.Columns != null ? hover.Lane : -1,
+        };
     }
 
     protected override void OnHover(Readout? readout)
@@ -422,6 +526,6 @@ public sealed class LineChart : RangeChart
         var x = SnapLine(hover.X);
         dc.DrawLine(DashedHairline(Muted), new Point(x, plot.Y), new Point(x, plot.Bottom));
         foreach (var d in hover.Dots)
-            dc.DrawEllipse(InkOf(m.Series[d.Series]), Ring, new Point(x, d.Y), LineLayout.MarkerRadius, LineLayout.MarkerRadius);
+            dc.DrawEllipse(InkOf(SeriesOf(m, d.Lane, d.Series)), Ring, new Point(x, d.Y), LineLayout.MarkerRadius, LineLayout.MarkerRadius);
     }
 }

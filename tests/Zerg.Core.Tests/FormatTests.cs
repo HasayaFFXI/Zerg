@@ -154,4 +154,36 @@ public class FormatTests
         Assert.False(Format.TryLocal(3e14, out _));
         Assert.True(Format.TryLocal(1_791_600_808_000, out _));
     }
+
+    static double Local(int y, int mo, int d, int h, int mi, int s, int ms = 0)
+    {
+        var at = new DateTime(y, mo, d, h, mi, s, ms);
+        return new DateTimeOffset(at, TimeZoneInfo.Local.GetUtcOffset(at)).ToUnixTimeMilliseconds();
+    }
+
+    [Fact]
+    public void A_span_on_disk_is_written_to_the_second()
+    {
+        Assert.Equal("Nov 18, 21:35:04 – 22:37:15",
+                     Format.Span(Local(2026, 11, 18, 21, 35, 4, 900), Local(2026, 11, 18, 22, 37, 15)));
+        // The end is a time of day alone, past midnight too.
+        Assert.Equal("Nov 8, 23:40:00 – 00:20:15", Format.Span(Local(2026, 11, 8, 23, 40, 0), Local(2026, 11, 9, 0, 20, 15)));
+        Assert.Equal("", Format.Span(double.NaN, Local(2026, 11, 9, 0, 20, 15)));
+        Assert.Equal("", Format.Span(Local(2026, 11, 9, 0, 20, 15), 3e14));
+        // Still going on.
+        Assert.Equal("Nov 24, 21:35:04 – now", Format.Since(Local(2026, 11, 24, 21, 35, 4, 500)));
+        Assert.Equal("", Format.Since(double.NaN));
+    }
+
+    [Fact]
+    public void A_files_size_is_whole_kilobytes_rounded_up_then_megabytes_to_the_tenth()
+    {
+        Assert.Equal("empty", Format.Size(0));
+        Assert.Equal("1 KB", Format.Size(176));
+        Assert.Equal("1 KB", Format.Size(1024));
+        Assert.Equal("2 KB", Format.Size(1025));
+        Assert.Equal("1,024 KB", Format.Size(1024 * 1024 - 1));
+        Assert.Equal("1.0 MB", Format.Size(1024 * 1024));
+        Assert.Equal("2.7 MB", Format.Size(2_856_749));
+    }
 }

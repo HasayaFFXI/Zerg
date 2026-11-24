@@ -28,7 +28,7 @@
        marked (v:Shading). -->
   <v:Pane Title="Filters" Note="{Binding FiltersShown.TableNote}"
           PopOutCommand="{Binding Panels[filters].PopOutCommand}"
-          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.LowAccuracy="{Binding LowAccuracy}">
+          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Neutral="{Binding ShadeNeutral}" v:Shading.LowAccuracy="{Binding LowAccuracy}">
     <v:Pane.Tools>
       <StackPanel Orientation="Horizontal">
         <Button Content="Clear" Command="{Binding FiltersShown.ClearCommand}"

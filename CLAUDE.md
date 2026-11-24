@@ -175,10 +175,12 @@ src/Zerg.Core/          net10.0, no UI: everything testable
                                        (Change, Cell, CompareLine, Deltas, the Battle Log)
   Tracker                              the live session (or an opened parse: Tracker.Of);
                                        Count() is the whole pipeline in one call
-  ParseFile                            .zerg export / import
+  ParseFile                            .zerg export / import; Head: a list line's facts
+                                       from a parse's first kilobytes
   Replay                               an event file read whole: its bars, a range's session
   Binning                              a distribution's columns (Wide, Even, Fine; Cut.Of)
-  Format                               numbers and clocks: one rounding rule, US grouping
+  Format                               numbers and clocks: one rounding rule, US grouping;
+                                       a file's Span (to the second) and Size
   LenientJson                          settings.json read so one bad value costs only itself
   Charts/                              where a chart puts things, no drawing
                                        (GapLayout: Compare's Gap view)
@@ -187,13 +189,18 @@ src/Zerg.Core/          net10.0, no UI: everything testable
   RowShade, RunColours, Hsv, Cast, Shades, LowMark, RowMarks   colour and mark rules
   SessionView, PanelOpacities, DrawRate, KeyChord
   ClockRange                           a range picked on a Timeline, and its clock
+  Plot                                 any stat over the Timeline: PlotStat (the menu's
+                                       stats), TimeGrid (the one grid), Tally, Plot.Line
 src/Zerg/               net10.0-windows WPF exe
   App.xaml(.cs)         fonts, measures, type styles; startup, single instance, crash dialog
   MainWindow            title bar, command bar, bands, the page, status line; tray, hot key
-  MainViewModel(.Damage/.Healing/.Layout/.Parse/.Settings/.Pairs/.Replay/.Timeline)   one partial per concern
+  MainViewModel(.Damage/.Healing/.Layout/.Parse/.Settings/.Pairs/.Replay/.Timeline/.Plot)   one partial per concern
                         (.Pairs: a drill-down's second action, B, set beside it;
                         .Replay: an event file read into a View tab, cropped;
-                        .Timeline: each section's range picked on its Timeline)
+                        .Timeline: each section's range picked on its Timeline;
+                        .Plot: each Timeline's lanes made into its models)
+  TimelinePlot          what a Timeline plots (lanes, whose lines, window), and its
+                        floating twin; Views/PlotButton is its menu
   CompareViewModel(.Tables)   the Compare section: its runs and switches;
                         (.Tables) every pane's rows, the drill-down, the live panel
   CompareRows           CompareRow, DeltaRow, LiveRow, BandItem: what Compare's rows bind to
@@ -201,11 +208,15 @@ src/Zerg/               net10.0-windows WPF exe
   PairPick              what one side of a pair is set to (Views/PairPicker draws it)
   ReplayRange           a replay tab's range (Views/RangeBand, Charts/RangeStrip);
                         the Replay page is Views/ReplayCard (.Replay lists its files)
+  RecentFile            a line of the View, Replay or Compare page's list (a file, a
+                        View tab, the live session)
   Rows, DrillView, ViewedParse, Panels, PanelWindow, TrayMenu, EventFeed, Settings,
   AppTheme, Inks, Debouncer, Log
   Views/                one UserControl per card, plus the panels Zerg lays out with
                         (Pane, SplitPanel, PageStack, FigureBand, TabStrip, ...);
+                        EmptyPage, RecentFiles (an empty page's list), DropStrip;
                         CompareSection (runs band, figures), ComparePanes (its seven panes),
+                        ComparePage (the two sides and the runs, until both are set),
                         CompareLive (the live panel), CompareMarks (DeltaCell, DeltaBar, TickMark)
   Charts/               chart elements that only paint (GapChart: Compare's Gap view;
                         RangeChart: a range dragged across a chart over time)
@@ -250,11 +261,19 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   last. `IsDamage`/`IsHealing` mean those cards are on screen
   (including View showing that side). The View tab is always there and is
   the View page (`ViewPage`: View on screen, no parse picked), where parses
-  are opened or dropped (`Views/OpenPage`). The Replay tab is the Replay page
-  (`Views/ReplayCard`, `IsReplay`): the newest event files
-  (`EventFileList`, listed again on each visit), Browse and a drop zone; a
+  are opened or dropped (`Views/OpenPage`): the parses opened or exported
+  lately (`ParseFileList`, from `settings.recentParses`, which Compare
+  shares; listed again off the UI thread on each visit, each line's
+  facts from `ParseFile.Head`, a file only in the cloud left unread, a file
+  gone passed over but kept), a line taken off by its menu or Delete
+  (`ForgetRecent`). The Replay tab is the Replay page
+  (`Views/ReplayCard`, `IsReplay`): the newest event files with something
+  to replay (`EventFileList`, listed again on each visit); a
   replay opens a View tab, and a refused one comes back to the page
-  (`ReplayFile`). Both pages stand in row 4 over the empty page, on
+  (`ReplayFile`). Both lists are a `Views/RecentFiles` card of
+  `RecentFile` lines (Character, Parse on View only, Time, Length, Size),
+  over a `Views/DropStrip` (Browse… and the drop outline). Both pages, and
+  Compare's (`Views/ComparePage`, see Compare), stand in row 4 over the empty page, on
   `Views/EmptyPage` (style `EmptyPage` in App.xaml: a centred column,
   the whole page a drop target; a Group to UI Automation named by its
   title); `ViewCard` is only the open parse's band. View has a tab per opened parse
@@ -276,8 +295,12 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   320×132. At ≥700 units wide the page fills the window and doesn't scroll;
   narrower, panes stand in one column and the page scrolls (`PageView`,
   `PageStack`).
-- **Tables: the row is the bar**, shaded in the character's colour to their
-  share of the leader at the strength `RowShade` allows. Shading settings are
+- **Tables: the row is the bar**, shaded to its share of the largest row at
+  its level at the strength `RowShade` allows: a character's row in their
+  colour, any other (target, action, heal, fight, type) in the slate
+  `NeutralShadeBrush` (`Neutral` token). A template that draws both kinds
+  uses the `ShareShade` style and a row's `Neutral`; `SmallBar.Neutral`
+  likewise. Shading settings (`Shading.Characters`, `Shading.Neutral`) are
   set once on a card (`Views/Shading`) and inherited. Columns come from
   `Layout/Columns`; narrow tables drop columns (`Views/Shed`), then scroll.
   **Columns move and hide.** Each table's columns are a
@@ -314,20 +337,40 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   `Ordering`; a press redraws from the last count, never counts.
 - **Timeline ranges.** The cumulative charts are the Timelines (keys `line`,
   `hline`). A drag across one (`LineChart.PickCommand`) picks a `ClockRange`,
-  the Damage section's (`MainViewModel.DamageRange`) or the Healing
-  section's (`HealingRange`): `Tracker.Count` cuts that section's figures to
-  it and gives the uncut rows for the Timeline (`Snapshot.Timeline`,
+  one for both sections (`MainViewModel.TimelineRange`, picked on either
+  Timeline and given as `Tracker.Count`'s `range` and `healRange` both):
+  `Tracker.Count` cuts every figure to it and gives the uncut rows for the Timeline (`Snapshot.Timeline`,
   `HealTimeline`, `TimelineKills`). It is handed on as it is dragged
   (`RangePick`, not `Settled`: `RecountSoon`), settled when let go. An
   edge is dragged alone, the range carried by its middle; a click
-  outside the range raises `LineChart.ResetCommand` (Reset range). Export
+  outside the range raises `LineChart.ResetCommand` (Reset range). Once
+  let go the chart zooms into it (`RangeChart.ViewOf` → `Zoom.View`, the
+  range ±10%; frozen while dragging) and the grid is made finer for it
+  (`TimeGrid.Of`'s `zoom`, `Zoom.Points`; Compare's `Pace` likewise):
+  `LineLayout`/`GapLayout` take the view, cut lines at the plot's edges and
+  put ends where a line leaves it. Export
   range is `Tracker.ExportRange` (cut as `Replay.Crop` cuts). Kept per
   parse in `Looking`, dropped when the session changes (`KeepRanges`).
-  Never saved. `RULES.md`, "A range on the Timeline". The drag itself is
+  Never saved. `RULES.md`, "A range on the Timeline". The jobs (and so
+  the colours and hidden names) are read at the start of the range
+  (`TimelineRange` → `Tracker.Count`'s `jobs` →
+  `Roster.At`/`Until`); a switch inside it is a `*` (`JobText`,
+  `Roster.Switches`). The drag itself is
   `Charts/RangeChart`, the base of `LineChart` and `GapChart`. Compare has
   one range for both runs (`CompareViewModel.Range` → `CompareOptions.Range`,
   on the chart's clock from each run's first hit; `Measurement.Line*` keep
   the chart whole), picked on either view, dropped by `Forget`.
+- **Plotting stats.** A Timeline plots up to three stats in lanes
+  (`TimelinePlot`: `DamagePlot`, `HealPlot`, each with a `Floating` twin of
+  two at most; saved in `settings.timelines` / `panelTimelines`). On each
+  count `MainViewModel.Plot` makes every lane from the rows the Timeline is
+  drawn from (`Plot.Damage`/`Healing` → a `Tally` per line → `Plot.Line` on
+  one `TimeGrid`) into a `LineModel` with `Lanes`; one lane is the chart as
+  it always was. `LineLayout` stands the lanes (`Fits` puts aside those the
+  height has no room for; the chart says how many through `LanesShown`, so
+  the button can say "+1") and its hover is a table (`HoverCard.Table`).
+  A change in the Plot menu counts the section again. `RULES.md`,
+  "Plotting a stat over the Timeline".
 - **Filters.** Target, Type and Character (`PickFilter`) cut together;
   each list shows what the others leave. Characters are isolated by the
   Overview's tick boxes (`ActorRow.Ticked`, which set the character and
@@ -356,14 +399,25 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   columns.
 - **Compare.** `CompareViewModel` over a `CompareSheet`; redraws only on a
   change and only while on screen (a live side is counted again each
-  second). `RULES.md`, "Compare", has its rules. The section is the runs
+  second). `RULES.md`, "Compare", has its rules. Until both sides hold a
+  run (`Ready`; `ShowsEmpty`/`ShowsPanes`, `MainViewModel.ComparesRuns`
+  for the command bar's controls) the section is the Compare page
+  (`Views/ComparePage`, an `EmptyPage` with `Compares`): a slot a side
+  (dropped on, renamed in place, ×), Swap, and `Candidates` in a
+  `RecentFiles` card in `Slots` mode (A and B buttons on each line):
+  the live session once started, the View tabs, then recent parses read
+  off the UI thread (`ListCandidates`; `UseNext`/`UseA`/`UseB`,
+  `MarkCandidates` marks what a side holds). A drop on the page or Browse
+  (`TakeFile`) fills the next empty side. A side's picker (its chip in
+  the runs band) lists the same lines compactly. Then the section is the runs
   band and figures (`Views/CompareSection`) over seven panes in a
   `SplitPanel` (`Views/ComparePanes`, keys `cbars`, `cactions`,
   `cdeltas`, `cpace`, `cfights`, `cfilters`, `cdrill`; older keys are read
   as these by `SplitTree.Repair`). A compared cell is a `Views/DeltaCell`
   over a `Core.Cell` (B's figure, the change in its `ChangeTone`, A's
-  figure under it while `ShowA`); a row's band is run B's, A's figure a
-  `TickMark`. Runs are named by `RunSide.Called` everywhere (the
+  figure under it while `ShowA`); a row is shaded to B's figure as every
+  table is (character colour or slate, held fainter for the red and
+  green of its changes: `ShadeOn.Compare`), A's figure a `TickMark`. Runs are named by `RunSide.Called` everywhere (the
   inherited `DeltaCell.NameA`/`NameB` for hover cards). A pair the player
   made (any action against any other) is a `CrossPair`, pinned atop
   Actions. The live panel (`PanelSet.CompareLive`, `Views/CompareLive`) is
@@ -446,7 +500,13 @@ Under `%LOCALAPPDATA%\VibeXI\zerg\`:
      (`set` moves one); tabs are `"Parse section"`, `"View section"`,
      `"Compare section"`, `"Replay section"`, `"View <file name>"`; Parse's
      segment is `"Damage section"` / `"Healing section"`; a Replay page row
-     is `"Replay <file name>"`; the gear is `Settings`; a
+     is `"Replay <file name>"`, a View page row `"Open <file name>"` (its
+     facts are its help text; its menu has `Remove from list`); the pages'
+     Browse… is `Browse for an event file to replay` / `Browse for a parse
+     to view` / `Browse for a run to compare`; the Compare page's lines are
+     `Use <run>` (the live one `Use the live session`) with `Use <run> as A`
+     / `as B`, its slots' `Clear A`, `Rename A` (and B), and `Swap the runs`
+     between them; the gear is `Settings`; a
      character's actions open with `Actions of <character>`.
    - **UI Automation toggles a toggle without clicking it**: bind `IsChecked`
      and act on the change, never a `Click` handler or `Command`.

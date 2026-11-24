@@ -109,13 +109,15 @@ public sealed record SessionView(
         var light = armed ? SessionLight.Armed : !started ? SessionLight.Idle : paused ? SessionLight.Held : SessionLight.Live;
         return new SessionView(
             StartText: armed || started ? "Restart" : "Start",
-            StartTip: armed ? "Armed" + Dash + "the clock starts on the first counted hit. Press again to re-arm."
+            StartTip: armed ? "Armed" + Dash + "the clock starts on the first counted hit. Cancel to call it off."
                     : started ? "Zero the clock and measure a fresh pull from here. Asks first: this pull is dropped."
                     : "Arm the session. The clock starts on the first hit, so pressing early costs nothing.",
             // A state, not a hover: "Restart" alone cannot say whether the clock
             // is running or still waiting, and that is the one thing being watched.
             StartLook: armed ? StartLook.Armed : started ? StartLook.Running : StartLook.Idle,
-            StartEnabled: true,
+            // Armed, a second press would only arm again: nothing has been
+            // counted, so there is nothing to start afresh. Cancel calls it off.
+            StartEnabled: !armed,
             StartAsks: started,
 
             SecondText: armed ? "Cancel" : paused ? "Resume" : "Pause",

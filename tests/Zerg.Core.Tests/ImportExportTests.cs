@@ -72,6 +72,42 @@ public class ImportExportTests
     }
 
     [Fact]
+    public void An_export_keeps_the_job_lines_from_the_one_held_at_the_zero_to_the_end()
+    {
+        var t = new Tracker();
+        t.Follow("Hasaya_2026.07.30.jsonl");
+        t.Feed([Lines.Job("Hasaya", "BRD", "THF", t: 2), Lines.Job("Hasaya", "BRD", "BLM", t: 5)]);
+        t.Start(8_000);
+        t.Feed([Lines.Hit(10, "Hasaya", 100), Lines.Job("Hasaya", "BRD", "WHM", t: 15), Lines.Hit(20, "Hasaya", 50)]);
+        t.Count(Nobody, true, 21_000);
+        t.TogglePause(21_000);
+        t.Feed([Lines.Job("Hasaya", "SAM", "THF", t: 25)]);    // after the end
+        var text = t.Export(30_000)!;
+
+        var jobs = JsonNode.Parse(text)!["jobs"]!.AsArray();
+        Assert.Equal([5_000d, 15_000d], jobs.Select(j => (double)j!["t"]!));
+        var parse = ParseFile.Import(text);
+        Assert.Equal("BRD/BLM", parse.Source.Roster.JobLabel("Hasaya"));
+        Assert.Equal("BRD/BLM", Tracker.Of(parse).Reader.Roster.JobLabel("Hasaya"));
+
+        // A range cut from the parse later finds the job held at its own start.
+        var later = ParseFile.Import(text);
+        later.Source.Roster.At = 16_000;
+        Assert.Equal("BRD/WHM", later.Source.Roster.JobLabel("Hasaya"));
+    }
+
+    [Fact]
+    public void A_parse_whose_job_lines_have_no_time_reads_them_as_before_everything()
+    {
+        var text = Paused().Export(40_000)!;
+        var doc = JsonNode.Parse(text)!.AsObject();
+        foreach (var j in doc["jobs"]!.AsArray()) j!.AsObject().Remove("t");
+        var parse = ParseFile.Import(doc.ToJsonString());
+        Assert.Equal("SAM/WAR", parse.Source.Roster.JobLabel("Hasaya"));
+        Assert.Equal("PLD/WAR", parse.Source.Roster.JobLabel("Tank"));
+    }
+
+    [Fact]
     public void An_export_is_named_for_its_owner_and_when_the_pull_began()
     {
         var began = new DateTimeOffset(2026, 7, 30, 21, 30, 45, TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 7, 30, 21, 30, 45)));
@@ -223,5 +259,66 @@ public class ImportExportTests
         Assert.Contains("Switch to the Parse tab", view.StartTip);
         Assert.Equal("saved parse — read only",SessionText.TotalNote(shown.Session, anyone: true, imported: true));
         Assert.Equal("Nothing to show in this parse", SessionText.Empty(shown.Session, imported: true));
+    }
+
+    // ---------------------------------------------------------------- head
+
+    static ParseHead? HeadOf(string text) => ParseFile.Head(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)));
+
+    [Fact]
+    public void A_parses_head_says_what_its_import_says()
+    {
+        var text = Paused().Export(40_000)!;
+        var parse = ParseFile.Import(text);
+        var head = HeadOf(text)!;
+
+        Assert.Equal("Hasaya", head.Owner);
+        Assert.Equal(parse.Session.StartedAt, head.StartedAt);
+        Assert.Equal(parse.Session.PausedAt, head.PausedAt);
+        Assert.Equal(parse.Session.Elapsed(parse.Session.PausedAt), head.Length);
+        Assert.Equal(parse.Source.Roster.Kinds.Count(k => k.Value == "player"), head.Party);
+        // With a byte order mark, as an editor may save it.
+        Assert.Equal(head, HeadOf("﻿" + text));
+    }
+
+    [Fact]
+    public void A_saved_parses_head_is_read_from_its_first_kilobytes()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Parses", "MNK.zerg");
+        var parse = ParseFile.Import(File.ReadAllText(path));
+        var head = ParseFile.Head(path)!;
+
+        Assert.Equal("Hasaya", head.Owner);
+        Assert.Equal(3_336_000, head.Length);
+        Assert.Equal(parse.Session.StartedAt, head.StartedAt);
+        Assert.Equal(parse.Source.Roster.Kinds.Count(k => k.Value == "player"), head.Party);
+    }
+
+    [Fact]
+    public void Anything_but_a_parse_this_Zerg_opens_has_no_head()
+    {
+        var text = Paused().Export(40_000)!;
+        var doc = JsonNode.Parse(text)!.AsObject();
+
+        Assert.Null(HeadOf(""));
+        Assert.Null(HeadOf("not json"));
+        Assert.Null(HeadOf("{\"kind\":\"meta\",\"t\":40,\"version\":\"2.0.0\"}\n{\"kind\":\"job\",\"t\":100,\"actor\":\"A\"}\n"));
+        // Cut short before its records begin.
+        Assert.Null(HeadOf(text[..text.IndexOf("\"jobs\"", StringComparison.Ordinal)]));
+        // Another version's.
+        doc["version"] = 1;
+        Assert.Null(HeadOf(doc.ToJsonString()));
+        doc["version"] = 3;
+        Assert.Null(HeadOf(doc.ToJsonString()));
+        doc["version"] = 2;
+        Assert.NotNull(HeadOf(doc.ToJsonString()));
+        // A clock still running is no parse Zerg wrote.
+        doc["session"]!["pausedAt"] = null;
+        Assert.Null(HeadOf(doc.ToJsonString()));
+        // A head longer than any Zerg writes.
+        var padded = JsonNode.Parse(text)!.AsObject();
+        padded["file"] = new string('x', ParseFile.HeadReach);
+        Assert.Null(HeadOf(padded.ToJsonString()));
+        Assert.Null(ParseFile.Head(Path.Combine(Path.GetTempPath(), "zerg-tests", "gone.zerg")));
     }
 }

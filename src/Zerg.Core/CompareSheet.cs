@@ -319,6 +319,21 @@ public sealed class CompareSheet
     static double Share(double? v, double max) =>
         v is double x && x > 0 && double.IsFinite(x) && max > 0 ? Math.Clamp(x / max, 0.005, 1) : 0;
 
+    /// <summary>
+    /// What the lines at one level are shaded out of: the largest of B's
+    /// figures, the run the bands are drawn for; only with B's all nothing,
+    /// A's (so a table of A alone still has its shades). A line in A only
+    /// never sets B's scale: its A figure is a tick, clamped at the end.
+    /// </summary>
+    static double Leader<T>(IEnumerable<T> rows, Func<T, double?> a, Func<T, double?> b)
+    {
+        double most = 0;
+        foreach (var r in rows) most = Math.Max(most, b(r) is double x && double.IsFinite(x) ? x : 0);
+        if (most > 0) return most;
+        foreach (var r in rows) most = Math.Max(most, a(r) is double x && double.IsFinite(x) ? x : 0);
+        return most;
+    }
+
     // ------------------------------------------------------------- columns
 
     /// <summary>How a column's change is said and which way is better.</summary>
@@ -508,14 +523,14 @@ public sealed class CompareSheet
             TypeList = DamageTypes.Sorted(byType.Keys).Select(k => byType[k]).ToList(),
             DamageBand = DamageBandOf(ma, mb, isolated, isolatedTypes),
             HealBand = HealBandOf(ma, mb, names),
-            DamagePace = Compare.Pace(ma, mb),
-            HealPace = Compare.Pace(ma, mb, healing: true),
+            DamagePace = Compare.Pace(ma, mb, zoom: o.Range),
+            HealPace = Compare.Pace(ma, mb, healing: true, zoom: o.Range),
             Characters = characters,
             Party = PartyOf(ma, mb, rates),
             Healers = healers,
             HealParty = HealPartyOf(ma, mb),
-            Actions = d.Rows.Select(r => ActionsOf(r, ma, mb, names)).ToList(),
-            Heals = d.Heals.Select(r => HealsOf(r, ma, mb, names)).ToList(),
+            Actions = d.Rows.Select(r => ActionsOf(r, ma, mb, names, Leader(d.Rows, x => x.A?.Total, x => x.B?.Total))).ToList(),
+            Heals = d.Heals.Select(r => HealsOf(r, ma, mb, names, Leader(d.Heals, x => x.A?.Total, x => x.B?.Total))).ToList(),
             HealSpells = PartLines(Compare.Parts(ma.Heal.Spells, mb.Heal.Spells), n => n, ma, mb),
             HealTargets = PartLines(Compare.Parts(ma.Heal.Targets, mb.Heal.Targets), names.Draw, ma, mb),
             TargetLines = TotalLines(d.Targets, n => n.Length > 0 ? n : Dash, FilterSpecs, ma.Targets.Values.Sum(),
@@ -661,14 +676,18 @@ public sealed class CompareSheet
         var ga = A.Present ? Zerg.Core.TargetGroups.Of(A.Rows, null, null, A.OnlyTypes).ToDictionary(g => g.Name, StringComparer.Ordinal) : [];
         var gb = B.Present ? Zerg.Core.TargetGroups.Of(B.Rows, null, null, B.OnlyTypes).ToDictionary(g => g.Name, StringComparer.Ordinal) : [];
         var keys = gb.Keys.Concat(ga.Keys.Where(k => !gb.ContainsKey(k))).ToList();
+        // A target's heading is shaded to what it took out of what the target
+        // that took most took; the characters under it out of its leader.
+        double heads = Leader(keys, k => ga.GetValueOrDefault(k)?.Total, k => gb.GetValueOrDefault(k)?.Total);
         var groups = new List<CompareGroup>();
         foreach (var name in keys)
         {
             ga.TryGetValue(name, out var a);
             gb.TryGetValue(name, out var b);
-            double leader = (b ?? a)!.Characters.Select(c => c.Total).DefaultIfEmpty(0).Max();
             var ca = a?.Characters.ToDictionary(c => c.Name, StringComparer.Ordinal) ?? [];
             var cb = b?.Characters.ToDictionary(c => c.Name, StringComparer.Ordinal) ?? [];
+            double leader = Leader(cb.Keys.Concat(ca.Keys).Distinct(), k => ca.GetValueOrDefault(k)?.Total,
+                                   k => cb.GetValueOrDefault(k)?.Total);
             var lines = new List<CompareLine>();
             foreach (var who in cb.Keys.Concat(ca.Keys.Where(k => !cb.ContainsKey(k))))
             {
@@ -686,23 +705,28 @@ public sealed class CompareSheet
             {
                 ["damage"] = Cell.Of(A.Present ? a?.Total ?? 0 : null, B.Present ? b?.Total ?? 0 : null, Whole, ChangeKind.Percent, 1),
             };
-            groups.Add(new CompareGroup(new CompareLine(name, name, SideOf(a != null, b != null), "", "", "", 0, 0, 0, head), lines));
+            groups.Add(new CompareGroup(new CompareLine(name, name, SideOf(a != null, b != null), "", "", "", 0,
+                                                        Share(b?.Total, heads), Share(a?.Total, heads), head), lines));
         }
         return groups;
     }
 
     // ------------------------------------------------------------- actions
 
-    static CompareGroup ActionsOf(Pair<ActorTotals> r, Measurement ma, Measurement mb, Naming names)
+    /// <summary>A character's heading in Actions, shaded to their damage out
+    /// of <paramref name="heads"/> (the leader's, as in Overview), and their
+    /// actions under it, each out of their largest action's.</summary>
+    static CompareGroup ActionsOf(Pair<ActorTotals> r, Measurement ma, Measurement mb, Naming names, double heads)
     {
-        double leader = 0;
-        foreach (var x in Compare.Actions(r)) leader = Math.Max(leader, x.B?.Total ?? x.A?.Total ?? 0);
-        var lines = Compare.Actions(r).Select(x => ActionLine(x, ma, mb, r.A?.Total, r.B?.Total, leader)).ToList();
+        var actions = Compare.Actions(r);
+        double leader = Leader(actions, x => x.A?.Total, x => x.B?.Total);
+        var lines = actions.Select(x => ActionLine(x, ma, mb, r.A?.Total, r.B?.Total, leader)).ToList();
         var head = new Dictionary<string, Cell>(StringComparer.Ordinal)
         {
             ["total"] = Cell.Of(ma.Present ? r.A?.Total ?? 0 : null, mb.Present ? r.B?.Total ?? 0 : null, Whole, ChangeKind.Percent, 1),
         };
-        return new CompareGroup(Line(names, r.Key, SideOf(r.A != null, r.B != null), 0, 0, head), lines);
+        return new CompareGroup(Line(names, r.Key, SideOf(r.A != null, r.B != null), Share(r.B?.Total, heads),
+                                     Share(r.A?.Total, heads), head), lines);
     }
 
     static CompareLine ActionLine(Pair<ActionTotals> x, Measurement ma, Measurement mb, double? wholeA, double? wholeB, double leader)
@@ -881,10 +905,10 @@ public sealed class CompareSheet
         _ => null,
     };
 
-    static CompareGroup HealsOf(Pair<HealerTotals> r, Measurement ma, Measurement mb, Naming names)
+    static CompareGroup HealsOf(Pair<HealerTotals> r, Measurement ma, Measurement mb, Naming names, double heads)
     {
         var pairs = Compare.HealActions(r);
-        double leader = pairs.Select(x => x.B?.Total ?? x.A?.Total ?? 0).DefaultIfEmpty(0).Max();
+        double leader = Leader(pairs, x => x.A?.Total, x => x.B?.Total);
         var lines = pairs.Select(x =>
         {
             var cells = Cells(HealSpecs, c => ma.Present ? HealFigure(c, x.A) : null, c => mb.Present ? HealFigure(c, x.B) : null);
@@ -910,7 +934,8 @@ public sealed class CompareSheet
             if (s.Key is "mp" or "perMp" or "overcure" or "overcurePct")
                 head[s.Key] = Cell.Of(ma.Present ? Whose(s.Key, r.A) : null, mb.Present ? Whose(s.Key, r.B) : null,
                                       s.Format, s.Kind, s.Good);
-        return new CompareGroup(Line(names, r.Key, SideOf(r.A != null, r.B != null), 0, 0, head), lines);
+        return new CompareGroup(Line(names, r.Key, SideOf(r.A != null, r.B != null), Share(r.B?.Total, heads),
+                                     Share(r.A?.Total, heads), head), lines);
     }
 
     /// <summary>The party's healing by spell or by person healed, a heal's

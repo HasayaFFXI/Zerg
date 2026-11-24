@@ -26,6 +26,27 @@ public sealed class ColumnsKept
     }
 }
 
+/// <summary>What a Timeline plots (<see cref="Settings.Timelines"/>).</summary>
+public sealed class TimelineKept
+{
+    /// <summary>Its lanes, top first, each a stat's key (<c>Zerg.Core/Plot</c>'s
+    /// <c>PlotStat</c>). A key the section has not got is let go.</summary>
+    public List<string> Lanes { get; set; } = [];
+
+    /// <summary>Whose lines: "Characters", "Party", or (Healing) "Targets".</summary>
+    public string Lines { get; set; } = "Characters";
+
+    /// <summary>The window rates and ratios are read over, in seconds; 0 is to date.</summary>
+    public int Window { get; set; } = 30;
+
+    internal TimelineKept Normal()
+    {
+        Lanes = Lanes?.Where(k => k is not null).ToList() ?? [];
+        Lines ??= "Characters";
+        return this;
+    }
+}
+
 /// <summary>
 /// Everything Zerg remembers between runs, in
 /// %LOCALAPPDATA%\VibeXI\zerg\settings.json. Best effort both ways: a missing
@@ -64,8 +85,21 @@ public sealed class Settings
     /// <summary>Compare's cumulative chart: "Both" lines, or the "Gap" between them.</summary>
     public string ComparePace { get; set; } = "Both";
 
-    /// <summary>The parses Compare last opened, newest first, at most five.</summary>
-    public List<string> CompareRecent { get; set; } = [];
+    /// <summary>The parses Compare last opened, from before there was one list
+    /// for the View page and Compare alike. Read once into
+    /// <see cref="RecentParses"/>, then no longer written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? CompareRecent { get; set; }
+
+    /// <summary>The parses last opened (anywhere: the View page, Explorer,
+    /// Compare) or exported, whole paths, newest first, at most
+    /// <see cref="RecentParsesKept"/>. The View page lists the newest that
+    /// are still there, Compare's picker the first few; one gone is passed
+    /// over, not forgotten, until newer ones push it off the end.</summary>
+    public List<string> RecentParses { get; set; } = [];
+
+    /// <summary>How many <see cref="RecentParses"/> are kept.</summary>
+    public const int RecentParsesKept = 12;
 
     /// <summary>Which side of the two runs Compare shows: "Damage" or "Healing".
     /// The runs themselves are not kept: a parse is a megabyte or two.</summary>
@@ -81,6 +115,19 @@ public sealed class Settings
 
     /// <summary>The cumulative chart folds everyone under 5% into one line.</summary>
     public bool GroupSmallLines { get; set; } = true;
+
+    /// <summary>
+    /// What each Timeline plots where the player has changed it, by its
+    /// pane's key ("line", "hline"): its lanes, whose lines, and the window
+    /// rates and ratios are read over. A Timeline not here is as installed,
+    /// the running total per character.
+    /// </summary>
+    public Dictionary<string, TimelineKept> Timelines { get; set; } = [];
+
+    /// <summary>A floating Timeline's own lanes, at most two, where they
+    /// were changed on the panel; a Timeline not here floats with the
+    /// docked one's first two.</summary>
+    public Dictionary<string, TimelineKept> PanelTimelines { get; set; } = [];
 
     /// <summary>How the Heals table lists the heals: "Spell", as installed
     /// (each character, their heals, the people each reached), "Caster"
@@ -131,16 +178,18 @@ public sealed class Settings
     public Dictionary<string, ColumnsKept> PanelColumns { get; set; } = [];
 
     /// <summary>A character's row is shaded in their colour to the length of
-    /// their share: in the two per-character tables, on their heading in the
-    /// Actions and Heals tables. On as installed. Off, the row is plain and a
-    /// small bar stands beside the share's figure. A file from before the
-    /// key existed has none and gets the installed look.</summary>
+    /// their share, wherever a character has a row or a heading, Compare's
+    /// tables included. On as installed. Off, the row is plain and a small
+    /// bar stands beside the share's figure. A file from before the key
+    /// existed has none and gets the installed look.</summary>
     public bool ShadeCharacters { get; set; } = true;
 
-    /// <summary>The rows under a character (an action, a heal) are shaded
-    /// to their share, without a colour. Off as installed: the share is a
-    /// small bar beside its figure.</summary>
-    public bool ShadeActions { get; set; }
+    /// <summary>Every other row (a target, an action, a heal, a fight, a
+    /// damage type) is shaded to its share in the neutral slate. On as
+    /// installed. This key replaced <c>shadeActions</c> (off as installed,
+    /// and the rows under a character only), which is no longer read, so
+    /// every file starts with the neutral shades on.</summary>
+    public bool ShadeNeutral { get; set; } = true;
 
     /// <summary>The low accuracy mark's threshold, in percent: Accuracy,
     /// Ranged Acc, WS Acc, Pet Acc and By target's Acc under it are marked in red, more
@@ -330,7 +379,10 @@ public sealed class Settings
         }
         CompareOverviewBy ??= installed.CompareOverviewBy;
         ComparePace ??= installed.ComparePace;
-        CompareRecent = CompareRecent?.Where(n => n is not null).Take(5).ToList() ?? [];
+        RecentParses = [.. (RecentParses ?? []).Concat(CompareRecent ?? [])
+                           .Where(n => !string.IsNullOrWhiteSpace(n))
+                           .Distinct(StringComparer.OrdinalIgnoreCase).Take(RecentParsesKept)];
+        CompareRecent = null;
         CompareMode ??= installed.CompareMode;
         ClickThroughKey ??= installed.ClickThroughKey;
         OpenPanels = OpenPanels?.Where(n => n is not null).ToList() ?? [];
@@ -339,6 +391,8 @@ public sealed class Settings
         PanelColumns = PanelColumns?.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value.Normal()) ?? [];
         PanelOpacities ??= [];
         Sorts = Sorts?.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value) ?? [];
+        Timelines = Timelines?.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value.Normal()) ?? [];
+        PanelTimelines = PanelTimelines?.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value.Normal()) ?? [];
         Windows = Windows?.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value) ?? [];
         return this;
     }

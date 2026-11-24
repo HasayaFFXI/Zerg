@@ -83,8 +83,32 @@ Three kinds of line are not rows, and `EventReader` files each elsewhere:
 
   - Written on change, not on a timer, so `EventReader.Reset` keeps the
     roster. A cleared job map would stay empty until somebody changed job.
-  - Last write wins (a second job line is a real change). Spawn kinds are the
-    opposite, first answer wins, because a spawn kind cannot change.
+  - Every line is kept with its time (a second job line is a real change),
+    and **a character's job is the one held when what is on screen
+    began**: the last line at or before the session's zero, or before the
+    start of a range picked on the Timeline (`Roster.At`, set by the
+    `Tracker`). The addon goes on writing job lines after Pause, and a job
+    changed after the fight, or between a replay's range and the end of the
+    file, is not what they fought as. A member whose first line comes after
+    that moment (they joined) has their first. With no clock started (idle,
+    armed), the newest. Spawn kinds are the opposite, first answer wins,
+    because a spawn kind cannot change.
+  - **A job changed inside the stretch is marked, not drawn**: "BRD/THF*",
+    the Job cell's tooltip listing each job changed to and when, on the
+    session clock. A main or a sub job changing is a switch (the label
+    names both); a level alone is not. The stretch is the range, or the
+    whole session (to its end, or to now while it runs). The Job column,
+    the colours and the names in place of names are one answer each, so
+    the one held at the start stands for the rest.
+  - **A range moves the jobs, colours and hidden names with it.** The range
+    is the one picked on the Timelines (one for Damage and Healing),
+    measured as the figures' range is, from its first row
+    (`Tracker.Count`'s `jobs`). A character is one colour in the whole
+    window, its uncut Timeline included.
+  - An export keeps the line held at its zero and every later one up to its
+    end, each with its `t`, so a range cut from it later finds the job held
+    at its own start. A parse's job line with no `t` (exported before times
+    were kept) is read as written before everything.
   - The `sub` trio is left out when there is no sub job.
   - It also marks the name as one of ours. For a member who never acts it is
     the only evidence there is.
@@ -403,6 +427,10 @@ Every number is measured from the session's zero, and there is no other clock
   by Start.
 - **Start during a session re-arms**, and drops the rows read so far while
   keeping the read offset, the roster, the colour slots and the filters.
+- **While armed, Start is held off.** Nothing has been counted, so pressing
+  it again would only move the arming to now, which no player would notice;
+  an enabled button that does nothing reads as broken. Cancel calls an
+  arming off.
 - **Over a started session, Start asks first**, in the pair itself and in no
   window: Start reads Confirm and the second button Cancel, on the main bar,
   every panel bar and the tray menu at once (`Tracker.First`). Start sits
@@ -435,12 +463,17 @@ The Target button counts only the damage dealt to the targets picked
   with the kills in brackets. One of them is one fight (below).
 - **One fight can be isolated too**, from the Battle Log: the rows of
   that one life of that one monster (`Fight.Holds`), "Damage to Tiger
-  [00B]". It takes the same rates away. Beside picked targets it adds to
+  [00B]". It takes the same rates away, and picks the fight's span as
+  the Timelines' range (see "A range on the Timeline"). Beside picked targets it adds to
   them: a row of either counts, so Mandragora and one Tiger fight are
   "Damage to 2 targets", every Mandragora and that one Tiger.
-- **Several can be picked**, and the list they are picked from is
-  alphabetical (`Targets.Sorted`), whatever their case. Not by damage: a list
-  in that order moves under the pointer while a session counts.
+- **Several can be picked**, and the list they are picked from is largest
+  first (`Targets.Menu`), two that took the same by name, whatever their
+  case; over Compare's two runs, by run B's. The list is ranked as it
+  opens and holds that order while it is open, a target first hit
+  meanwhile coming at the end: a list ranked on every count would move
+  under the pointer while a session counts. Every filter's menu goes so,
+  the Healing section's by what was healed.
 - **The Damage section's By target table picks as well**, and is the same
   filter's: a row pressed is that target's line of the menu chosen. It
   lists the same targets with the same figures, largest first
@@ -466,8 +499,10 @@ The Target button counts only the damage dealt to the targets picked
   alone isolated, folded the same way. A heading's Share is its share
   of what every target took; a character's is their share of what that
   target took, from everyone, isolated or not, so the rows under a
-  target add to 100% and the row is shaded to their damage out of that
-  target's leader's. It lists every target and every character whatever
+  target add to 100% and the row is shaded in their colour to their
+  damage out of that target's leader's. The heading is shaded in the
+  slate to what the target took out of what the target that took most
+  took. It lists every target and every character whatever
   is isolated, as By target and By character do; those none of which
   counts are dimmed. There is no DPS (a target's damage over the session
   clock is no rate anybody dealt, as below) and no deaths (a death is at
@@ -477,8 +512,8 @@ The Target button counts only the damage dealt to the targets picked
   pressed to show or put away their targets, and each target's row is
   their row with that target alone isolated. Its Share is that
   target's share of the character's damage, so the rows under a heading
-  add to 100%, and it is shaded in their colour to that target out of
-  their largest. No DPS or deaths there either. Every heading starts
+  add to 100%, and it is shaded in the slate (it is a target, not them)
+  to that target out of their largest. No DPS or deaths there either. Every heading starts
   folded, in both tabs; what is open is not saved.
 - **The Overview's boxes set the character and target filters, and
   nothing else** (`OverviewTicks`). There is no third filter: "Hasaya at
@@ -570,8 +605,11 @@ who landed the killing blow is not shown.
   code is only shown.
 - **A row or death line without an id is no fight's**: it is matched by
   id alone, never by name. Its damage still counts everywhere else.
-- **Kill time is the first party row at it to its death line**, of the
-  wall clock. The death line comes about a second after the killing blow;
+- **Kill time is the party's first damage to it to its death line**, of
+  the wall clock. Misses and hits for nothing before the first damage are
+  no start: a pull opened by a miss would otherwise count the time it took
+  to land a blow (in one parse, 91 seconds); with no damage at all, its
+  first row. Its first row is still where its rows start (`Fight.Holds`). The death line comes about a second after the killing blow;
   it is the only end the file states. A fight's DPS is its damage over its
   kill time: a clock that is the fight's own.
 - **A kill is in the session when its killing blow is**: the last party
@@ -604,8 +642,8 @@ The Type button, beside the Target button over the Damage section and in
 Compare, counts only the damage of the types picked (`DamageTypes`, and one
 more line of `Counting.Counted`); in both, the rows of the By damage type
 table pick as well. It is the targets' rule along another cut, and what is
-said above of picking holds here: several, alphabetical by what each is
-called, a list that names them all, kept and emptied with the targets. The Damage section's table lists the types in the order Compare's
+said above of picking holds here: several, largest first, held while the
+list is open, a list that names them all, kept and emptied with the targets. The Damage section's table lists the types in the order Compare's
 has always had them (`DamageTypes.Listed`: melee, weaponskills,
 skillchains, magic, ...), not by size: they are the same few in every
 fight, and are found where they always are.
@@ -1036,21 +1074,23 @@ An addon event file read whole, cropped to a range and exported (`Replay`,
 
 ## A range on the Timeline
 
-A stretch of the session dragged across a section's Timeline (its
-cumulative chart), and that section counted over it alone (`ClockRange`,
-`Tracker.Count`'s `range` and `healRange`).
+A stretch of the session dragged across either section's Timeline (its
+cumulative chart), and both sections counted over it alone (`ClockRange`,
+`Tracker.Count`'s `range` and `healRange`, which Zerg gives the same range).
 
-- **Each section has its own.** The Damage section's range cuts its damage,
-  kills, deaths and delay, and nothing of healing; the Healing section's
-  cuts heals and support, and nothing of damage. The Kills / Deaths cell is
-  in both bands, and is of the range of the section on screen. Each View tab
-  has its own pair, kept with its filters. Never saved. Compare has one of
-  its own, which cuts both its runs (see "Compare").
+- **One range for Damage and Healing.** Picked on either Timeline, it stands
+  on the other: damage, kills, deaths and delay, heals and support are all
+  cut to it, so what the healers did is read over the same stretch as what
+  the party dealt, and switching side keeps the stretch being looked at.
+  Reset range, or a click outside it, on either Timeline lets it go for
+  both. The bands' clocks read the same. Each View tab has its own, kept
+  with its filters. Never saved. Compare has one of its own, which cuts
+  both its runs (see "Compare").
 - **Measured as a replay's range is**: its clock runs from the first row the
   session counts at or after its start to the last at or before its end
   (`ClockRange.Measure`), so the quiet either side of a drag is no time
   anyone fought and no rate is divided by it. A row at either end is in it.
-  Every DPS and HPS of that section is over that clock, which time does not
+  Every DPS and HPS is over that clock, which time does not
   move, so it stands still on the beat while the session runs on.
 - **Asked over everyone.** The ends are of every row the session counts,
   whoever is isolated, as the session's zero is; skillchains as the switch
@@ -1062,11 +1102,39 @@ cumulative chart), and that section counted over it alone (`ClockRange`,
   time in the Battle Log or a drill-down is the time on the Timeline above.
   A kill is in a range when its killing blow is, a death when its time is,
   a delay sample when both its rounds are.
-- **The Timeline stays whole**: every line, kill and death of the session,
-  the range lit over them, so another can be picked from them. Its lines
-  are the characters of the whole session, not of the range.
+- **The Timeline zooms into it**, once it is let go: the range and a tenth
+  of its length either side, cut at the session's ends (`Zoom.View`), so
+  there is a margin to click to let it go, and the time axis is that
+  stretch's. Its value axes are of what is drawn there (an amount still
+  from zero, a ratio fitted), and a line's marker and name are where it
+  leaves the view, with its value there. The lines are still the whole
+  session's (running totals from its zero, its characters, not the
+  range's), on a grid made finer for the view (`Zoom.Points`: the view gets
+  as many points as a whole Timeline, a second apart at the finest, at
+  most 6,000 over the session), so a short range is drawn as closely as a
+  long session. While a drag is under way the view stands, so the clock
+  under the pointer never moves; an edge dragged into the margin and let
+  go zooms out to hold it. Both Timelines zoom to it. A floating Timeline
+  zooms with the range, though it cannot pick one. A replay's range strip does not zoom:
+  it is the whole file, to crop from.
 - **It goes with its session.** A Start, a new event file or a replay's range
-  moved makes another clock, and the ranges on the old one go.
+  moved makes another clock, and the range on the old one goes.
+- **A kill pressed in the Battle Log picks its fight's span** as the
+  range (`Fight.Span`), beside isolating the fight, so the Timeline zooms to
+  it with the same margins: from the party's first damage to it inside the
+  session (a miss or a hit for nothing before it is no start; with no
+  damage at all, its first row) to its killing blow, the kill's time in the Battle Log and its
+  mark on the Timeline, so the range's edge stands on the mark (a one-hit
+  kill, whose first damage is its killing blow, runs to its death line, so it
+  has a length); measured as any range is. It replaces a
+  range already picked. While the range is still that span the Battle Log
+  lists every kill of the session, not only the range's, so another can be
+  pressed; that one's span replaces it, and the fight let go (pressed
+  again, or Clear) takes its range with it. A range dragged since is the
+  player's: it cuts the list as ever and stays when the fight goes. A kill
+  no party row reached in the session has no span and picks no range.
+  The range being both sections', the Healing section is read over that
+  fight's span too (the fight isolates no heal: only its stretch).
 - **Export is not cut by it**: a parse is the session's, or a replay's range.
   **Export range**, in the Timeline's heading, saves the range alone, cut as
   a replay's range is (`Tracker.ExportRange`): the parse starts at the first
@@ -1075,7 +1143,7 @@ cumulative chart), and that section counted over it alone (`ClockRange`,
   kills and deaths too) whatever is isolated, so it opens reading what the
   range read. A range is in the past, so it can be saved while the session
   still runs; a range with no row in it saves nothing.
-- **Counted as it is dragged**, as a replay's range is: the section is
+- **Counted as it is dragged**, as a replay's range is: both sections are
   counted again at most every 250 ms while the drag goes on, and once more
   when it is let go. Esc, or the pointer taken away mid-drag, puts back the
   range there was before it.
@@ -1085,6 +1153,73 @@ cumulative chart), and that section counted over it alone (`ClockRange`,
   a new one there instead). A click outside the range, not a drag, lets it go; Reset
   range does too. A replay's range strip is the same: a click outside its
   range gives the whole file back.
+
+## Plotting a stat over the Timeline
+
+Each section's Timeline plots up to three stats, each in a lane of its own,
+one over the other on the one clock (`PlotStat`, `Plot`, `TimelinePlot`).
+The Plot button in its heading picks them; installed, it is the running
+total alone, as it always was.
+
+- **Drawn from the rows the Timeline is drawn from**: counted, credited, on
+  the session clock, whatever is isolated already cut, the range not (the
+  Timeline stays whole). So every lane is cut by the filters as the running
+  total is, and a range dragged on any lane is the Timelines' range.
+- **One grid** (`TimeGrid`): bins of a whole second at least, no more than
+  400 of them, from the session's zero; while the session runs, one more
+  sample at the clock. Every line of every lane is on it, so one crosshair
+  reads every lane at one instant. A stat is counted into each bin (a
+  `Tally`: what is added up, what it is over, how many events) and made a
+  line from the bins (`Plot.Line`).
+- **Each stat is counted by the rule its column is**, so a line read to date
+  ends on the table's figure (`PlotTests` checks it on a real parse):
+  totals and rates add the rows as the running total does, a use that
+  reached three targets adding what it dealt each; Accuracy, Crit %,
+  Ranged accuracy, Ranged crit %, WS accuracy and WS average fold uses first
+  (`Counting.Collapse`) and leave out a pet's rows, as the per-character
+  table's split columns do; healing stats count a cast once per line
+  however many it reached, its MP once a caster's or shared evenly among
+  everyone it reached on a person's line, HP/MP over the heals that cost
+  MP, as "MP Spent and HP/MP" says.
+- **How each runs over time.** A total runs up from zero. A rate (DPS, HPS,
+  casts a minute) and a ratio (accuracy, an average, HP/MP, overcure %) are
+  read either to date or over a trailing window of 10, 30 or 60 seconds
+  (one window for the whole chart, 30 s installed): a window shows how the
+  fight is going now, which the to-date figure hides once a session is
+  long. A window is never narrower than a bin. Each one (Weaponskills,
+  Heals) is a dot per bin at the bin's average: a weaponskill is an event,
+  not a run.
+- **No rate to date for the first ten seconds** (or the first half of a
+  shorter session): one early hit over a second of clock is no rate anyone
+  fought at, and the axis would be scaled to it.
+- **A ratio needs enough events, or the pen lifts.** Accuracy and Crit %
+  need 8 swings, ranged 4, WS accuracy 2, Overcure % 3; under that the line
+  stops, so a window between pulls says nothing instead of 0% or 100%. A
+  rate over a window with no rows in it is 0: nobody dealt damage.
+- **Overcure and Overcure % are estimates** and say so: each cure is
+  measured against the caster's base learned over the whole session
+  ("Overcure"), so a live line can shift as a whole when a base is learned.
+- **Kills are the party's**, whatever the lines are: one line, counted at
+  each killing blow.
+- **Whose lines.** Per character (per healer on the Healing Timeline), per
+  person healed (Healing), or the party's one line, the sums of everyone's
+  counts, so the party's accuracy is over everyone's swings, never an
+  average of the lines. Group under 5% stands one line for the small
+  characters in every lane, counted from their summed counts.
+- **Each lane has its own value axis.** An amount or a rate runs from zero;
+  a ratio is fitted to its spread, from a round gridline under its least
+  to one over its most, the lowest labelled so the fit is never hidden.
+  Lanes share the time axis, the crosshair and the range.
+- **Lanes are never squeezed**: the first stands one and a half times as
+  tall as the others, each at least 60 units; a lane the pane has no room
+  for is put aside, and the button says how many ("2 lanes +1"). The
+  hover card is a table, a column per lane, its rows in the order of the
+  lane under the pointer; a lane with nothing at that instant prints a dash.
+- **Saved per Timeline** (`settings.timelines`), lanes, lines and window. A
+  floating Timeline plots the docked one's first two lanes until its own
+  Plot glyph changes them (`settings.panelTimelines`); then they are its
+  own, until "Follow the main window's Timeline". Compare's Timeline is
+  unchanged.
 
 ## Two actions side by side
 
@@ -1123,6 +1258,17 @@ cumulative chart), and that section counted over it alone (`ClockRange`,
 Two runs, A (by default "Previous Run") and B ("This Run"), measured by
 the one pipeline (`Compare.Measure`) and set side by side (`CompareSheet`).
 
+- **Nothing is shown until both sides hold a run** (`CompareViewModel.Ready`).
+  B alone used to be shown with A's figures as dashes: half a comparison,
+  which is a parse, and View shows parses. Until then the section is the
+  Compare page: the two sides and the runs to fill them, the live session
+  (once its clock has started), the open View tabs and the parses opened
+  or exported lately, plus a drop or Browse for any other. Pressing a run
+  fills the next empty side, B first for the live session (it is the run
+  set against another), A first for anything else; a line's A or B puts
+  it in that side. A run in a side is still offered to the other, so a
+  run can be set against itself, one character against the party.
+  Recent event files are not offered: a drop or Browse replays one.
 - **Every change is against A's final, whole-run figures**: B − A, a
   percentage over A. A live run is measured again each second; its figures
   are its averages so far, against the other run's final ones.
@@ -1164,7 +1310,9 @@ the one pipeline (`Compare.Measure`) and set side by side (`CompareSheet`).
   changes which figures are shown, not the stretch they are of. Its
   kills, deaths, heals and delay go by the live range's rules; a kill's
   rate and healing in the Battle Log are its whole fight's, as its length
-  is. The lines, kills and deaths on the chart stay whole. The band's
+  is. The lines, kills and deaths on the chart are the whole runs', and
+  both views (the running totals and Gap) zoom into the range as a
+  section's Timeline does, the Gap's scale of the gap in view. The band's
   Length is then called Range. It goes when a side takes another run (the
   clock it was picked on is gone), not on a swap or a live side's
   recount. No Export range: a range of two runs is no one parse. Never
@@ -1201,8 +1349,9 @@ the one pipeline (`Compare.Measure`) and set side by side (`CompareSheet`).
   compared as a whole.
 - **Support is not compared.** Buffs and enfeebles have no figure that is
   better or worse in itself.
-- **Run names are the session's.** Renamed in place (the name field, ✎ or
-  F2), used everywhere a run is named, never saved.
+- **Run names are the session's.** Renamed in place on the side's chip or
+  the Compare page's slot (✎ or F2), used everywhere a run is named, never
+  saved.
 
 ## Distribution columns
 
@@ -1247,6 +1396,32 @@ it, in its pop-out too. What is counted never changes, only the columns.
   name and job beside it as text.
 - **Two characters on one job are shaded** (`Shades.Step`), ordered by colour
   slot so a shade is stable all session.
+- **A table's row is shaded to its share, the same way in every table.**
+  The shade's length is the row's damage (or healing) out of the largest
+  among the rows at its own level: the characters of a table, the
+  targets under one character, the actions under one heading, the
+  kills of the Battle Log. The longest is the row's whole width, so the
+  differences between rows are as large as they can be drawn; the Share
+  figure beside it is the share of the whole. A row that is a character
+  (a caster, a person healed, a character under a target) is shaded in
+  their colour; any other (a target, an action, a heal, a fight, a damage
+  type) in a neutral slate no job is. Two switches on the Settings page
+  turn the two kinds off separately; off, a small bar beside the share
+  stands for the shade. The colour is the row's subject, not its parent:
+  the targets under a character are slate, the people under a healer are
+  in their own colours. The Battle Log is shaded by damage too, not by
+  kill time: every table answers "how much", and the kill time is a
+  column beside it. Why one rule: a colour that meant "this character"
+  in one pane and "under this character" in the next could not be read
+  at a glance.
+- **A shade is as strong as leaves its figures legible** (`RowShade`):
+  the quieter ink at 4.5 to one (5.5 on the light theme), capped at 30%
+  (22%). The slate takes the cap. In Compare a row also carries the red
+  and green of its changes, so its shade, a character's colour or the
+  slate, is held to those as well (`RowShade.Changes`: 4.5 to one, never
+  over 26%), and comes out fainter than the same colour elsewhere. Run
+  B's colour is no longer a band behind Compare's rows: B is the run
+  every shade is B's figure of, A's is the tick.
 - **A live pair's sides are in characters' colours, Compare's in the
   runs'.** In a live drill-down A is its character's colour and B the
   other character's, unless the two are too close to tell apart (one

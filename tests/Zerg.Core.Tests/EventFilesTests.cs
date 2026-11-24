@@ -26,8 +26,12 @@ public class EventFilesTests
                                       "{\"kind\":\"job\",\"t\":100,\"actor\":\"A\"}\n" + "not json\n" +
                                       "{\"t\":105,\"kind\":\"melee\",\"actor\":\"A\"}\n" +
                                       "{\"t\":230,\"kind\":\"melee\",\"actor\":\"A\"}\n" + "{\"t\":231,\"ki");
-        Assert.Equal((100d, 230d), EventFiles.Times(path));
+        // A job line is written at login, before any fight, and is passed over too.
+        Assert.Equal((105d, 230d), EventFiles.Times(path));
         Assert.Equal((null, null), EventFiles.Times(t.Write("B.jsonl", "")));
+        // A login and nothing more: nothing to replay.
+        Assert.Equal((null, null), EventFiles.Times(t.Write("C.jsonl", "{\"kind\":\"meta\",\"t\":40,\"version\":\"2.0.0\"}\n" +
+                                                                       "{\"kind\":\"job\",\"t\":100,\"actor\":\"A\"}\n")));
         Assert.Equal((null, null), EventFiles.Times(Path.Combine(t.Dir, "gone.jsonl")));
     }
 

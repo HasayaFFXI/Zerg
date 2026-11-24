@@ -66,7 +66,9 @@
          caret that says which way it is; a target's heading is on the
          raised surface, its name stronger. A row under a heading stands in
          from it and is pressed to tick its box. Every row has a box first:
-         it isolates (HealerRow.Ticked). A caster has their swatch. -->
+         it isolates (HealerRow.Ticked). Every row is a character, a
+         caster or a person healed, with their swatch, and shaded in their
+         own colour. -->
     <DataTemplate x:Key="HealLine">
       <Button Style="{StaticResource CharacterPick}" Height="{StaticResource RowHeight}">
         <Grid>
@@ -94,7 +96,7 @@
               <TextBlock Text="{Binding Job}" Style="{StaticResource JobCell}" ToolTip="{Binding JobTip}"
                          Visibility="{Binding ShowJob, Converter={StaticResource Visible}}"/>
               <TextBlock Text="{Binding Healing}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
-              <v:SmallBar For="Character" Length="48" Value="{Binding Fraction}" Fill="{Binding Swatch}">
+              <v:SmallBar Length="48" Value="{Binding Fraction}" Fill="{Binding Swatch}">
                 <TextBlock Text="{Binding Share}" Style="{StaticResource Fig}"/>
               </v:SmallBar>
               <TextBlock Text="{Binding Hps}" Style="{StaticResource Cell}"/>
@@ -116,9 +118,6 @@
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding IsOwner}" Value="True">
           <Setter TargetName="Name" Property="FontWeight" Value="SemiBold"/>
-        </DataTrigger>
-        <DataTrigger Binding="{Binding IsTarget}" Value="True">
-          <Setter TargetName="Swatch" Property="Visibility" Value="Collapsed"/>
         </DataTrigger>
         <DataTrigger Binding="{Binding Nested}" Value="True">
           <Setter TargetName="NameCell" Property="Margin" Value="30,0,8,0"/>
@@ -153,7 +152,7 @@
   <v:Pane Title="Overview"
           Hint="Total healed since the session started, by caster or by target. Select a row to show what is under it: a caster's targets, or a target's casters. Tick a box to isolate: a caster or a target, or one caster at one target. Hover a column heading for how it is counted, and press one to sort by it."
           PopOutCommand="{Binding Panels[hbars].PopOutCommand}"
-          v:Shading.Characters="{Binding ShadeCharacters}">
+          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Neutral="{Binding ShadeNeutral}">
     <!-- The note and the Clear link are of the two filters the boxes set,
          the casters' and the targets' (HealOverviewNote); floating, the card
          is the casters' strip, and they are the casters'. -->
@@ -276,7 +275,7 @@
                   </DockPanel>
                   <Border/>
                   <TextBlock Text="{Binding Healing}" Style="{StaticResource StripCell}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold"/>
-                  <v:SmallBar For="Character" Length="36" Inset="8" Value="{Binding Fraction}" Fill="{Binding Edge}">
+                  <v:SmallBar Length="36" Inset="8" Value="{Binding Fraction}" Fill="{Binding Edge}">
                     <TextBlock Text="{Binding Share}" Style="{StaticResource StripCell}"/>
                   </v:SmallBar>
                   <TextBlock Text="{Binding Hps}" Style="{StaticResource StripCell}"/>
