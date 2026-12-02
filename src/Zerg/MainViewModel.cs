@@ -1017,17 +1017,12 @@ public sealed partial class MainViewModel : ObservableObject
     // ------------------------------------------------------- for Compare
 
     /// <summary>
-    /// The session, as the text of an exported parse, for Compare's Use
-    /// current; null before its clock has started. A copy: the session goes
+    /// The session as an opened parse would hold it, for Compare's live
+    /// side (<see cref="CompareSheet.Held"/>); null before its clock has
+    /// started. A copy, taken here where the session is fed: the session goes
     /// on being measured, and a running clock is frozen in the copy alone.
     /// </summary>
-    internal ParseText? Current()
-    {
-        var now = Session.Now();
-        return CompareSheet.Snapshot(live.Reader, live.Session, live.File, now) is { } text
-            ? new ParseText("Current session " + Format.Clock(now), Text: text)
-            : null;
-    }
+    internal ImportedParse? Current() => CompareSheet.Held(live.Reader, live.Session, live.File, Session.Now());
 
     // ------------------------------------------------- names and colours
 

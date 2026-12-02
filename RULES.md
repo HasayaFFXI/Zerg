@@ -459,7 +459,7 @@ The Target button counts only the damage dealt to the targets picked
 (`Targets`, and one line of `Counting.Counted`). None picked is every target.
 
 - **A target is its name.** Three Goblin Pathfinders are one target, as
-  they are one line of Compare's By target table, "Goblin Pathfinder (3)"
+  they are one line of the By target table, "Goblin Pathfinder (3)"
   with the kills in brackets. One of them is one fight (below).
 - **One fight can be isolated too**, from the Battle Log: the rows of
   that one life of that one monster (`Fight.Holds`), "Damage to Tiger
@@ -620,7 +620,11 @@ who landed the killing blow is not shown.
   row at it, the death line's own time is asked. An export writes a kill's
   line with its blow, after the end if that is where it fell.
 - **A fight's damage is what the characters who count dealt it**, as By
-  target's is.
+  target's is, over the whole fight, as its kill time is: blows before
+  the session's zero (a replay cropped mid-fight) or in a pause count
+  too, so its DPS is one clock's damage over that clock. An export keeps
+  only the rows in the session, so a fight cut by the session's edges
+  reads less damage and a shorter kill time in the parse made from it.
 - **A party death is in the session when its time is**, as a heal is: one
   after the last party damage row is after the end. While characters are
   isolated, the band counts their deaths alone; the Deaths column is each
@@ -640,15 +644,17 @@ who landed the killing blow is not shown.
 
 The Type button, beside the Target button over the Damage section and in
 Compare, counts only the damage of the types picked (`DamageTypes`, and one
-more line of `Counting.Counted`); in both, the rows of the By damage type
-table pick as well. It is the targets' rule along another cut, and what is
+more line of `Counting.Counted`); over the Damage section, the rows of the
+By damage type table pick as well (Compare has no such table: its Type
+button is the one way in). It is the targets' rule along another cut, and what is
 said above of picking holds here: several, largest first, held while the
-list is open, a list that names them all, kept and emptied with the targets. The Damage section's table lists the types in the order Compare's
-has always had them (`DamageTypes.Listed`: melee, weaponskills,
+list is open, a list that names them all, kept and emptied with the targets. The Damage section's table lists the types in the order they
+have always had (`DamageTypes.Listed`: melee, weaponskills,
 skillchains, magic, ...), not by size: they are the same few in every
 fight, and are found where they always are.
 
-- **A type is a line of Compare's By damage type table**, in both sections. A row's type is its
+- **A type is a line of the Damage section's By damage type table**, and
+  Compare's Type button cuts by the same lines. A row's type is its
   `kind`, but a pet's rows are the one type "Pet" whatever the pet did
   (`DamageTypes.Of`): the table has always summed them so, and a filter has
   to cut where the table does.
@@ -1255,8 +1261,12 @@ total alone, as it always was.
 
 ## Compare
 
-Two runs, A (by default "Previous Run") and B ("This Run"), measured by
-the one pipeline (`Compare.Measure`) and set side by side (`CompareSheet`).
+Two runs, A and B, measured by the one pipeline (`Compare.Measure`) and
+set side by side (`CompareSheet`). Each is named by the file it came from
+(a View tab's name, "Live session" for the live one; "Run A" / "Run B"
+while empty) unless renamed, and a rename goes with its run: a new run in
+the side is named by its own file again. Two runs of one name are told
+apart by their letter, "(A)" and "(B)".
 
 - **Nothing is shown until both sides hold a run** (`CompareViewModel.Ready`).
   B alone used to be shown with A's figures as dashes: half a comparison,
@@ -1274,7 +1284,8 @@ the one pipeline (`Compare.Measure`) and set side by side (`CompareSheet`).
   are its averages so far, against the other run's final ones.
 - **Colour says which way, nothing else** (`Change.Of`). Better is green,
   worse red, by the column's good way (`CompareSheet.Better`): more is
-  better, except Delay, kill time and Deaths, where less is. There is no
+  better, except Delay, kill time, Deaths and an action's misses, where
+  less is. There is no
   test of noise: a run of two kills is coloured as one of two hundred, and
   the figures beside the change say how much there is behind it.
 - **A change that prints as nothing is grey.** Which way it went is read
@@ -1282,10 +1293,13 @@ the one pipeline (`Compare.Measure`) and set side by side (`CompareSheet`).
   over two figures that read the same.
 - **Totals are coloured** (a party's damage, a character's): with the
   clock beside them, a bigger total is the run that did more.
-- **Never coloured**: counts (hits, casts, kills), Length, Max, and every
-  healing amount. A count's change is the run's length as much as its
-  play; a Max is one hit; how much healing a party needed is the
-  monsters', not the healers'. Their changes are printed, in grey.
+- **Never coloured**: counts (hits, casts, kills, Support's casts, hits
+  and misses), Length, Min, Max, Std dev, and every healing amount. A
+  count's change is the run's length as much as its play; a Min or a Max
+  is one hit; a tighter spread is steadier, not stronger; how much healing
+  a party needed is the monsters', not the healers'. Their changes are
+  printed, in grey. A miss is the exception among counts: more of them is
+  worse, whatever the length.
 - **How well the MP went is coloured**: HP/MP, more being better, and
   Overcure %, less being better (the band, Healing by character, Heals).
   MP Spent, Overcure and Base are amounts, and grey: Base is what a heal
@@ -1347,8 +1361,49 @@ the one pipeline (`Compare.Measure`) and set side by side (`CompareSheet`).
   someone in the other run only (a renamed character), for the session.
   A job changed between the runs reads "DRK → SAM" after a dot, and is
   compared as a whole.
-- **Support is not compared.** Buffs and enfeebles have no figure that is
-  better or worse in itself.
+- **Each side's filters cut their side alone.** Character, Target and
+  Type cut the damage; Caster, Target (the people healed) and Spell, on
+  the command bar while Healing is shown, cut the healing (and Support, by
+  caster), as the Damage and Healing sections' do. Isolating a character
+  used to cut both runs' healing to what they cast, so a tank isolated to
+  read their damage showed no healing at all: each half of the switch
+  keeps its own set, and switching never loses one.
+- **Everyone is listed while some are isolated**, as on the Parse tab: the
+  Overview's boxes tick a character, a target, or one at the other
+  (`OverviewTicks`), and the rows not counted stay listed, unticked. A
+  character (or a job) opens to their targets, a caster to the people
+  they healed, a person healed to their casters.
+- **Heals are three deep, as the Healing section's tabs**: By spell, a
+  caster over each heal over each person it reached; By caster, a caster
+  over each person over each heal; By target, a person over each caster
+  over each heal. A line's share is of the line over it. A caster's heal
+  (a line By spell) opens the drill-down on everyone it reached; a heal of
+  one caster on one person (a third line, in every tab) opens it on that
+  person alone, in both runs, as the Healing section's: each cast, then
+  what it healed them. A pair set from such a drill-down is not pinned
+  atop Heals, as no line of the table is cut to one person.
+- **Support is compared by how often it took.** Buffs (and enfeebles, its
+  other tab) caster by action by person reached: casts, hits and misses
+  are counts, grey; Hit % is coloured, more being better. It is a pane
+  of the Healing mode only: in the Damage mode it is not there, and the
+  pane beside it has its room. Compare has no By target or By damage type
+  table of its own: the Overview's By target tab lists the targets, and
+  the command bar's Type isolates a type.
+- **The drill-down's table of figures** is the live drill-down's of two
+  actions side by side (`CompareSheet.Sides`): Hits, Accuracy, Min,
+  Median, Average, 90th pct, Max, Std dev, Crit rate. Its chart's
+  columns are cut by the Parse tab's rule for damage or healing
+  ("Distribution columns"). Nothing of a heal is coloured there either.
+- **The Timeline plots any stat in lanes**, as the Parse tab's does ("Plotting
+  a stat over the Timeline"): the same stats, up to three lanes, each with
+  A's line and B's, the party's (a character is plotted by isolating
+  them). Each stat is counted by the Plot's rules over the rows the chart
+  is drawn from, every sample of everything up to it on the run's clock
+  from its first hit, as the running total is, so a lane read to date
+  ends on its run's figure (`Compare.Lane`). The Gap view is a chart per
+  lane, B − A. What is plotted is saved apart from the Parse tab's.
+- **No low-accuracy mark and no hit list in Compare.** Red already means
+  worse than A, and two runs' hits side by side don't line up.
 - **Run names are the session's.** Renamed in place on the side's chip or
   the Compare page's slot (✎ or F2), used everywhere a run is named, never
   saved.

@@ -95,4 +95,72 @@ public class OverviewTicksTests
         Is(OverviewTicks.PressPair(S(), S("Kirin"), "Hasaya", "Kirin", [], ["Hasaya", "Rook"]), ["Rook"], ["Kirin"]);
         Is(OverviewTicks.PressPair(S(), S("Kirin"), "Hasaya", "Kirin", [], ["Hasaya"]), [], []);
     }
+
+    // ------------------------------------------------------- OverviewBoxes
+
+    /// <summary>Who hit what: Hasaya hit Kirin and Genbu, Rook hit Kirin.</summary>
+    sealed class Drawn
+    {
+        public Dictionary<string, string[]> Hit { get; } = new()
+        {
+            ["Hasaya"] = ["Kirin", "Genbu"],
+            ["Rook"] = ["Kirin"],
+        };
+    }
+
+    /// <summary>Boxes over two filters held here, with what they last set.</summary>
+    sealed class Wired
+    {
+        public HashSet<string> Who = S(), At = S();
+        public int Sets;
+        public Drawn? Current = new();
+        public OverviewBoxes<Drawn> Boxes { get; }
+
+        public Wired() => Boxes = new(
+            who: () => Who, at: () => At,
+            under: (d, who) => d.Hit.GetValueOrDefault(who, []),
+            listedAt: (d, at) => d.Hit.Where(p => p.Value.Contains(at)).Select(p => p.Key),
+            current: () => Current,
+            set: (w, a) => { (Who, At) = (S([.. w]), S([.. a])); Sets++; });
+    }
+
+    [Fact]
+    public void The_boxes_press_both_ways_by_the_same_rules()
+    {
+        var w = new Wired();
+        w.Boxes.PressWho("Hasaya");
+        Assert.Equal(["Hasaya"], w.Who);
+        Assert.Empty(w.At);
+        Assert.Equal(TickState.All, w.Boxes.Who(w.Current!, "Hasaya"));
+
+        // Unticking one of a ticked heading's rows leaves the others ticked.
+        w.Boxes.PressWhoAt("Hasaya", "Kirin");
+        Assert.Equal(["Hasaya"], w.Who);
+        Assert.Equal(["Genbu"], w.At);
+        Assert.Equal(TickState.Some, w.Boxes.Who(w.Current!, "Hasaya"));
+
+        // By target: a target's heading starts again, every character at it counted.
+        w.Boxes.PressAt("Kirin");
+        Assert.Empty(w.Who);
+        Assert.Equal(["Kirin"], w.At);
+        Assert.Equal(TickState.All, w.Boxes.At(w.Current!, "Kirin"));
+
+        // And one of its rows let go leaves the others who hit it.
+        w.Boxes.PressAtBy("Kirin", "Hasaya");
+        Assert.Equal(["Rook"], w.Who);
+        Assert.Equal(["Kirin"], w.At);
+        Assert.Equal(4, w.Sets);
+    }
+
+    [Fact]
+    public void The_boxes_do_nothing_with_nothing_drawn()
+    {
+        var w = new Wired { Current = null };
+        w.Boxes.PressWho("Hasaya");
+        w.Boxes.PressWhoAt("Hasaya", "Kirin");
+        w.Boxes.PressAt("Kirin");
+        w.Boxes.PressAtBy("Kirin", "Rook");
+        Assert.Equal(0, w.Sets);
+        Assert.Empty(w.Who);
+    }
 }

@@ -700,8 +700,8 @@
                       <Rectangle Style="{StaticResource Swatch}" Fill="{Binding SampleSwatch1}" Margin="0,0,6,0"/>
                       <TextBlock Text="Hasaya" FontSize="{StaticResource BodySize}" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <v:DeltaCell x:Name="PairCell" Grid.Column="1" TextElement.FontSize="{StaticResource BodySize}" v:DeltaCell.NameA="Previous Run"
-                                 v:DeltaCell.NameB="This Run"/>
+                    <v:DeltaCell x:Name="PairCell" Grid.Column="1" TextElement.FontSize="{StaticResource BodySize}" v:DeltaCell.NameA="Hasaya_2026.11.18"
+                                 v:DeltaCell.NameB="Hasaya_2026.11.24"/>
                   </Grid>
                 </Border>
               </v:Sample>

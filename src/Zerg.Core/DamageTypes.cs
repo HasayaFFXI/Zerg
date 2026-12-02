@@ -2,7 +2,7 @@ namespace Zerg.Core;
 
 /// <summary>
 /// Isolating damage types: counting only the damage of the types picked.
-/// A type is a line of Compare's By damage type table: melee, weaponskills,
+/// A type is a line of the By damage type table: melee, weaponskills,
 /// magic, and so on.
 ///
 /// <para><b>A row's type is its kind, but a pet's rows are one type.</b>
@@ -50,8 +50,8 @@ public static class DamageTypes
 
     /// <summary>
     /// The same lines in the order a table of one parse lists them: the
-    /// order of Compare's By damage type table (melee, weaponskills,
-    /// skillchains, magic, ...: <see cref="Compare.KindLabels"/>), then any
+    /// types' own order (melee, weaponskills, skillchains, magic, ...:
+    /// <see cref="Compare.KindLabels"/>), then any
     /// type that table does not know yet, by what it is called. Not by
     /// size, as targets are (<see cref="Targets.Ranked"/>): the types are
     /// the same few in every fight, and are found where they always are.

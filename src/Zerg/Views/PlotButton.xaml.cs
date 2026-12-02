@@ -107,7 +107,7 @@ public partial class PlotButton : UserControl
     {
         menu.Items.Clear();
         var stats = plot.Stats;
-        bool floating = plot.Floating == null;
+        bool floating = plot.Floating == null && !plot.Compared;
 
         for (int i = 0; i < stats.Count; i++)
         {
@@ -133,13 +133,16 @@ public partial class PlotButton : UserControl
 
         if (!floating)
         {
-            menu.Items.Add(new Separator());
-            menu.Items.Add(Heading("Lines"));
-            Choice(plot.Healing ? "Per healer" : "Per character", plot.Lines == TimelinePlot.ByCharacter,
-                   () => plot.Lines = TimelinePlot.ByCharacter);
-            if (plot.Healing)
-                Choice("Per person healed", plot.Lines == TimelinePlot.ByTarget, () => plot.Lines = TimelinePlot.ByTarget);
-            Choice("Party", plot.Lines == TimelinePlot.ByParty, () => plot.Lines = TimelinePlot.ByParty);
+            if (!plot.Compared)
+            {
+                menu.Items.Add(new Separator());
+                menu.Items.Add(Heading("Lines"));
+                Choice(plot.Healing ? "Per healer" : "Per character", plot.Lines == TimelinePlot.ByCharacter,
+                       () => plot.Lines = TimelinePlot.ByCharacter);
+                if (plot.Healing)
+                    Choice("Per person healed", plot.Lines == TimelinePlot.ByTarget, () => plot.Lines = TimelinePlot.ByTarget);
+                Choice("Party", plot.Lines == TimelinePlot.ByParty, () => plot.Lines = TimelinePlot.ByParty);
+            }
 
             menu.Items.Add(new Separator());
             menu.Items.Add(Heading("Rates and ratios over"));

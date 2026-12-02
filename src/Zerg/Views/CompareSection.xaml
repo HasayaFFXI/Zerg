@@ -182,8 +182,10 @@
             <Border Style="{StaticResource LiveTag}" Margin="8,0,0,0" Visibility="{Binding IsLive, Converter={StaticResource Visible}}">
               <TextBlock Text="LIVE" FontSize="{StaticResource CapsSize}" FontWeight="Bold" Foreground="{DynamicResource LiveBrush}" VerticalAlignment="Center"/>
             </Border>
+            <!-- The file, once the run is named something else. -->
             <TextBlock Text="{Binding File}" Style="{StaticResource Mono}" FontSize="{StaticResource SmallSize}" Margin="8,0,0,0" VerticalAlignment="Center"
-                       Foreground="{DynamicResource Text2Brush}" MaxWidth="240" TextTrimming="CharacterEllipsis"/>
+                       Foreground="{DynamicResource Text2Brush}" MaxWidth="240" TextTrimming="CharacterEllipsis"
+                       Visibility="{Binding IsRenamed, Converter={StaticResource Visible}}"/>
             <TextBlock Text="{Binding Length}" FontSize="{StaticResource SmallSize}" Margin="8,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource Text3Brush}" Typography.NumeralAlignment="Tabular"/>
             <TextBlock Text="{Binding Error}" FontSize="{StaticResource SmallSize}" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="260"

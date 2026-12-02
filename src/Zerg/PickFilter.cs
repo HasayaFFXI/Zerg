@@ -166,7 +166,7 @@ public sealed partial class PickFilter : ObservableObject
         hasFigures: true);
 
     /// <summary>By damage type. A key is a type as a row has it ("ws"); it
-    /// is called what its line of Compare's By damage type table is
+    /// is called what its line of the By damage type table is
     /// ("Weaponskills").</summary>
     /// <param name="paired">Over the Compare section's two runs, and not one parse.</param>
     public static PickFilter OfTypes(bool paired) => new(paired, "Type", "All types",
@@ -179,11 +179,15 @@ public sealed partial class PickFilter : ObservableObject
                   (list, picked) => DamageTypes.Listed(list, picked)),
         DamageTypes.Label);
 
-    /// <summary>By character, over one parse: the Character button and the
+    /// <summary>By character: the Character button and the
     /// Overview table's rows. A key is a character's real name;
     /// it is called what <paramref name="called"/> draws it as (their job,
     /// while names are hidden). Its table is that card's, not this one's.</summary>
-    public static PickFilter OfCharacters(Func<string, string> called) => new(false, "Character", "All characters",
+    /// <param name="paired">Over the Compare section's two runs, and not one
+    /// parse: so for this and the three healing filters below, as for
+    /// <see cref="OfTargets"/>. A paired filter is drawn by
+    /// <see cref="Draw(IReadOnlyList{PairTotal}, double, double)"/>.</param>
+    public static PickFilter OfCharacters(Func<string, string> called, bool paired = false) => new(paired, "Character", "All characters",
         "Clear the character filter", "Count every character again",
         "Count only the damage of the characters you pick. Every character counts now.",
         names => "Counting only the damage dealt by " + names + ".",
@@ -193,10 +197,10 @@ public sealed partial class PickFilter : ObservableObject
                   (list, _) => [.. list]),
         called);
 
-    /// <summary>By caster, over one parse: the Healing section's Caster
+    /// <summary>By caster: the Healing section's (or Compare's) Caster
     /// button and its Overview's boxes. The Healing section's own: it cuts
     /// the healing and the support, and no damage.</summary>
-    public static PickFilter OfHealers(Func<string, string> called) => new(false, "Caster", "All casters",
+    public static PickFilter OfHealers(Func<string, string> called, bool paired = false) => new(paired, "Caster", "All casters",
         "Clear the caster filter", "Count every caster again",
         "Count only the healing of the casters you pick. Every caster counts now.",
         names => "Counting only the healing done by " + names + ".",
@@ -206,10 +210,10 @@ public sealed partial class PickFilter : ObservableObject
                   (list, _) => [.. list]),
         called, amount: "Healing");
 
-    /// <summary>By target of a heal, over one parse: who was healed. The
+    /// <summary>By target of a heal: who was healed. The
     /// Healing section's Target button and its Overview's boxes. It cuts
     /// the heals alone. A key is a character's real name.</summary>
-    public static PickFilter OfHealTargets(Func<string, string> called) => new(false, "Target", "All targets",
+    public static PickFilter OfHealTargets(Func<string, string> called, bool paired = false) => new(paired, "Target", "All targets",
         "Clear the healed target filter", "Count the healing on every target again",
         "Count only the healing done to the targets you pick. Every target counts now.",
         names => "Counting only the healing done to " + names + ".",
@@ -219,10 +223,10 @@ public sealed partial class PickFilter : ObservableObject
                   (list, _) => [.. list]),
         called, amount: "Healing");
 
-    /// <summary>By spell, over one parse: the Healing section's Spell
+    /// <summary>By spell: the Healing section's (or Compare's) Spell
     /// button. A key is a heal as its line names it (<see cref="HealEvent.Spell"/>).
     /// It cuts the heals alone.</summary>
-    public static PickFilter OfSpells() => new(false, "Spell", "All spells",
+    public static PickFilter OfSpells(bool paired = false) => new(paired, "Spell", "All spells",
         "Clear the spell filter", "Count every spell again",
         "Count only the healing of the spells you pick. Every spell counts now.",
         names => "Counting only the healing of " + names + ".",
@@ -334,12 +338,6 @@ public sealed partial class PickFilter : ObservableObject
     [RelayCommand]
     void Clear() => Flip(All);
 
-    /// <summary>A row somewhere else that picks: a line of Compare's By
-    /// target or By damage type table.</summary>
-    public void Toggle(string key)
-    {
-        if (key != All) Flip(key);
-    }
 
     /// <summary>
     /// Empties what is picked without saying so: for the owner, which is

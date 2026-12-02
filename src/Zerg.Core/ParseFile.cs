@@ -217,6 +217,54 @@ public static class ParseFile
         return sb.ToString();
     }
 
+    /// <summary>
+    /// What <see cref="Import"/> makes of <see cref="Export"/>'s text, made
+    /// in memory: the same rows, heals, death lines, kinds, jobs and session,
+    /// with nothing written or read. The rows are the reader's own (a row
+    /// never changes once read) in lists of the copy's, so the copy can be
+    /// measured on another thread while the reader goes on being fed. Null
+    /// where an import would refuse the text: no complete session.
+    ///
+    /// <para>For a run measured again and again (Compare's live side, each
+    /// second), where text made and read back each time would cost more the
+    /// longer the session ran. The rows keep their line numbers, which are
+    /// the addon file's order, as an import's are (<see cref="Import"/>).</para>
+    /// </summary>
+    public static ImportedParse? Copy(EventReader reader, Session session, Func<double, bool> keep,
+                                      string? file = null, double? now = null)
+    {
+        // The session as Export writes it and ReadSession takes it back.
+        var paused = session.EndedAt ?? session.PausedAt;
+        if (session.ArmedAt is not double armed || session.StartedAt is not double started
+            || paused is not double end || armed > started || end < started) return null;
+        var spans = session.Spans.Where(s => s.From < end).OrderBy(s => s.From).ToList();
+        double last = started;
+        foreach (var span in spans)
+        {
+            if (span.From < last || span.To > end || span.To < span.From) return null;
+            last = span.To;
+        }
+
+        var roster = reader.Roster;
+        var r = new EventReader(roster.Owner);
+        foreach (var (name, kind) in roster.Kinds) r.Roster.Note(name, kind);
+        foreach (var (name, lines) in roster.Jobs)
+            foreach (var line in Roster.Spanning(lines, started, end))
+            {
+                // As a job line is read (EventReader): proof the name is one of ours.
+                r.Roster.Note(name, "player");
+                r.Roster.NoteJob(name, line.Job, line.T);
+            }
+        r.Events.AddRange(reader.Events.Where(e => keep(e.T)));
+        r.Support.AddRange(reader.Support.Where(e => keep(e.T)));
+        r.Enfeebles.AddRange(reader.Enfeebles.Where(e => keep(e.T)));
+        r.Deaths.AddRange(reader.Deaths.Where(d => keep(d.T)));
+        r.Heals.AddRange(reader.Heals.Where(h => keep(h.T)));
+        r.Roster.At = started;
+        var copied = new Session { ArmedAt = armed, StartedAt = started, Spans = spans, PausedAt = end };
+        return new ImportedParse(r, copied, 0, string.IsNullOrEmpty(file) ? null : file, IsoTime(now ?? Session.Now()));
+    }
+
     static void List<T>(StringBuilder sb, string name, IEnumerable<T> rows, Action<Utf8JsonWriter, T> write)
     {
         sb.Append(",\n  \"").Append(name).Append("\": [");
@@ -417,6 +465,16 @@ public static class ParseFile
         && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d)
         && d >= 0 && d <= EventRecord.LatestTime ? d : null;
 
+    /// <summary>Where a record stands in the addon's file: its time, then its
+    /// seq among the lines of that time. One without either stands first, and
+    /// is refused as it is read.</summary>
+    static (double T, double Seq) OrderOf(JsonElement e) =>
+        (NumberOf(e, "t") ?? double.NegativeInfinity, NumberOf(e, "seq") ?? double.NegativeInfinity);
+
+    static double? NumberOf(JsonElement o, string name) =>
+        o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v)
+        && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? d : null;
+
     /// <summary>A record of the addon's: an object with a kind.</summary>
     static bool IsRecord(JsonElement e) => KindOf(e).Length > 0;
 
@@ -486,9 +544,18 @@ public static class ParseFile
         foreach (var j in jobs.EnumerateArray())
             if (KindOf(j) == "job") r.Feed(EventRecord.Read(j));
 
+        // The heals are a list of their own in the file, and go back among
+        // the events where the addon wrote them, by time and then seq: a
+        // line number is compared across the lists (a death's next action,
+        // Kills), so it must keep the addon file's order, not the export's.
+        var healList = heals.EnumerateArray().Where(h => KindOf(h) == "heal").ToList();
+        int next = 0;
         int skipped = 0;
         foreach (var ev in events.EnumerateArray())
         {
+            var at = OrderOf(ev);
+            while (next < healList.Count && OrderOf(healList[next]).CompareTo(at) < 0)
+                r.Feed(EventRecord.Read(healList[next++]));
             // A job record here would be filed, not counted; nothing Export
             // writes puts one in this list, so it is refused, not obeyed. A
             // support row, an enfeeble or a death is no damage row and is
@@ -498,9 +565,7 @@ public static class ParseFile
                 || (r.Feed(EventRecord.Read(ev)) == null && r.Support.Count + r.Enfeebles.Count + r.Deaths.Count == filed))
                 skipped++;
         }
-
-        foreach (var h in heals.EnumerateArray())
-            if (KindOf(h) == "heal") r.Feed(EventRecord.Read(h));
+        while (next < healList.Count) r.Feed(EventRecord.Read(healList[next++]));
 
         r.Roster.At = session.StartedAt;
         return new ImportedParse(r, session, skipped, Text(doc, "file"), Text(doc, "exported"));

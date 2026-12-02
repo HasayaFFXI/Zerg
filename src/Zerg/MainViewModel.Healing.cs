@@ -275,9 +275,9 @@ public sealed partial class MainViewModel
         var targets = HealTargetFilter.Picked;
         Rows.Sync(Healers, lines, l => l.Key,
             l => l.At is { } at
-                ? new HealerRow(l.Key, _ => TickCasterAt(l.Caster.Name, at.Name), _ => TickCasterAt(l.Caster.Name, at.Name))
+                ? new HealerRow(l.Key, _ => HealBoxes.PressWhoAt(l.Caster.Name, at.Name), _ => HealBoxes.PressWhoAt(l.Caster.Name, at.Name))
                   { Nested = true, IsTarget = true }
-                : new HealerRow(l.Key, FoldCaster, TickCaster),
+                : new HealerRow(l.Key, FoldCaster, HealBoxes.PressWho),
             (row, l) =>
             {
                 var a = l.Caster;
@@ -299,7 +299,7 @@ public sealed partial class MainViewModel
                     WritePart(row, c, t, l.Whole > 0 ? Percent(t.Total / l.Whole) : None);
                     return;
                 }
-                var tick = CasterTick(c, a.Name);
+                var tick = HealBoxes.Who(c, a.Name);
                 row.Shade = ShadeOf(a.Name);
                 row.Total = a.Total;
                 row.Fraction = RowMarks.Fraction(a.Total, l.Top);
@@ -390,16 +390,16 @@ public sealed partial class MainViewModel
         HasHealTargetRows = lines.Count > 0;
         Rows.Sync(HealTargetRows, lines, l => l.Key,
             l => l.Caster is { } who
-                ? new HealerRow(l.Key, _ => TickHealedBy(l.Target.Name, who.Name), _ => TickHealedBy(l.Target.Name, who.Name))
+                ? new HealerRow(l.Key, _ => HealBoxes.PressAtBy(l.Target.Name, who.Name), _ => HealBoxes.PressAtBy(l.Target.Name, who.Name))
                   { Nested = true }
-                : new HealerRow(l.Key, _ => FoldHealed(l.Target.Name), _ => TickHealed(l.Target.Name)) { IsTarget = true },
+                : new HealerRow(l.Key, _ => FoldHealed(l.Target.Name), _ => HealBoxes.PressAt(l.Target.Name)) { IsTarget = true },
             (row, l) =>
             {
                 var p = l.Target;
                 row.ShowJob = !HideNames;
                 if (l.Caster is not { } a)
                 {
-                    var tick = HealedTick(c, p.Name);
+                    var tick = HealBoxes.At(c, p.Name);
                     row.Total = p.Total;
                     // On the raised surface, as a heading in the Heals table is.
                     row.Shade = HeadingShadeOf(p.Name);
@@ -463,47 +463,14 @@ public sealed partial class MainViewModel
         Recount();
     }
 
-    /// <summary>A caster's heading box, By caster: of their targets listed under them.</summary>
-    TickState CasterTick(Snapshot c, string who) =>
-        OverviewTicks.Heading(HealerFilter.Picked, HealTargetFilter.Picked, who,
-                              () => TargetsOfCaster(c, who).Select(t => t.Name).ToList());
-
-    /// <summary>A target's heading box, By target: of their casters listed under them.</summary>
-    TickState HealedTick(Snapshot c, string target) =>
-        OverviewTicks.Heading(HealTargetFilter.Picked, HealerFilter.Picked, target,
-                              () => CastersAt(c, target).Select(a => a.Name).ToList());
-
-    void TickCaster(string who)
-    {
-        if (snapshot is not { } c) return;
-        var (casters, targets) = OverviewTicks.PressHeading(HealerFilter.Picked, HealTargetFilter.Picked, who,
-                                                            CasterTick(c, who));
-        SetHealPairs(casters, targets);
-    }
-
-    void TickCasterAt(string who, string target)
-    {
-        if (snapshot is not { } c) return;
-        var (casters, targets) = OverviewTicks.PressPair(HealerFilter.Picked, HealTargetFilter.Picked, who, target,
-            TargetsOfCaster(c, who).Select(t => t.Name), CastersAt(c, target).Select(a => a.Name));
-        SetHealPairs(casters, targets);
-    }
-
-    void TickHealed(string target)
-    {
-        if (snapshot is not { } c) return;
-        var (targets, casters) = OverviewTicks.PressHeading(HealTargetFilter.Picked, HealerFilter.Picked, target,
-                                                            HealedTick(c, target));
-        SetHealPairs(casters, targets);
-    }
-
-    void TickHealedBy(string target, string who)
-    {
-        if (snapshot is not { } c) return;
-        var (targets, casters) = OverviewTicks.PressPair(HealTargetFilter.Picked, HealerFilter.Picked, target, who,
-            CastersAt(c, target).Select(a => a.Name), TargetsOfCaster(c, who).Select(t => t.Name));
-        SetHealPairs(casters, targets);
-    }
+    /// <summary>The healing Overview's boxes: casters at the people they
+    /// healed, of the count drawn.</summary>
+    OverviewBoxes<Snapshot> HealBoxes => healBoxes ??= new(
+        who: () => HealerFilter.Picked, at: () => HealTargetFilter.Picked,
+        under: (c, who) => TargetsOfCaster(c, who).Select(t => t.Name),
+        listedAt: (c, target) => CastersAt(c, target).Select(a => a.Name),
+        current: () => snapshot, set: SetHealPairs);
+    OverviewBoxes<Snapshot>? healBoxes;
 
     /// <summary>What each column orders a part of the healing by: a target
     /// under a caster, a target's heading, a caster under a target. Job and

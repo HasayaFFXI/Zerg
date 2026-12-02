@@ -25,7 +25,7 @@ public partial class ColumnsButton : UserControl
     public TableColumns? Table { get => (TableColumns?)GetValue(TableProperty); set => SetValue(TableProperty, value); }
 
     /// <summary>A switch of the table's own, ticked at the menu's head
-    /// ("Show Previous Run's figures"): its words, and the path of the bool it
+    /// ("Show Hasaya_2026.11.18's figures"): its words, and the path of the bool it
     /// toggles on the button's data context. None when <see cref="Extra"/> is empty.</summary>
     public static readonly DependencyProperty ExtraProperty = DependencyProperty.Register(nameof(Extra), typeof(string),
         typeof(ColumnsButton), new PropertyMetadata(""));

@@ -31,8 +31,8 @@ public sealed partial class MainViewModel
     [ObservableProperty] private SplitNode healingLayout = PaneLayouts.Healing;
 
     /// <summary>The Compare section's panes, under its bands: cbars, cactions,
-    /// cdeltas, cpace, cfights, cfilters, cdrill. One arrangement for its Damage and its Healing
-    /// mode. The section's view model hands it on (CompareViewModel.Layout),
+    /// cdeltas, cpace, cfights, cfilters (Support, there in the Healing mode only), cdrill. One
+    /// arrangement for its Damage and its Healing mode. The section's view model hands it on (CompareViewModel.Layout),
     /// since the section's data context is that and not this.</summary>
     [ObservableProperty] private SplitNode compareLayout = PaneLayouts.Compare;
 

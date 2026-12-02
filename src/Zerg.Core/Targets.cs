@@ -10,7 +10,7 @@ public sealed record TargetTotal(string Name, double Total);
 ///
 /// <para><b>A target is its name.</b> The event file says what a row hit by
 /// name and nothing else, so three Goblin Pathfinders are one target here,
-/// as they are one line of Compare's By target table.</para>
+/// as they are one line of the By target table.</para>
 ///
 /// <para>The filter itself is one line of <see cref="Counting.Counted"/>.
 /// This is what stands round it: the list to pick from, and how what was
@@ -90,7 +90,7 @@ public static class Targets
 
     /// <summary>
     /// The same lines in the order a table of one parse lists them: largest
-    /// first, as the Compare section's By target table is (damage types
+    /// first (damage types
     /// have an order of their own: <see cref="DamageTypes.Listed"/>); two
     /// that came to the same, by what they are called. After them,
     /// whatever is picked that nothing was dealt to, with no total (not a

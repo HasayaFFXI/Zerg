@@ -58,6 +58,16 @@ public sealed partial class CompareRow(string key, CompareRowKind kind) : Row(ke
     [ObservableProperty] private bool open;
     /// <summary>A line under a heading.</summary>
     [ObservableProperty] private bool nested;
+    /// <summary>A third line: under a line that is under a heading.</summary>
+    [ObservableProperty] private bool deep;
+    /// <summary>A line with lines under it to show: it has a caret.</summary>
+    [ObservableProperty] private bool canOpen;
+    /// <summary>The min · avg · max mark (Actions), each out of the table's
+    /// greatest hit: B's least, greatest and average, and A's average. NaN for none.</summary>
+    [ObservableProperty] private double spreadMin = double.NaN;
+    [ObservableProperty] private double spreadMax = double.NaN;
+    [ObservableProperty] private double spreadAvg = double.NaN;
+    [ObservableProperty] private double spreadAvgA = double.NaN;
     /// <summary>A line of a list to isolate from that is isolated, or one that is not while others are.</summary>
     [ObservableProperty] private bool isolated;
     [ObservableProperty] private bool dimmed;
@@ -70,10 +80,50 @@ public sealed partial class CompareRow(string key, CompareRowKind kind) : Row(ke
     public string Subject { get; init; } = key;
     /// <summary>The character an action line or a heading is of.</summary>
     public string Owner { get; init; } = "";
+    /// <summary>A heal line of one caster on one person: that person, whom
+    /// its drill-down is cut to; null on any other line.</summary>
+    public string? On { get; init; }
     public CrossPair? Pair { get; init; }
+    /// <summary>The character (or job) the line stands for, by key: a
+    /// character's line in Overview, a caster's; "" for a target, an
+    /// action, a heal. What its menu matches and isolates.</summary>
+    public string Who { get; init; } = "";
 
     public Action<CompareRow>? Pressed { get; init; }
     public Action<CompareRow>? Cleared { get; init; }
+    /// <summary>What the row's box does when it is pressed; none, and the
+    /// row has no box.</summary>
+    public Action<CompareRow>? Ticking { get; init; }
+    public bool CanTick => Ticking != null;
+
+    bool? ticked = false;
+    /// <summary>
+    /// The box, as the Overview's on the Parse tab (<c>ActorRow.Ticked</c>):
+    /// true while all of the row counts, null while some of a heading does,
+    /// false otherwise. Set by the box (a press, or UI Automation's toggle),
+    /// which isolates; what it reads then is what the count that follows
+    /// says (<see cref="Show"/>), and it is told again whatever it set itself to.
+    /// </summary>
+    public bool? Ticked
+    {
+        get => ticked;
+        set
+        {
+            Ticking?.Invoke(this);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>What the box reads, as the filters now leave the row.</summary>
+    public void Show(bool? value)
+    {
+        if (ticked == value) return;
+        ticked = value;
+        OnPropertyChanged(nameof(Ticked));
+    }
+
+    /// <summary>What the box is called and told the pointer: "Isolate Hasaya at Kirin".</summary>
+    [ObservableProperty] private string tickName = "";
 
     [RelayCommand]
     void Press() => Pressed?.Invoke(this);

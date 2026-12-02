@@ -172,7 +172,7 @@ public class DamageTypesTests
     [Fact]
     public void A_compared_run_is_measured_of_the_isolated_types_alone()
     {
-        var m = Compare.Measure(Fight(), types: Only("ws", "magic"));
+        var m = Compare.Measure(Fight(), new CompareOptions { Types = Only("ws", "magic") });
         Assert.Equal(700, m.Total);
         Assert.Equal(["Hasaya", "Mage"], m.Agg.Actors.Select(a => a.Name));
         // No melee or ranged swing is left to have an accuracy of.
@@ -184,7 +184,7 @@ public class DamageTypesTests
     public void A_type_takes_no_rate_away()
     {
         // 160 of melee over the 20 seconds of the run: a DPS somebody dealt.
-        var m = Compare.Measure(Fight(), types: Only("melee"));
+        var m = Compare.Measure(Fight(), new CompareOptions { Types = Only("melee") });
         Assert.False(m.Isolated);
         Assert.Equal(160, m.Total);
         Assert.Equal(160.0 / m.Duration, m.Dps);
@@ -195,7 +195,7 @@ public class DamageTypesTests
     [Fact]
     public void Every_type_is_listed_while_one_is_isolated()
     {
-        var m = Compare.Measure(Fight(), types: Only("melee"));
+        var m = Compare.Measure(Fight(), new CompareOptions { Types = Only("melee") });
         Assert.Equal(new Dictionary<string, double> { ["melee"] = 160, ["ws"] = 400, ["magic"] = 300, ["pet"] = 130 }, m.Kinds);
     }
 
@@ -203,15 +203,15 @@ public class DamageTypesTests
     public void Each_list_is_of_what_the_other_filter_leaves()
     {
         // A type isolated: the targets are of what that type dealt to each.
-        var melee = Compare.Measure(Fight(), types: Only("melee"));
+        var melee = Compare.Measure(Fight(), new CompareOptions { Types = Only("melee") });
         Assert.Equal(new Dictionary<string, double> { ["Kirin"] = 100, ["Genbu"] = 60 }, melee.Targets);
 
         // A target isolated: the types are of the damage dealt to it.
-        var kirin = Compare.Measure(Fight(), targets: Only("Kirin"));
+        var kirin = Compare.Measure(Fight(), new CompareOptions { Targets = Only("Kirin") });
         Assert.Equal(new Dictionary<string, double> { ["melee"] = 100, ["ws"] = 400, ["pet"] = 80 }, kirin.Kinds);
 
         // Both: each list by the other, and the total by both.
-        var both = Compare.Measure(Fight(), targets: Only("Kirin"), types: Only("melee"));
+        var both = Compare.Measure(Fight(), new CompareOptions { Targets = Only("Kirin"), Types = Only("melee") });
         Assert.Equal(100, both.Total);
         Assert.Equal(new Dictionary<string, double> { ["Kirin"] = 100, ["Genbu"] = 60 }, both.Targets);
         Assert.Equal(new Dictionary<string, double> { ["melee"] = 100, ["ws"] = 400, ["pet"] = 80 }, both.Kinds);
@@ -222,19 +222,16 @@ public class DamageTypesTests
     // ------------------------------------------------------------- the table
 
     [Fact]
-    public void A_table_of_one_parse_lists_the_types_in_the_order_of_compares_table()
+    public void A_table_of_one_parse_lists_the_types_in_their_own_order()
     {
         var c = Session().Count(Nobody, true, 30_000);
 
         // The list a type is picked from is alphabetical by what each is
-        // called; the table has the order of Compare's By damage type.
+        // called; the table has the types' own order (Compare.KindLabels).
         Assert.Equal(["magic", "melee", "pet", "ws"], c.Types.Select(t => t.Name));
         Assert.Equal([new TargetTotal("melee", 160), new TargetTotal("ws", 400), new TargetTotal("magic", 300),
                       new TargetTotal("pet", 130)], DamageTypes.Listed(c.Types));
         Assert.Equal(c.AllTypes, DamageTypes.Listed(c.Types).Sum(t => t.Total));
-        // The very order of the sheet's own table of the same fight.
-        var sheet = CompareSheet.Of(Fight(), Fight());
-        Assert.Equal(sheet.TypeLines.Select(k => k.Key), DamageTypes.Listed(c.Types).Select(t => t.Name));
     }
 
     [Fact]
@@ -277,12 +274,7 @@ public class DamageTypesTests
         Assert.Equal(("8.0", "16.0"), (dps.A, dps.B));
         Assert.Equal(("8.0", "16.0"), (s.Characters.Single()["dps"].A, s.Characters.Single()["dps"].B));
 
-        // By damage type lists them all, in the table's own order, each with
-        // its share of every type's damage; the list to pick from is by name.
-        Assert.Equal(["Melee", "Weaponskills", "Magic", "Pet"], s.TypeLines.Select(k => k.Label));
-        Assert.Equal(["melee", "ws", "magic", "pet"], s.TypeLines.Select(k => k.Key));
-        Assert.Equal(("16.2%", "16.2%"), (s.TypeLines[0]["share"].A, s.TypeLines[0]["share"].B));
-        Assert.Equal(("40.4%", "40.4%"), (s.TypeLines[1]["share"].A, s.TypeLines[1]["share"].B));
+        // The list to pick from has them all, whichever are isolated, by name.
         Assert.Equal([new PairTotal("magic", 300, 600), new PairTotal("melee", 160, 320), new PairTotal("pet", 130, 260),
                       new PairTotal("ws", 400, 800)], s.TypeList);
     }
@@ -335,8 +327,8 @@ public class DamageTypesTests
         var s = CompareSheet.Of(Fight(), Fight(2), new CompareOptions { Targets = Only("Kirin"), Types = Only("ws") });
         Assert.Equal(("Weaponskills damage to Kirin", "400", "800"), (s.DamageBand[1].Label, s.DamageBand[1].Cell.A, s.DamageBand[1].Cell.B));
         Assert.Equal(CompareSheet.Dash, s.DamageBand.Single(t => t.Label == "Party DPS").Cell.A);
-        // The targets are of weaponskills alone, and the types of Kirin alone.
-        Assert.Equal(["Kirin"], s.TargetLines.Select(t => t.Label));
-        Assert.Equal(["Melee", "Weaponskills", "Pet"], s.TypeLines.Select(k => k.Label));
+        // The targets to pick from are of weaponskills alone, and the types of Kirin alone.
+        Assert.Equal(["Kirin"], s.TargetList.Select(t => t.Key));
+        Assert.Equal(["melee", "pet", "ws"], s.TypeList.Select(k => k.Key));
     }
 }

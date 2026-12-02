@@ -201,6 +201,7 @@ public static class Tables
         new("perMp", "HP/MP"),
         new("overcure", "Overcure"),
         new("overcurePct", "Overcure %"),
+        new("petHealing", "Pet Healing"),
         new("deaths", "Deaths"),
     ]);
 
@@ -209,10 +210,13 @@ public static class Tables
     [
         new("name", "Action", Fixed: true),
         new("hits", "Hits"),
+        new("misses", "Miss"),
         new("accuracy", "Acc"),
         new("total", "Damage"),
         new("avg", "Avg"),
+        new("min", "Min"),
         new("max", "Max"),
+        new("spread", "Min · avg · max"),
         new("share", "Share"),
         new("end", "", Fixed: true),
     ]);
@@ -224,6 +228,7 @@ public static class Tables
         new("casts", "Casts"),
         new("total", "Healing"),
         new("avg", "Avg"),
+        new("min", "Min"),
         new("max", "Max"),
         new("share", "Share"),
         new("mp", "MP Spent"),
@@ -243,19 +248,14 @@ public static class Tables
         new("killTime", "Kill time"),
     ]);
 
-    /// <summary>Compare's Filters, By target.</summary>
-    public static ColumnTable CompareTargets { get; } = new("cfilterTargets",
+    /// <summary>Compare's Support, a pane of the Healing mode only.</summary>
+    public static ColumnTable CompareSupport { get; } = new("csupport",
     [
-        new("name", "Target", Fixed: true),
-        new("damage", "Damage"),
-        new("share", "Share"),
-    ]);
-
-    /// <summary>Compare's Filters, By damage type.</summary>
-    public static ColumnTable CompareTypes { get; } = new("cfilterTypes",
-    [
-        new("name", "Type", Fixed: true),
-        new("damage", "Damage"),
-        new("share", "Share"),
+        new("name", "Character / action", Fixed: true),
+        new("casts", "Casts"),
+        new("hits", "Hit"),
+        new("misses", "Miss"),
+        new("hitRate", "Hit %"),
+        new("end", "", Fixed: true),
     ]);
 }

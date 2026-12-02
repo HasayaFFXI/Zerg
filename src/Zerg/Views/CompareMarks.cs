@@ -231,3 +231,63 @@ public sealed class DeltaBar : FrameworkElement
         dc.DrawRectangle(fill, null, new Rect(Delta >= 0 ? mid + 1 : mid - len, top, len, Thick));
     }
 }
+
+/// <summary>
+/// An action's spread in Compare, on one scale for the whole table (the
+/// greatest hit of either run in it): run B's least to greatest hit as a
+/// grey line, B's average as a dot in B's colour, A's average as a tick in
+/// A's. Paints itself; takes no input.
+/// </summary>
+public sealed class CompareSpread : FrameworkElement
+{
+    static FrameworkPropertyMetadata Paints(object value) => new(value, FrameworkPropertyMetadataOptions.AffectsRender);
+
+    public static readonly DependencyProperty MinProperty = DependencyProperty.Register(nameof(Min), typeof(double), typeof(CompareSpread), Paints(double.NaN));
+    public static readonly DependencyProperty MaxProperty = DependencyProperty.Register(nameof(Max), typeof(double), typeof(CompareSpread), Paints(double.NaN));
+    public static readonly DependencyProperty AvgProperty = DependencyProperty.Register(nameof(Avg), typeof(double), typeof(CompareSpread), Paints(double.NaN));
+    public static readonly DependencyProperty AvgAProperty = DependencyProperty.Register(nameof(AvgA), typeof(double), typeof(CompareSpread), Paints(double.NaN));
+    public static readonly DependencyProperty LineProperty = DependencyProperty.Register(nameof(Line), typeof(Brush), typeof(CompareSpread), Paints(null!));
+    public static readonly DependencyProperty DotProperty = DependencyProperty.Register(nameof(Dot), typeof(Brush), typeof(CompareSpread), Paints(null!));
+    public static readonly DependencyProperty TickProperty = DependencyProperty.Register(nameof(Tick), typeof(Brush), typeof(CompareSpread), Paints(null!));
+
+    /// <summary>In from the cell's edges, as the Damage section's spread.</summary>
+    const double Left = 16, Right = 12, DotSize = 7, TickTall = 12;
+
+    public CompareSpread()
+    {
+        IsHitTestVisible = false;
+        SetResourceReference(LineProperty, "Text3Brush");
+        SetResourceReference(DotProperty, "RunBBrush");
+        SetResourceReference(TickProperty, "RunABrush");
+    }
+
+    /// <summary>B's least and greatest hit and its average, and A's average,
+    /// each out of the table's greatest hit, 0 to 1; NaN for none.</summary>
+    public double Min { get => (double)GetValue(MinProperty); set => SetValue(MinProperty, value); }
+    public double Max { get => (double)GetValue(MaxProperty); set => SetValue(MaxProperty, value); }
+    public double Avg { get => (double)GetValue(AvgProperty); set => SetValue(AvgProperty, value); }
+    public double AvgA { get => (double)GetValue(AvgAProperty); set => SetValue(AvgAProperty, value); }
+    public Brush? Line { get => (Brush?)GetValue(LineProperty); set => SetValue(LineProperty, value); }
+    public Brush? Dot { get => (Brush?)GetValue(DotProperty); set => SetValue(DotProperty, value); }
+    public Brush? Tick { get => (Brush?)GetValue(TickProperty); set => SetValue(TickProperty, value); }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double x0 = MarkInk.Snap(Left, scale), length = RenderSize.Width - Left - Right;
+        if (length < 8) return;
+        double hair = MarkInk.Hair(scale);
+        double mid = MarkInk.Snap(RenderSize.Height / 2 - hair / 2, scale) + hair / 2;
+        static double At(double v) => Math.Clamp(v, 0, 1);
+        if (Line is { } line && double.IsFinite(Min) && double.IsFinite(Max))
+        {
+            double from = x0 + length * At(Min), to = x0 + length * At(Max);
+            dc.DrawRectangle(line, null, new Rect(MarkInk.Snap(from, scale), mid - hair / 2, Math.Max(hair, to - from), hair));
+        }
+        if (Tick is { } tick && double.IsFinite(AvgA))
+            dc.DrawRectangle(tick, null, new Rect(MarkInk.Snap(x0 + length * At(AvgA) - 1, scale), mid - TickTall / 2,
+                                                  MarkInk.Snap(2, scale), TickTall));
+        if (Dot is { } dot && double.IsFinite(Avg))
+            dc.DrawEllipse(dot, null, new Point(x0 + length * At(Avg), mid), DotSize / 2, DotSize / 2);
+    }
+}

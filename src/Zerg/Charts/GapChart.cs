@@ -62,7 +62,7 @@ public sealed class GapChart : RangeChart
             DrawEmpty(dc, w, h, "Nothing to compare");
             return;
         }
-        var l = layout = GapLayout.Compute(m.Times, m.Gap, w, h, ViewOf(0, GapLayout.EndOf(m.Times, m.Gap)));
+        var l = layout = GapLayout.Compute(m.Times, m.Gap, w, h, ViewOf(0, GapLayout.EndOf(m.Times, m.Gap)), m.Unit);
 
         var grid = Hairline(GridInk);
         foreach (var v in l.Values)
@@ -140,6 +140,6 @@ public sealed class GapChart : RangeChart
 
     protected override string Summary() =>
         Model is { } m && Last(m.Gap) is double end
-            ? (end > 0 ? m.AheadB : end < 0 ? m.AheadA : "Level") + " at the end, by " + Zerg.Core.Format.Int(Math.Abs(end))
+            ? (end > 0 ? m.AheadB : end < 0 ? m.AheadA : "Level") + " at the end, by " + LaneFormat.Value(m.Unit, Math.Abs(end))
             : "Nothing to compare";
 }

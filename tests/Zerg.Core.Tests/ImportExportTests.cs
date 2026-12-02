@@ -321,4 +321,109 @@ public class ImportExportTests
         Assert.Null(HeadOf(padded.ToJsonString()));
         Assert.Null(ParseFile.Head(Path.Combine(Path.GetTempPath(), "zerg-tests", "gone.zerg")));
     }
+
+    // ------------------------------------------------- the addon file's order
+
+    static string Swing(double t, string actor, double dmg, double id) =>
+        FormattableString.Invariant(
+            $"{{\"t\":{t * 1000},\"seq\":1,\"use\":{(int)(t * 10)},\"kind\":\"melee\",\"actor\":\"{actor}\",\"actorKind\":\"player\",\"action\":\"Attack\",\"actionId\":0,\"target\":\"Tiger\",\"targetKind\":\"mob\",\"targetId\":{id},\"dmg\":{dmg},\"hit\":true,\"crit\":false,\"burst\":false,\"msg\":1}}");
+
+    static string Killed(double t, double id) =>
+        FormattableString.Invariant(
+            $"{{\"kind\":\"death\",\"t\":{t * 1000},\"seq\":2,\"actor\":\"Hasaya\",\"actorKind\":\"player\",\"target\":\"Tiger\",\"targetKind\":\"mob\",\"targetId\":{id},\"msg\":6}}");
+
+    static string Died(double t, string who) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{{\"kind\":\"death\",\"t\":{t * 1000},\"seq\":2,\"target\":\"{who}\",\"targetKind\":\"player\",\"msg\":97}}");
+
+    /// <summary>A session armed at 8 s with a bit of everything: jobs, a
+    /// heal, a support row, a kill, a healer who dies at 15 s and only cures
+    /// after, a pause from 20 s to 30 s with a row inside it, and a row before
+    /// the zero. Left running unless <paramref name="pause"/>.</summary>
+    static Tracker Busy(bool pause)
+    {
+        var t = new Tracker();
+        t.Follow("Hasaya_2026.07.30.jsonl");
+        t.Feed([Lines.Job("Hasaya", "SAM", "WAR"), Lines.Hit(5, "Hasaya", 999)]);
+        t.Start(8_000);
+        t.Feed([Lines.Job("Mage", "WHM", "BLM", t: 9), Swing(10, "Hasaya", 100, 17195010), Lines.Heal(11, "Mage", 80, target: "Hasaya"),
+                Lines.Hit(12, "Mage", 0, kind: "magic", action: "Protect", targetKind: "player", target: "Hasaya"),
+                Swing(13, "Hasaya", 300, 17195010), Killed(14, 17195010), Died(15, "Mage"),
+                Lines.Heal(18, "Mage", 120, target: "Hasaya")]);
+        t.Count(Nobody, true, 20_000);
+        t.TogglePause(20_000);
+        t.Feed([Swing(25, "Hasaya", 777, 17195011)]);
+        t.TogglePause(30_000);
+        t.Feed([Swing(32, "Hasaya", 50, 17195011), Lines.Heal(33, "Mage", 60, target: "Hasaya")]);
+        t.Count(Nobody, true, 40_000);
+        if (pause) t.TogglePause(40_000);
+        return t;
+    }
+
+    [Fact]
+    public void An_opened_parse_reads_its_heals_where_the_addon_wrote_them()
+    {
+        var t = Busy(pause: true);
+        var parse = ParseFile.Import(t.Export(40_000)!);
+        var r = parse.Source;
+
+        // The heals keep their place among the rows: the cure at 11 s
+        // between the swings at 10 s and 13 s, the one at 18 s after the death.
+        int Line(double at) => r.Heals.Single(h => h.T == at).Line;
+        Assert.InRange(Line(11_000), r.Events[0].Line + 1, r.Events[1].Line - 1);
+        Assert.True(Line(18_000) > r.Deaths.Single(d => d.TargetKind == "player").Line);
+
+        // So the healer who died acts again at their next cure, as live, and
+        // not at the first cure in the parse (which came before they died).
+        var live = Kills.Count(t.Reader, t.Session).Deaths.Single();
+        var opened = Kills.Count(r, parse.Session).Deaths.Single();
+        Assert.Equal(("Mage", parse.Session.At(18_000)), (opened.Name, opened.Next));
+        Assert.Equal(live, opened);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_held_copy_is_what_its_snapshot_reads_back(bool paused)
+    {
+        var t = Busy(paused);
+        const double now = 41_000;
+        var read = ParseFile.Import(CompareSheet.Snapshot(t.Reader, t.Session, t.File, now)!);
+        var held = CompareSheet.Held(t.Reader, t.Session, t.File, now)!;
+        Same(read, held, now);
+    }
+
+    [Fact]
+    public void A_held_copy_of_a_real_parse_is_what_its_snapshot_reads_back()
+    {
+        var saved = ParseFile.Import(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Parses", "MNK.zerg")));
+        var s = saved.Session;
+        double now = s.PausedAt!.Value;
+        var read = ParseFile.Import(CompareSheet.Snapshot(saved.Source, s, saved.File, now)!);
+        var held = CompareSheet.Held(saved.Source, s, saved.File, now)!;
+        Same(read, held, now);
+    }
+
+    /// <summary>Two runs that hold the same thing: written out, they are the
+    /// same text, and measured, the same figures.</summary>
+    static void Same(ImportedParse read, ImportedParse held, double now)
+    {
+        Assert.Equal(ParseFile.Export(read.Source, read.Session, file: read.File, now: now),
+                     ParseFile.Export(held.Source, held.Session, file: held.File, now: now));
+        Assert.Equal((read.Session.ArmedAt, read.Session.StartedAt, read.Session.PausedAt, read.Session.EndedAt),
+                     (held.Session.ArmedAt, held.Session.StartedAt, held.Session.PausedAt, held.Session.EndedAt));
+        Assert.Equal(read.Session.Spans, held.Session.Spans);
+        Assert.Equal((read.File, read.Exported, read.Skipped), (held.File, held.Exported, held.Skipped));
+
+        var (a, b) = (Compare.Measure(read), Compare.Measure(held));
+        Assert.Equal((a.Duration, a.Total, a.Dps, a.Accuracy, a.WsTotal, a.ScTotal, a.Characters),
+                     (b.Duration, b.Total, b.Dps, b.Accuracy, b.WsTotal, b.ScTotal, b.Characters));
+        Assert.Equal(a.Agg.Actors.Select(x => (x.Name, x.Total)), b.Agg.Actors.Select(x => (x.Name, x.Total)));
+        Assert.Equal((a.Heal.Total, a.Heal.Casts, a.Heal.Mp, a.Heal.Overcure, a.Heal.Lines),
+                     (b.Heal.Total, b.Heal.Casts, b.Heal.Mp, b.Heal.Overcure, b.Heal.Lines));
+        Assert.Equal(a.Kills.Fights.Select(f => (f.Named, f.At, f.Length, f.Damage)),
+                     b.Kills.Fights.Select(f => (f.Named, f.At, f.Length, f.Damage)));
+        Assert.Equal(a.Kills.Deaths, b.Kills.Deaths);
+        Assert.Equal((a.Support.Casts, a.Enfeebles.Casts), (b.Support.Casts, b.Enfeebles.Casts));
+    }
 }

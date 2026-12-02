@@ -125,7 +125,6 @@ public class CompareTests
     [InlineData("cheals", "perMp", 1)]
     [InlineData("cheals", "base", 0)]
     [InlineData("cheals", "overcurePct", -1)]
-    [InlineData("cfilterTargets", "damage", 1)]
     public void Each_column_is_coloured_by_its_own_direction(string table, string column, int better)
     {
         Assert.Equal(better, CompareSheet.Better(table, column));
@@ -687,6 +686,24 @@ public class CompareTests
                                                   && x.Average.Change.Tone is ChangeTone.Flat or ChangeTone.None));
     }
 
+    [Fact]
+    public void A_healer_in_one_run_only_has_no_rate_in_the_other_as_a_character_has_none()
+    {
+        var a = Run(30, Lines.Hit(10, "Hasaya", 100), Lines.Heal(12, "Mage", 300), Lines.Heal(13, "Cleric", 600));
+        var b = Run(30, Lines.Hit(10, "Hasaya", 100), Lines.Heal(12, "Mage", 900));
+        var s = Sheet(a, b);
+
+        var cleric = s.Healers.Single(h => h.Key == "Cleric");
+        Assert.Equal(RunSide.AOnly, cleric.Side);
+        // Missing from a run, a total there is nothing; a rate is not measured.
+        Assert.Equal(("600", "0"), (cleric["healing"].A, cleric["healing"].B));
+        Assert.Equal(("30.0", "—", Change.Nothing), (cleric["hps"].A, cleric["hps"].B, cleric["hps"].Change));
+        // As a character's DPS is.
+        var olivia = Sheet(Run(30, Lines.Hit(10, "Hasaya", 100), Lines.Hit(11, "Olivia", 50)),
+                           Run(30, Lines.Hit(10, "Hasaya", 100))).Characters.Single(c => c.Key == "Olivia");
+        Assert.Equal(("—", Change.Nothing), (olivia["dps"].B, olivia["dps"].Change));
+    }
+
     // ------------------------------------------------------- live drill-down
 
     [Fact]
@@ -744,10 +761,12 @@ public class CompareTests
     // --------------------------------------------------------------- layout
 
     [Fact]
-    public void Compare_is_seven_panes_with_filters_and_the_drill_down_folded()
+    public void Compare_is_seven_panes_with_support_and_the_drill_down_folded()
     {
         Assert.Equal(["cbars", "cactions", "cdeltas", "cpace", "cfights", "cfilters", "cdrill"], SplitTree.Keys(PaneLayouts.Compare));
-        Assert.True(SplitTree.Leaf(PaneLayouts.Compare, "cfilters")!.Folded);
+        // Support keeps the key of the Filters pane it was the Healing side of.
+        Assert.Equal("cfilters", PaneLayouts.CompareSupport);
+        Assert.True(SplitTree.Leaf(PaneLayouts.Compare, PaneLayouts.CompareSupport)!.Folded);
         Assert.True(SplitTree.Leaf(PaneLayouts.Compare, "cdrill")!.Folded);
     }
 

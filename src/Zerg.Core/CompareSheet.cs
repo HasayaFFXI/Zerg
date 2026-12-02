@@ -174,14 +174,22 @@ public sealed record CompareLine(string Key, string Label, RunSide Side, string 
 /// <summary>A character's actions (or heals), under their heading.</summary>
 public sealed record CompareGroup(CompareLine Head, IReadOnlyList<CompareLine> Lines);
 
+/// <summary>A line of a table three deep (the Heals table), and the lines
+/// under it. <see cref="Person"/>: it names a character (a caster, someone
+/// healed), drawn in their colour.</summary>
+public sealed record CompareTree(CompareLine Line, bool Person, IReadOnlyList<CompareTree> Under);
+
 /// <summary>A's action of one character against B's of the same or another: a
-/// pair the player made. Keys are each run's row keys.</summary>
-public sealed record CrossPair(string KeyA, string ActionA, string KeyB, string ActionB)
+/// pair the player made. Keys are each run's row keys. <see cref="On"/>: a
+/// heal's drill-down cut to what it healed one person (their key), in both
+/// runs; null for everyone it reached, and always for damage.</summary>
+public sealed record CrossPair(string KeyA, string ActionA, string KeyB, string ActionB, string? On = null)
 {
-    public CrossPair Swapped => new(KeyB, ActionB, KeyA, ActionA);
+    public CrossPair Swapped => new(KeyB, ActionB, KeyA, ActionA, On);
 
     /// <summary>The pair as one key, for a row of Actions.</summary>
-    public string Key => string.Join("\t", KeyA, ActionA, KeyB, ActionB);
+    public string Key => On == null ? string.Join("\t", KeyA, ActionA, KeyB, ActionB)
+                                    : string.Join("\t", KeyA, ActionA, KeyB, ActionB, On);
 }
 
 /// <summary>
@@ -225,8 +233,14 @@ public sealed record CompareOptions
     public bool HideNames { get; init; }
     public IReadOnlySet<string>? Targets { get; init; }
     public IReadOnlySet<string>? Types { get; init; }
-    /// <summary>Characters isolated, by B's names: both runs are cut to them.</summary>
+    /// <summary>Characters isolated, by B's names: both runs' damage is cut to them.</summary>
     public IReadOnlySet<string>? Characters { get; init; }
+    /// <summary>Casters isolated, by B's names: both runs' healing is cut to them.</summary>
+    public IReadOnlySet<string>? Healers { get; init; }
+    /// <summary>People healed isolated: both runs' healing is cut to what reached them.</summary>
+    public IReadOnlySet<string>? HealTargets { get; init; }
+    /// <summary>Heals isolated: both runs' healing is cut to them.</summary>
+    public IReadOnlySet<string>? Spells { get; init; }
     /// <summary>A's characters matched by hand with B's: A's name → B's.</summary>
     public IReadOnlyDictionary<string, string>? Matches { get; init; }
     /// <summary>One character of a run as the whole of it, or null for the party.</summary>
@@ -283,15 +297,16 @@ public sealed class CompareSheet
     public IReadOnlyList<TallyLine> Tally { get; private init; } = [];
     public TallyLine AllMonsters { get; private init; } = null!;
 
-    /// <summary>Damage to each target (the Filters pane's By target), every
-    /// target whichever are isolated.</summary>
-    public IReadOnlyList<CompareLine> TargetLines { get; private init; } = [];
-    /// <summary>Damage of each type, keyed by type.</summary>
-    public IReadOnlyList<CompareLine> TypeLines { get; private init; } = [];
     public IReadOnlyList<string> Isolated { get; private init; } = [];
     public IReadOnlyList<string> IsolatedTypes { get; private init; } = [];
     public IReadOnlyList<PairTotal> TargetList { get; private init; } = [];
     public IReadOnlyList<PairTotal> TypeList { get; private init; } = [];
+    /// <summary>The people healed, for the Target menu over healing: of the
+    /// casters and spells isolated, every person, isolated or not.</summary>
+    public IReadOnlyList<PairTotal> HealTargetList { get; private init; } = [];
+    /// <summary>The heals, for the Spell menu: of the casters and people
+    /// healed isolated, every heal, isolated or not.</summary>
+    public IReadOnlyList<PairTotal> SpellList { get; private init; } = [];
 
     public Pace DamagePace { get; private init; } = new();
     public Pace HealPace { get; private init; } = new();
@@ -376,6 +391,8 @@ public sealed class CompareSheet
         new("perMp", ChangeKind.Percent, 1, Rate),
         new("overcure", ChangeKind.Percent, 0, Whole),
         new("overcurePct", ChangeKind.Points, -1, Percent),
+        // An amount: never coloured.
+        new("petHealing", ChangeKind.Percent, 0, Whole),
         new("deaths", ChangeKind.Count, -1, Whole),
     ];
 
@@ -383,10 +400,13 @@ public sealed class CompareSheet
     [
         // A count: how much was done, not how well.
         new("hits", ChangeKind.Count, 0, Whole),
+        // More is worse.
+        new("misses", ChangeKind.Count, -1, Whole),
         new("accuracy", ChangeKind.Points, 1, Percent),
         new("total", ChangeKind.Percent, 1, Whole),
         new("avg", ChangeKind.Percent, 1, Whole),
-        // One hit: not coloured.
+        // One hit each: not coloured.
+        new("min", ChangeKind.Percent, 0, Whole),
         new("max", ChangeKind.Percent, 0, Whole),
     ];
 
@@ -395,6 +415,7 @@ public sealed class CompareSheet
         new("casts", ChangeKind.Count, 0, Whole),
         new("total", ChangeKind.Percent, 0, Whole),
         new("avg", ChangeKind.Percent, 0, Whole),
+        new("min", ChangeKind.Percent, 0, Whole),
         new("max", ChangeKind.Percent, 0, Whole),
         new("mp", ChangeKind.Percent, 0, Whole),
         new("perMp", ChangeKind.Percent, 1, Rate),
@@ -411,6 +432,7 @@ public sealed class CompareSheet
         var specs = table switch
         {
             "cbars" => CharacterSpecs, "chbars" => HealerSpecs, "cactions" => ActionSpecs, "cheals" => HealSpecs,
+            "csupport" => SupportSpecs,
             _ => Array.Empty<Spec>(),
         };
         if (specs.FirstOrDefault(s => s.Key == column) is { } spec) return spec.Good;
@@ -418,7 +440,6 @@ public sealed class CompareSheet
         {
             ("cfights", "dps") => 1,
             ("cfights", "killTime") => -1,
-            ("cfilterTargets" or "cfilterTypes", "damage" or "share") => 1,
             _ => 0,
         };
     }
@@ -493,13 +514,12 @@ public sealed class CompareSheet
         // One character of each run against one of the other: A's is B's.
         if (!o.ByJob && o.ScopeA is { } sa && o.ScopeB is { } sb && sa != sb)
             matches = new Dictionary<string, string>(matches ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [sa] = sb };
-        return Compare.Measure(a, o.Skillchains, o.ByJob, o.Targets, o.Types, o.Characters, matches, o.ScopeA, o.Range);
+        return Compare.Measure(a, o, o.ScopeA, matches);
     }
 
     /// <summary>Run B measured as a comparison measures it.</summary>
     public static Measurement MeasureB(ImportedParse? b, CompareOptions o) =>
-        b != null ? Compare.Measure(b, o.Skillchains, o.ByJob, o.Targets, o.Types, o.Characters, null, o.ScopeB, o.Range)
-                  : Measurement.Absent();
+        b != null ? Compare.Measure(b, o, o.ScopeB) : Measurement.Absent();
 
     /// <summary>The same over two runs already measured.</summary>
     public static CompareSheet Of(Measurement ma, Measurement mb, CompareOptions o)
@@ -521,6 +541,10 @@ public sealed class CompareSheet
             IsolatedTypes = isolatedTypes,
             TargetList = Targets.Pickable(byName.Keys).Select(n => byName[n]).ToList(),
             TypeList = DamageTypes.Sorted(byType.Keys).Select(k => byType[k]).ToList(),
+            HealTargetList = Compare.Totals(ma.HealTargets, mb.HealTargets).Where(t => t.Key.Length > 0)
+                                    .OrderBy(t => t.Key, StringComparer.Ordinal).ToList(),
+            SpellList = Compare.Totals(ma.HealSpells, mb.HealSpells).Where(t => t.Key.Length > 0)
+                               .OrderBy(t => t.Key, StringComparer.Ordinal).ToList(),
             DamageBand = DamageBandOf(ma, mb, isolated, isolatedTypes),
             HealBand = HealBandOf(ma, mb, names),
             DamagePace = Compare.Pace(ma, mb, zoom: o.Range),
@@ -533,18 +557,13 @@ public sealed class CompareSheet
             Heals = d.Heals.Select(r => HealsOf(r, ma, mb, names, Leader(d.Heals, x => x.A?.Total, x => x.B?.Total))).ToList(),
             HealSpells = PartLines(Compare.Parts(ma.Heal.Spells, mb.Heal.Spells), n => n, ma, mb),
             HealTargets = PartLines(Compare.Parts(ma.Heal.Targets, mb.Heal.Targets), names.Draw, ma, mb),
-            TargetLines = TotalLines(d.Targets, n => n.Length > 0 ? n : Dash, FilterSpecs, ma.Targets.Values.Sum(),
-                                     mb.Targets.Values.Sum()),
-            // In the order of the types' own table (Compare.KindLabels).
-            TypeLines = TotalLines(d.Kinds.Select(k => new PairTotal(k.Key, k.A, k.B)).ToList(), DamageTypes.Label, FilterSpecs,
-                                   ma.Kinds.Values.Sum(), mb.Kinds.Values.Sum()),
             Tally = TallyOf(ma, mb),
             AllMonsters = AllOf(ma, mb),
             Ids = names.Ids,
-            OnlyA = d.Rows.Where(r => r.B == null).Select(r => ma.Original.GetValueOrDefault(r.Key, r.Key))
-                     .Concat(d.Heals.Where(r => r.B == null && !d.Rows.Any(x => x.Key == r.Key)).Select(r => r.Key)).Distinct().ToList(),
-            OnlyB = d.Rows.Where(r => r.A == null).Select(r => r.Key)
-                     .Concat(d.Heals.Where(r => r.A == null && !d.Rows.Any(x => x.Key == r.Key)).Select(r => r.Key)).Distinct().ToList(),
+            OnlyA = d.Everyone.Where(r => r.B == null).Select(r => ma.Original.GetValueOrDefault(r.Key, r.Key))
+                     .Concat(d.HealEveryone.Where(r => r.B == null && !d.Everyone.Any(x => x.Key == r.Key)).Select(r => r.Key)).Distinct().ToList(),
+            OnlyB = d.Everyone.Where(r => r.A == null).Select(r => r.Key)
+                     .Concat(d.HealEveryone.Where(r => r.A == null && !d.Everyone.Any(x => x.Key == r.Key)).Select(r => r.Key)).Distinct().ToList(),
         };
         return sheet;
     }
@@ -627,10 +646,10 @@ public sealed class CompareSheet
     /// </summary>
     static List<CompareLine> CharactersOf(CompareRows d, Measurement ma, Measurement mb, Naming names, bool rates)
     {
-        double leader = mb.Agg.Actors.Select(x => x.Total).DefaultIfEmpty(0).Max();
-        if (leader == 0) leader = ma.Agg.Actors.Select(x => x.Total).DefaultIfEmpty(0).Max();
+        double leader = mb.Everyone.Actors.Select(x => x.Total).DefaultIfEmpty(0).Max();
+        if (leader == 0) leader = ma.Everyone.Actors.Select(x => x.Total).DefaultIfEmpty(0).Max();
         var list = new List<CompareLine>();
-        foreach (var r in d.Rows)
+        foreach (var r in d.Everyone)
         {
             var (a, b) = (r.A, r.B);
             if (a != null) a.Delay = ma.DelayOf(r.Key);
@@ -666,16 +685,39 @@ public sealed class CompareSheet
         return new CompareLine("", "Party", RunSide.Both, "", "", "", 0, 1, ma.Total > 0 && mb.Total > 0 ? Math.Min(1, ma.Total / mb.Total) : 0, cells);
     }
 
+    /// <summary>Each run's damage grouped by target (<see cref="Zerg.Core.TargetGroups"/>),
+    /// B's targets first then A's others; worked out once, when first asked.</summary>
+    (Dictionary<string, TargetGroup> A, Dictionary<string, TargetGroup> B, List<string> Keys)? grouped;
+
+    (Dictionary<string, TargetGroup> A, Dictionary<string, TargetGroup> B, List<string> Keys) Grouped()
+    {
+        if (grouped is { } g) return g;
+        static Dictionary<string, TargetGroup> Of(Measurement m) =>
+            m.Present ? Zerg.Core.TargetGroups.Of(m.Typed, m.Who, null, m.OnlyTypes).ToDictionary(x => x.Name, StringComparer.Ordinal)
+                      : new(StringComparer.Ordinal);
+        var (ga, gb) = (Of(A), Of(B));
+        var keys = gb.Keys.Concat(ga.Keys.Where(k => !gb.ContainsKey(k))).ToList();
+        grouped = (ga, gb, keys);
+        return grouped.Value;
+    }
+
+    /// <summary>A character isolated in either run, by their row's key.</summary>
+    bool Picked(string key) => A.Who?.Contains(key) == true || B.Who?.Contains(key) == true;
+
+    /// <summary>A target isolated.</summary>
+    bool PickedTarget(string name) => Options.Targets?.Contains(name) == true;
+
     /// <summary>
     /// Overview's By target tab: under each target either run acted at, a
     /// line per character, of what they did to it. No rate under a target.
-    /// Worked out when asked for.
+    /// Every target, isolated or not, and its every character, as the
+    /// Damage section's tab lists them: one isolated who dealt it nothing
+    /// stays, to be let go. A heading's own figure is of the characters
+    /// isolated. Worked out when asked for.
     /// </summary>
     public IReadOnlyList<CompareGroup> TargetGroups()
     {
-        var ga = A.Present ? Zerg.Core.TargetGroups.Of(A.Rows, null, null, A.OnlyTypes).ToDictionary(g => g.Name, StringComparer.Ordinal) : [];
-        var gb = B.Present ? Zerg.Core.TargetGroups.Of(B.Rows, null, null, B.OnlyTypes).ToDictionary(g => g.Name, StringComparer.Ordinal) : [];
-        var keys = gb.Keys.Concat(ga.Keys.Where(k => !gb.ContainsKey(k))).ToList();
+        var (ga, gb, keys) = Grouped();
         // A target's heading is shaded to what it took out of what the target
         // that took most took; the characters under it out of its leader.
         double heads = Leader(keys, k => ga.GetValueOrDefault(k)?.Total, k => gb.GetValueOrDefault(k)?.Total);
@@ -693,14 +735,13 @@ public sealed class CompareSheet
             {
                 ca.TryGetValue(who, out var x);
                 cb.TryGetValue(who, out var y);
-                if ((x?.Total ?? 0) == 0 && (y?.Total ?? 0) == 0) continue;
+                if ((x?.Total ?? 0) == 0 && (y?.Total ?? 0) == 0 && !Picked(who)) continue;
                 double? Va(string c) => !A.Present || c is "dps" or "deaths" ? null : c == "damage" ? x?.Total ?? 0 : x != null ? Pick(c, x) : null;
                 double? Vb(string c) => !B.Present || c is "dps" or "deaths" ? null : c == "damage" ? y?.Total ?? 0 : y != null ? Pick(c, y) : null;
                 lines.Add(LineFor(who, SideOf(x != null, y != null), Share(y?.Total, leader), Share(x?.Total, leader),
                                   Cells(CharacterSpecs, Va, Vb)));
             }
             lines.Sort((p, q) => (q["damage"].ValueB ?? 0).CompareTo(p["damage"].ValueB ?? 0));
-            double whole = Math.Max(a?.Total ?? 0, b?.Total ?? 0);
             var head = new Dictionary<string, Cell>(StringComparer.Ordinal)
             {
                 ["damage"] = Cell.Of(A.Present ? a?.Total ?? 0 : null, B.Present ? b?.Total ?? 0 : null, Whole, ChangeKind.Percent, 1),
@@ -709,6 +750,67 @@ public sealed class CompareSheet
                                                         Share(b?.Total, heads), Share(a?.Total, heads), head), lines));
         }
         return groups;
+    }
+
+    /// <summary>
+    /// Overview's By character tab, a character opened (or a job, by job):
+    /// a line per target they acted at in either run, of what they did to
+    /// it, as their own line reads with that target alone isolated. Its
+    /// share is of what they dealt every target listed, so the lines add
+    /// to 100%; no rate or deaths. Every target, isolated or not; one
+    /// isolated that they acted at and dealt nothing stays, to be let go.
+    /// Largest in B first.
+    /// </summary>
+    public IReadOnlyList<CompareLine> TargetsOf(string key)
+    {
+        var (ga, gb, keys) = Grouped();
+        var at = new List<(string Name, ActorTotals? X, ActorTotals? Y)>();
+        foreach (var name in keys)
+        {
+            var x = ga.GetValueOrDefault(name)?.Characters.FirstOrDefault(c => c.Name == key);
+            var y = gb.GetValueOrDefault(name)?.Characters.FirstOrDefault(c => c.Name == key);
+            if (x == null && y == null) continue;
+            if ((x?.Total ?? 0) == 0 && (y?.Total ?? 0) == 0 && !PickedTarget(name)) continue;
+            at.Add((name, x, y));
+        }
+        double wa = at.Sum(t => t.X?.Total ?? 0), wb = at.Sum(t => t.Y?.Total ?? 0);
+        double leader = Leader(at, t => t.X?.Total, t => t.Y?.Total);
+        var lines = new List<CompareLine>();
+        foreach (var (name, x, y) in at)
+        {
+            double? Va(string c) => !A.Present ? null : c switch
+            {
+                "dps" or "deaths" => null,
+                "damage" => x?.Total ?? 0,
+                "share" => wa > 0 ? (x?.Total ?? 0) / wa : null,
+                _ => x != null ? Pick(c, x) : null,
+            };
+            double? Vb(string c) => !B.Present ? null : c switch
+            {
+                "dps" or "deaths" => null,
+                "damage" => y?.Total ?? 0,
+                "share" => wb > 0 ? (y?.Total ?? 0) / wb : null,
+                _ => y != null ? Pick(c, y) : null,
+            };
+            var cells = Cells(CharacterSpecs, Va, Vb);
+            cells["job"] = Cell.Words("", "");
+            lines.Add(new CompareLine(name, name, SideOf(x != null, y != null), "", "", "", 0,
+                                      Share(y?.Total, leader), Share(x?.Total, leader), cells));
+        }
+        lines.Sort((p, q) => (q["damage"].ValueB ?? 0).CompareTo(p["damage"].ValueB ?? 0));
+        return lines;
+    }
+
+    /// <summary>The characters listed under a target's heading in By target, by key.</summary>
+    public IReadOnlyList<string> CharactersAt(string target)
+    {
+        var (ga, gb, _) = Grouped();
+        var list = new List<string>();
+        foreach (var g in new[] { gb.GetValueOrDefault(target), ga.GetValueOrDefault(target) })
+            if (g != null)
+                foreach (var c in g.Characters)
+                    if ((c.Total > 0 || Picked(c.Name)) && !list.Contains(c.Name)) list.Add(c.Name);
+        return list;
     }
 
     // ------------------------------------------------------------- actions
@@ -745,9 +847,11 @@ public sealed class CompareSheet
     static double? ActionFigure(string column, ActionTotals? t) => column switch
     {
         "hits" => t?.Hits ?? 0,
+        "misses" => t?.Misses ?? 0,
         "accuracy" => t is { Tries: > 0 } ? t.Accuracy : null,
         "total" => t?.Total ?? 0,
         "avg" => t is { Hits: > 0 } ? t.Avg : null,
+        "min" => t is { Hits: > 0 } && double.IsFinite(t.Min) ? t.Min : null,
         "max" => t is { Hits: > 0 } ? t.Max : null,
         _ => null,
     };
@@ -806,7 +910,7 @@ public sealed class CompareSheet
     /// </summary>
     public CompareDrill Drill(CrossPair p, bool healing, Binning rule = Binning.Even)
     {
-        var s = healing ? Compare.HealSpread(A, B, p.KeyA, p.ActionA, p.KeyB, p.ActionB, rule)
+        var s = healing ? Compare.HealSpread(A, B, p.KeyA, p.ActionA, p.KeyB, p.ActionB, rule, p.On)
                         : Compare.Spread(A, B, p.KeyA, p.ActionA, p.KeyB, p.ActionB, rule);
         var (a, b) = (s.A, s.B);
         int good = healing ? 0 : 1;
@@ -824,7 +928,13 @@ public sealed class CompareSheet
         };
         if (!healing)
             figures.Add(Band("crit", "Crit rate", Of(a, d => d.CritRate), Of(b, d => d.CritRate), Percent, ChangeKind.Points, 1));
-        var spread = new ActionSpread(s.Bins, a?.Count ?? 0, b?.Count ?? 0, Of(a, d => d.Avg), Of(b, d => d.Avg), [], "",
+        // The table of figures the live drill-down shows of two actions
+        // side by side; nothing of a heal coloured, as everywhere in Compare.
+        var lines = Sides(a, b, healing, rule).Lines;
+        if (healing)
+            lines = [.. lines.Select(l => l.Change.Tone is ChangeTone.Better or ChangeTone.Worse
+                                         ? l with { Change = l.Change with { Tone = ChangeTone.Flat } } : l)];
+        var spread = new ActionSpread(s.Bins, a?.Count ?? 0, b?.Count ?? 0, Of(a, d => d.Avg), Of(b, d => d.Avg), lines, "",
                                       healing ? "cast" : "hit");
         return new CompareDrill(spread, figures);
     }
@@ -833,23 +943,26 @@ public sealed class CompareSheet
 
     static List<CompareLine> HealersOf(CompareRows d, Measurement ma, Measurement mb, Naming names)
     {
-        double leader = mb.Heal.Actors.Select(x => x.Total).DefaultIfEmpty(0).Max();
-        if (leader == 0) leader = ma.Heal.Actors.Select(x => x.Total).DefaultIfEmpty(0).Max();
+        double leader = mb.HealEveryone.Actors.Select(x => x.Total).DefaultIfEmpty(0).Max();
+        if (leader == 0) leader = ma.HealEveryone.Actors.Select(x => x.Total).DefaultIfEmpty(0).Max();
         var list = new List<CompareLine>();
-        foreach (var r in d.Heals)
+        foreach (var r in d.HealEveryone)
         {
             var (a, b) = (r.A, r.B);
+            // As a character's (CharactersOf): missing from a run, a total
+            // there is nothing; a rate or an average is not measured.
             double? Of(Measurement m, HealerTotals? h, string c) => !m.Present ? null : c switch
             {
                 "healing" => h?.Total ?? 0,
                 "share" => h?.Share,
-                "hps" => Counting.PerSecond(h?.Total ?? 0, m.Duration),
+                "hps" => h != null ? Counting.PerSecond(h.Total, m.Duration) : null,
                 "casts" => h?.Casts ?? 0,
                 "avg" => h?.Avg,
                 "mp" => h is { Mp: > 0 } ? h.Mp : null,
                 "perMp" => h?.PerMp,
                 "overcure" => h is { OvercurePct: not null } ? h.Overcure : null,
                 "overcurePct" => h?.OvercurePct,
+                "petHealing" => h?.PetTotal ?? 0,
                 "deaths" => m.DeathsOf(r.Key),
                 _ => null,
             };
@@ -872,6 +985,7 @@ public sealed class CompareSheet
             "perMp" => m.Heal.PerMp,
             "overcure" => m.Heal.OvercurePct != null ? m.Heal.Overcure : null,
             "overcurePct" => m.Heal.OvercurePct,
+            "petHealing" => m.Heal.PetTotal,
             "deaths" => m.Kills.Deaths.Count,
             _ => null,
         };
@@ -880,22 +994,301 @@ public sealed class CompareSheet
         return new CompareLine("", "Party", RunSide.Both, "", "", "", 0, 1, 0, cells);
     }
 
+    // ------------------------------------------------- healing, by person
+
+    /// <summary>A piece of the healing's cells, as the Overview's healers
+    /// table prints them: one caster's on one person, or one person's from
+    /// everyone. Its share is of <paramref name="whole"/>; no pet column
+    /// (the pet's part of it is not said apart here) and no deaths.</summary>
+    Dictionary<string, Cell> PartCells(HealPart? x, HealPart? y, double wholeA, double wholeB)
+    {
+        static double? Of(Measurement m, HealPart? p, double whole, string c) => !m.Present ? null : c switch
+        {
+            "healing" => p?.Total ?? 0,
+            "share" => whole > 0 ? (p?.Total ?? 0) / whole : null,
+            "hps" => Counting.PerSecond(p?.Total ?? 0, m.Duration),
+            "casts" => p?.Casts ?? 0,
+            "avg" => p is { Casts: > 0 } ? p.Avg : null,
+            "mp" => p is { Mp: > 0 } ? p.Mp : null,
+            "perMp" => p?.PerMp,
+            "overcure" => p is { OvercurePct: not null } ? p.Overcure : null,
+            "overcurePct" => p?.OvercurePct,
+            _ => null,
+        };
+        var cells = Cells(HealerSpecs, c => Of(A, x, wholeA, c), c => Of(B, y, wholeB, c));
+        cells["job"] = Cell.Words("", "");
+        return cells;
+    }
+
+    /// <summary>A caster isolated (healing's own filter).</summary>
+    bool PickedCaster(string key) => Options.Healers?.Contains(key) == true;
+
+    /// <summary>A person healed isolated.</summary>
+    bool PickedHealed(string name) => Options.HealTargets?.Contains(name) == true;
+
+    /// <summary>
+    /// The healing Overview's By caster tab, a caster opened: a line per
+    /// person they healed in either run, of the spells isolated, as their
+    /// own line reads with that person alone isolated; its share is of what
+    /// they healed everyone listed. Every person, isolated or not; one
+    /// isolated that they reached and healed nothing stays, to be let go.
+    /// </summary>
+    public IReadOnlyList<CompareLine> HealedBy(string caster)
+    {
+        static List<HealPart> Of(Measurement m, string key) =>
+            m.Present && m.HealGroups.Actors.FirstOrDefault(a => a.Name == key) is { } a ? a.Targets : [];
+        var (la, lb) = (Of(A, caster), Of(B, caster));
+        var keys = lb.Select(p => p.Name).Concat(la.Select(p => p.Name)).Where(n => n.Length > 0).Distinct().ToList();
+        var at = new List<(string Name, HealPart? X, HealPart? Y)>();
+        foreach (var name in keys)
+        {
+            var x = la.FirstOrDefault(p => p.Name == name);
+            var y = lb.FirstOrDefault(p => p.Name == name);
+            if ((x?.Total ?? 0) == 0 && (y?.Total ?? 0) == 0 && !PickedHealed(name)) continue;
+            at.Add((name, x, y));
+        }
+        double wa = at.Sum(t => t.X?.Total ?? 0), wb = at.Sum(t => t.Y?.Total ?? 0);
+        double leader = Leader(at, t => t.X?.Total, t => t.Y?.Total);
+        var lines = at.Select(t => new CompareLine(t.Name, names.Draw(t.Name), SideOf(t.X != null, t.Y != null), "", "", "", 0,
+                                                   Share(t.Y?.Total, leader), Share(t.X?.Total, leader),
+                                                   PartCells(t.X, t.Y, wa, wb))).ToList();
+        lines.Sort((p, q) => (q["healing"].ValueB ?? 0).CompareTo(p["healing"].ValueB ?? 0));
+        return lines;
+    }
+
+    /// <summary>
+    /// The healing Overview's By target tab: a heading per person healed in
+    /// either run, of the casters and spells isolated, its share of what
+    /// everyone was healed; under it, a line per caster who reached them,
+    /// their share of what this person got. Every person and caster,
+    /// isolated or not, as the Healing section's tab lists them.
+    /// </summary>
+    public IReadOnlyList<CompareGroup> HealTargetGroups()
+    {
+        static List<HealPart> Of(Measurement m) => m.Present ? m.HealGroups.Targets : [];
+        var (ta, tb) = (Of(A), Of(B));
+        var keys = tb.Select(p => p.Name).Concat(ta.Select(p => p.Name)).Where(n => n.Length > 0).Distinct().ToList();
+        double allA = A.Present ? A.HealGroups.Total : 0, allB = B.Present ? B.HealGroups.Total : 0;
+        var heads = new List<(string Name, HealPart? X, HealPart? Y)>();
+        foreach (var name in keys)
+        {
+            var x = ta.FirstOrDefault(p => p.Name == name);
+            var y = tb.FirstOrDefault(p => p.Name == name);
+            if ((x?.Total ?? 0) == 0 && (y?.Total ?? 0) == 0 && !PickedHealed(name)) continue;
+            heads.Add((name, x, y));
+        }
+        double top = Leader(heads, t => t.X?.Total, t => t.Y?.Total);
+        var groups = new List<CompareGroup>();
+        foreach (var (name, x, y) in heads)
+        {
+            var ca = x?.Parts ?? [];
+            var cb = y?.Parts ?? [];
+            var who = cb.Select(p => p.Name).Concat(ca.Select(p => p.Name)).Distinct().ToList();
+            var under = new List<(string Name, HealPart? X, HealPart? Y)>();
+            foreach (var k in who)
+            {
+                var px = ca.FirstOrDefault(p => p.Name == k);
+                var py = cb.FirstOrDefault(p => p.Name == k);
+                if ((px?.Total ?? 0) == 0 && (py?.Total ?? 0) == 0 && !PickedCaster(k)) continue;
+                under.Add((k, px, py));
+            }
+            double leader = Leader(under, t => t.X?.Total, t => t.Y?.Total);
+            var lines = under.Select(t => LineFor(t.Name, SideOf(t.X != null, t.Y != null), Share(t.Y?.Total, leader),
+                                                  Share(t.X?.Total, leader), PartCells(t.X, t.Y, x?.Total ?? 0, y?.Total ?? 0)))
+                             .ToList();
+            lines.Sort((p, q) => (q["healing"].ValueB ?? 0).CompareTo(p["healing"].ValueB ?? 0));
+            var head = PartCells(x, y, allA, allB);
+            groups.Add(new CompareGroup(new CompareLine(name, names.Draw(name), SideOf(x != null, y != null), "", "", "", 0,
+                                                        Share(y?.Total, top), Share(x?.Total, top), head), lines));
+        }
+        groups.Sort((p, q) => (q.Head["healing"].ValueB ?? 0).CompareTo(p.Head["healing"].ValueB ?? 0));
+        return groups;
+    }
+
+    /// <summary>The casters listed under a person healed in By target, by key.</summary>
+    public IReadOnlyList<string> CastersAt(string person)
+    {
+        var list = new List<string>();
+        foreach (var m in new[] { B, A })
+            if (m.Present && m.HealGroups.Targets.FirstOrDefault(p => p.Name == person) is { } p)
+                foreach (var c in p.Parts)
+                    if ((c.Total > 0 || PickedCaster(c.Name)) && !list.Contains(c.Name)) list.Add(c.Name);
+        return list;
+    }
+
+    // ----------------------------------------------------- Heals, three deep
+
+    /// <summary>A piece of one run's healing as the Heals table lists it:
+    /// its name, its total, its figures by column, whether it names a
+    /// person, and what is listed under it.</summary>
+    sealed record HealNode(string Name, double Total, Func<string, double?> Figure, bool Person, Func<IReadOnlyList<HealNode>> Under);
+
+    static HealNode NodeOf(HealAction h, bool person, Func<IReadOnlyList<HealNode>> under) =>
+        new(h.Name, h.Total, c => HealFigure(c, h), person, under);
+
+    static HealNode NodeOf(HealPart p, bool person, Func<IReadOnlyList<HealNode>> under) =>
+        new(p.Name, p.Total, c => HealFigure(c, p), person, under);
+
+    static readonly Func<IReadOnlyList<HealNode>> Nothing = () => [];
+
+    /// <summary>A caster's heading: their healing, pets' heals included,
+    /// casts and average over every heal, and their own MP and overcure.</summary>
+    static HealNode CasterOf(HealerTotals h, Func<IReadOnlyList<HealNode>> under) =>
+        new(h.Name, h.Total, c => c switch
+        {
+            "casts" => h.Casts,
+            "total" => h.Total,
+            "avg" => h.Avg,
+            "max" => h.Casts > 0 ? h.Max : null,
+            "mp" => h.Mp > 0 ? h.Mp : null,
+            "perMp" => h.PerMp,
+            "overcure" => h.OvercurePct != null ? h.Overcure : null,
+            "overcurePct" => h.OvercurePct,
+            _ => null,
+        }, true, under);
+
+    /// <summary>One run's Heals table, by <paramref name="by"/>: "Spell", a
+    /// caster over each heal they cast over each person it reached;
+    /// "Caster", a caster over each person they healed over each heal on
+    /// them; "Target", a person healed over each caster over each heal.</summary>
+    static IReadOnlyList<HealNode> HealHeads(Measurement m, string by)
+    {
+        if (!m.Present) return [];
+        var h = m.Heal;
+        return by switch
+        {
+            HealsBySpell => h.Actors.Select(a => CasterOf(a, () =>
+                a.ActionList.Select(x => NodeOf(x, false, () =>
+                    x.Targets.Where(p => p.Name.Length > 0).Select(p => NodeOf(p, true, Nothing)).ToList())).ToList())).ToList(),
+            HealsByCaster => h.Actors.Select(a => CasterOf(a, () =>
+                a.Targets.Where(p => p.Name.Length > 0).Select(p => NodeOf(p, true, () =>
+                    p.Parts.Select(x => NodeOf(x, false, Nothing)).ToList())).ToList())).ToList(),
+            _ => h.Targets.Where(p => p.Name.Length > 0).Select(p => NodeOf(p, true, () =>
+                p.Parts.Select(a => NodeOf(a, true, () =>
+                    a.Parts.Select(x => NodeOf(x, false, Nothing)).ToList())).ToList())).ToList(),
+        };
+    }
+
+    public const string HealsBySpell = "Spell", HealsByCaster = "Caster", HealsByTarget = "Target";
+
+    /// <summary>
+    /// The Heals table, three deep, as the Healing section's tabs list it
+    /// (<paramref name="by"/>: <see cref="HealsBySpell"/>, <see cref="HealsByCaster"/>
+    /// or <see cref="HealsByTarget"/>), both runs paired at every level by
+    /// name. A heading's share is of the run's healing; a line's, of the
+    /// heading over it; a third line's, of the line it is under. Each is
+    /// shaded to its total out of the largest beside it.
+    /// </summary>
+    public IReadOnlyList<CompareTree> HealTree(string by)
+    {
+        List<CompareTree> Level(IReadOnlyList<HealNode> la, IReadOnlyList<HealNode> lb, double? ofA, double? ofB, int depth)
+        {
+            var keys = lb.Select(n => n.Name).Concat(la.Select(n => n.Name)).Distinct().ToList();
+            var pairs = keys.Select(k => (Key: k, X: la.FirstOrDefault(n => n.Name == k), Y: lb.FirstOrDefault(n => n.Name == k)))
+                            .Where(p => (p.X?.Total ?? 0) != 0 || (p.Y?.Total ?? 0) != 0 || p.X?.Figure("casts") > 0 || p.Y?.Figure("casts") > 0)
+                            .ToList();
+            double leader = Leader(pairs, p => p.X?.Total, p => p.Y?.Total);
+            var list = new List<CompareTree>();
+            foreach (var (key, x, y) in pairs)
+            {
+                var cells = Cells(HealSpecs, c => !A.Present ? null : x != null ? x.Figure(c) : HealFigure(c, (HealPart?)null),
+                                  c => !B.Present ? null : y != null ? y.Figure(c) : HealFigure(c, (HealPart?)null));
+                cells["share"] = Cell.Plain(ofA is > 0 && A.Present ? (x?.Total ?? 0) / ofA : null,
+                                            ofB is > 0 && B.Present ? (y?.Total ?? 0) / ofB : null, Percent);
+                bool person = (x ?? y)!.Person;
+                var line = person ? LineFor(key, SideOf(x != null, y != null), Share(y?.Total, leader), Share(x?.Total, leader), cells)
+                                  : new CompareLine(key, key, SideOf(x != null, y != null), "", "", "", 0,
+                                                    Share(y?.Total, leader), Share(x?.Total, leader), cells);
+                IReadOnlyList<CompareTree> under = depth < 2
+                    ? Level(x?.Under() ?? [], y?.Under() ?? [], x?.Total, y?.Total, depth + 1) : [];
+                list.Add(new CompareTree(line, person, under));
+            }
+            list.Sort((p, q) => (q.Line["total"].ValueB ?? 0).CompareTo(p.Line["total"].ValueB ?? 0));
+            return list;
+        }
+        return Level(HealHeads(A, by), HealHeads(B, by), A.Present ? A.Heal.Total : null, B.Present ? B.Heal.Total : null, 0);
+    }
+
+    // ------------------------------------------------------------- Support
+
+    /// <summary>Support's columns: how much was cast and reached is a
+    /// count, never coloured; how often it took, more being better.</summary>
+    static readonly Spec[] SupportSpecs =
+    [
+        new("casts", ChangeKind.Count, 0, Whole),
+        new("hits", ChangeKind.Count, 0, Whole),
+        new("misses", ChangeKind.Count, 0, Whole),
+        new("hitRate", ChangeKind.Points, 1, Percent),
+    ];
+
+    /// <summary>A piece of one run's support: its name, casts, hits and
+    /// misses, and what is listed under it.</summary>
+    sealed record SupportNode(string Name, int Casts, int Hits, int Misses, Func<IReadOnlyList<SupportNode>> Under);
+
+    static IReadOnlyList<SupportNode> SupportHeads(Measurement m, bool enfeebles) =>
+        !m.Present ? [] : (enfeebles ? m.Enfeebles : m.Support).Casters.Select(c =>
+            new SupportNode(c.Name, c.Casts, c.Hits, c.Misses, () => c.Actions.Select(a =>
+                new SupportNode(a.Name, a.Casts, a.Hits, a.Misses, () => a.Targets.Select(t =>
+                    new SupportNode(t.Name, t.Casts, t.Hits, t.Misses, () => [])).ToList<SupportNode>())).ToList<SupportNode>())).ToList();
+
+    /// <summary>
+    /// The Support table, three deep as the Healing section's: a caster
+    /// over each buff (removal, ward) they cast over each person it reached;
+    /// with <paramref name="enfeebles"/>, each enfeeble over each monster.
+    /// Both runs paired at every level by name, each line shaded to its
+    /// casts out of the most beside it.
+    /// </summary>
+    public IReadOnlyList<CompareTree> SupportTree(bool enfeebles)
+    {
+        List<CompareTree> Level(IReadOnlyList<SupportNode> la, IReadOnlyList<SupportNode> lb, int depth)
+        {
+            var keys = lb.Select(n => n.Name).Concat(la.Select(n => n.Name)).Distinct().ToList();
+            var pairs = keys.Select(k => (Key: k, X: la.FirstOrDefault(n => n.Name == k), Y: lb.FirstOrDefault(n => n.Name == k))).ToList();
+            double leader = Leader(pairs, p => p.X?.Casts, p => p.Y?.Casts);
+            static double? Of(string c, SupportNode? n) => c switch
+            {
+                "casts" => n?.Casts ?? 0,
+                "hits" => n?.Hits ?? 0,
+                "misses" => n?.Misses ?? 0,
+                "hitRate" => n == null ? null : Support.Rate(n.Hits, n.Misses),
+                _ => null,
+            };
+            var list = new List<CompareTree>();
+            foreach (var (key, x, y) in pairs)
+            {
+                var cells = Cells(SupportSpecs, c => A.Present ? Of(c, x) : null, c => B.Present ? Of(c, y) : null);
+                // A caster, and a person a buff reached, are characters; an
+                // action, and a monster an enfeeble reached, are not.
+                bool person = depth == 0 || (depth == 2 && !enfeebles);
+                var side = SideOf(x != null, y != null);
+                var line = person ? LineFor(key, side, Share(y?.Casts, leader), Share(x?.Casts, leader), cells)
+                                  : new CompareLine(key, key, side, "", "", "", 0, Share(y?.Casts, leader), Share(x?.Casts, leader), cells);
+                IReadOnlyList<CompareTree> under = depth < 2 ? Level(x?.Under() ?? [], y?.Under() ?? [], depth + 1) : [];
+                list.Add(new CompareTree(line, person, under));
+            }
+            list.Sort((p, q) => (q.Line["casts"].ValueB ?? q.Line["casts"].ValueA ?? 0).CompareTo(p.Line["casts"].ValueB ?? p.Line["casts"].ValueA ?? 0));
+            return list;
+        }
+        return Level(SupportHeads(A, enfeebles), SupportHeads(B, enfeebles), 0);
+    }
+
     static double? HealFigure(string column, HealAction? h) =>
-        h == null ? Figure(column, 0, 0, 0, 0, 0, null, null, 0, null)
-                  : Figure(column, h.Casts, h.Total, h.Avg, h.Max, h.Mp, h.PerMp, h.Base, h.Overcure, h.OvercurePct);
+        h == null ? Figure(column, 0, 0, 0, null, 0, 0, null, null, 0, null)
+                  : Figure(column, h.Casts, h.Total, h.Avg, h.Min, h.Max, h.Mp, h.PerMp, h.Base, h.Overcure, h.OvercurePct);
 
     static double? HealFigure(string column, HealPart? p) =>
-        p == null ? Figure(column, 0, 0, 0, 0, 0, null, null, 0, null)
-                  : Figure(column, p.Casts, p.Total, p.Avg, p.Max, p.Mp, p.PerMp, p.Base, p.Overcure, p.OvercurePct);
+        p == null ? Figure(column, 0, 0, 0, null, 0, 0, null, null, 0, null)
+                  : Figure(column, p.Casts, p.Total, p.Avg, p.Min, p.Max, p.Mp, p.PerMp, p.Base, p.Overcure, p.OvercurePct);
 
     /// <summary>A heal's figure, or a piece of the healing's: as the Healing
     /// section prints them, a dash for nothing to measure.</summary>
-    static double? Figure(string column, int casts, double total, double avg, double max, double mp, double? perMp,
+    static double? Figure(string column, int casts, double total, double avg, double? min, double max, double mp, double? perMp,
                           double? @base, double overcure, double? overcurePct) => column switch
     {
         "casts" => casts,
         "total" => total,
         "avg" => casts > 0 ? avg : null,
+        "min" => casts > 0 ? min : null,
         "max" => casts > 0 ? max : null,
         "mp" => mp > 0 ? mp : null,
         "perMp" => perMp,
@@ -952,29 +1345,6 @@ public sealed class CompareSheet
             cells["share"] = Cell.Of(ShareOf(ma, r.A), ShareOf(mb, r.B), Percent, ChangeKind.Points, 0);
             return new CompareLine(r.Key, draw(r.Key), SideOf(r.A != null, r.B != null), "", "", "", 0,
                                    Share(r.B?.Total, leader), Share(r.A?.Total, leader), cells);
-        }).ToList();
-    }
-
-    static readonly Spec[] FilterSpecs =
-    [
-        new("damage", ChangeKind.Percent, 1, Whole),
-    ];
-
-    /// <summary>Totals under one name each (a spell, a target, a type), with
-    /// each side's share of its whole.</summary>
-    static List<CompareLine> TotalLines(IReadOnlyList<PairTotal> rows, Func<string, string> draw, Spec[] specs,
-                                        double wholeA, double wholeB)
-    {
-        double leader = rows.Select(r => r.B).DefaultIfEmpty(0).Max();
-        if (leader == 0) leader = rows.Select(r => r.A).DefaultIfEmpty(0).Max();
-        var key = specs[0].Key;
-        int good = specs[0].Good;
-        return rows.Select(r =>
-        {
-            var cells = Cells(specs, c => c == key ? r.A : null, c => c == key ? r.B : null);
-            cells["share"] = Cell.Of(wholeA > 0 ? r.A / wholeA : null, wholeB > 0 ? r.B / wholeB : null, Percent, ChangeKind.Points, good);
-            return new CompareLine(r.Key, draw(r.Key), SideOf(r.A > 0, r.B > 0), "", "", "", 0,
-                                   Share(r.B, leader), Share(r.A, leader), cells);
         }).ToList();
     }
 
@@ -1196,9 +1566,10 @@ public sealed class CompareSheet
         {
             (this.ma, ra, rb, hide) = (ma, ma.Present ? ma.Run.Source.Roster : null, mb.Present ? mb.Run.Source.Roster : null, hideNames);
 
-            var rows = d.Rows.Select(r => (r.Key, InA: r.A != null, InB: r.B != null)).ToList();
+            // Everyone, whoever is isolated: a character keeps their colour as they are ticked.
+            var rows = d.Everyone.Select(r => (r.Key, InA: r.A != null, InB: r.B != null)).ToList();
             var seen = rows.Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
-            rows.AddRange(d.Heals.Where(r => !seen.Contains(r.Key)).Select(r => (r.Key, r.A != null, r.B != null)));
+            rows.AddRange(d.HealEveryone.Where(r => !seen.Contains(r.Key)).Select(r => (r.Key, r.A != null, r.B != null)));
 
             for (int i = 0; i < rows.Count; i++)
             {
@@ -1286,6 +1657,20 @@ public sealed class CompareSheet
         var frozen = session.Clone();
         frozen.PausedAt ??= now;
         return ParseFile.Export(reader, frozen, t => frozen.At(t) != null, file, now);
+    }
+
+    /// <summary>
+    /// The same snapshot, held in memory (<see cref="ParseFile.Copy"/>): what
+    /// <see cref="ParseFile.Import"/> makes of <see cref="Snapshot"/>'s text,
+    /// with no text made. Taken where the reader is fed (the UI thread), it
+    /// can then be measured anywhere. Null before the clock has started.
+    /// </summary>
+    public static ImportedParse? Held(EventReader reader, Session session, string? file, double now)
+    {
+        if (session.StartedAt == null) return null;
+        var frozen = session.Clone();
+        frozen.PausedAt ??= now;
+        return ParseFile.Copy(reader, frozen, t => frozen.At(t) != null, file, now);
     }
 }
 

@@ -13,6 +13,10 @@ namespace Zerg;
 /// <para>A floating Timeline has a twin (<see cref="Floating"/>) whose lanes
 /// are its own once changed on the panel, at most two; until then they are
 /// the docked one's first two. Lines and the window are the docked one's.</para>
+///
+/// <para>Compare's Timelines (<see cref="Compared"/>) have no twin, and their
+/// lines are always the two runs' party lines: a character is plotted by
+/// isolating them, which cuts both runs.</para>
 /// </summary>
 public sealed partial class TimelinePlot : ObservableObject
 {
@@ -32,20 +36,23 @@ public sealed partial class TimelinePlot : ObservableObject
     public bool Healing { get; }
     /// <summary>The floating twin; null on a twin.</summary>
     public TimelinePlot? Floating { get; }
+    /// <summary>Compare's: each lane A against B, no choice of lines.</summary>
+    public bool Compared { get; }
     /// <summary>A twin whose lanes are its own (changed on the panel).</summary>
     public bool Own => docked == null || lanes.Count > 0;
 
     /// <summary>Anything plotted changed: count the section again.</summary>
     public event Action? Changed;
 
-    public TimelinePlot(string key, bool healing, Settings settings) : this(key, healing, settings, null)
+    public TimelinePlot(string key, bool healing, Settings settings, bool compared = false) : this(key, healing, settings, null, compared)
     {
     }
 
-    TimelinePlot(string key, bool healing, Settings settings, TimelinePlot? docked)
+    TimelinePlot(string key, bool healing, Settings settings, TimelinePlot? docked, bool compared = false)
     {
         Key = key;
         Healing = healing;
+        Compared = compared;
         this.settings = settings;
         this.docked = docked;
         most = docked == null ? Most : MostFloating;
@@ -54,10 +61,13 @@ public sealed partial class TimelinePlot : ObservableObject
         if (docked == null)
         {
             if (lanes.Count == 0) lanes = [Installed.Key];
-            lines = kept?.Lines is ByParty ? ByParty : kept?.Lines is ByTarget && healing ? ByTarget : ByCharacter;
+            lines = compared || kept?.Lines is ByParty ? ByParty : kept?.Lines is ByTarget && healing ? ByTarget : ByCharacter;
             window = PlotStat.Windows.Contains(kept?.Window ?? -1) ? kept!.Window : 30;
-            Floating = new TimelinePlot(key, healing, settings, this);
-            Floating.Changed += () => Changed?.Invoke();
+            if (!compared)
+            {
+                Floating = new TimelinePlot(key, healing, settings, this);
+                Floating.Changed += () => Changed?.Invoke();
+            }
         }
         else
         {
@@ -69,6 +79,7 @@ public sealed partial class TimelinePlot : ObservableObject
     }
 
     PlotStat Installed => Healing ? PlotStat.HealTotal : PlotStat.Total;
+    string InstalledLines => Compared ? ByParty : ByCharacter;
 
     /// <summary>Every stat this Timeline can plot, in the menu's order.</summary>
     public IReadOnlyList<PlotStat> Choices => Healing ? PlotStat.Healing : PlotStat.Damage;
@@ -135,6 +146,7 @@ public sealed partial class TimelinePlot : ObservableObject
             var stats = Stats;
             var what = string.Join(", ", stats.Select(s => s.Name + (s.Estimate ? " (estimate)" : "") +
                 (!s.Windowed ? "" : WindowShown > 0 ? " over the last " + WindowShown + " s" : " to date")));
+            if (Compared) return what + ", A against B";
             var whose = LinesNow switch
             {
                 ByParty => "for the party",
@@ -191,7 +203,7 @@ public sealed partial class TimelinePlot : ObservableObject
         }
         lanes = [Installed.Key];
         restoring = true;
-        Lines = ByCharacter;
+        Lines = InstalledLines;
         Window = 30;
         restoring = false;
         settings.Timelines.Remove(Key);
@@ -201,7 +213,7 @@ public sealed partial class TimelinePlot : ObservableObject
     }
 
     public bool IsInstalled => docked != null ? !Own
-        : lanes.Count == 1 && lanes[0] == Installed.Key && Lines == ByCharacter && Window == 30;
+        : lanes.Count == 1 && lanes[0] == Installed.Key && Lines == InstalledLines && Window == 30;
 
     void Put(List<string> keys)
     {

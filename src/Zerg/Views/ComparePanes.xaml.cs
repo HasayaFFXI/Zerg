@@ -26,7 +26,8 @@ public partial class ComparePanes : SplitPanel
     {
         e.Handled = true;
         if (sender is not FrameworkElement { DataContext: CompareRow row } at || Model is not { } m) return;
-        if (!row.IsLine) return;
+        // A character's (or caster's) line; a target has no menu.
+        if (row.Who.Length == 0) return;
         var menu = Menu();
         if (m.MatchesFor(row) is { Count: > 0 } others)
         {
@@ -72,6 +73,23 @@ public partial class ComparePanes : SplitPanel
         var menu = Menu();
         menu.Items.Add(with);
         Open(menu, at);
+    }
+
+    /// <summary>How wide the drill-down's table of figures stands, and how
+    /// wide the pane must be for it to stand beside the chart.</summary>
+    const double LinesWide = 380, Beside = 780;
+
+    /// <summary>The drill-down's table of figures beside its chart in a
+    /// wide pane, under it in a narrow one.</summary>
+    void OnDrillSize(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        bool beside = e.NewSize.Width >= Beside;
+        if (beside == (DrillLinesColumn.Width.Value > 0)) return;
+        DrillLinesColumn.Width = new GridLength(beside ? LinesWide : 0);
+        Grid.SetColumn(DrillLines, beside ? 0 : 1);
+        Grid.SetRow(DrillLines, beside ? 0 : 1);
+        DrillLines.Margin = beside ? new Thickness(10, 8, 4, 8) : new Thickness(10, 4, 14, 8);
     }
 
     static ContextMenu Menu() => new();

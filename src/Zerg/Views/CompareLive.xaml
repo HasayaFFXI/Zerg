@@ -55,7 +55,7 @@
        heading dragged: Tables.Live). -->
   <v:Pane Title="Live compare" v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Neutral="{Binding ShadeNeutral}">
     <StackPanel Margin="3,0,3,0" v:ColumnSet.Table="{Binding LiveColumns}">
-      <!-- LIVE 4:12.6   Party 742.1 +4.5%   Previous Run 710.3 -->
+      <!-- LIVE 4:12.6   Party 742.1 +4.5%   Hasaya_2026.11.18 710.3 -->
       <DockPanel Height="24" Margin="7,0,6,2" LastChildFill="False">
         <Border CornerRadius="8" BorderThickness="1" Padding="6,0" Height="16" VerticalAlignment="Center"
                 BorderBrush="{DynamicResource LiveBrush}" SnapsToDevicePixels="True">

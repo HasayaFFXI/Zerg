@@ -31,41 +31,60 @@ public sealed class SourceOption(string label, string note, bool enabled, bool c
 
 /// <summary>
 /// One side of a comparison: A, the baseline, or B, the run set against it.
-/// Each is a name the player gives it, a source (a saved parse, a View tab,
-/// a replay's range, or the live session) and a scope (the whole party, or
-/// one character). The name stays with the side when its source changes;
-/// nothing of a side is saved.
+/// Each is a source (a saved parse, a View tab, a replay's range, or the
+/// live session), named by its file unless the player renames it, and a
+/// scope (the whole party, or one character). A rename belongs to the run:
+/// a new run in the side is named by its own file again. Nothing of a side
+/// is saved.
 /// </summary>
 public sealed partial class RunSide : ObservableObject
 {
-    public const string DefaultA = "Previous Run", DefaultB = "This Run";
-
     readonly CompareViewModel owner;
 
     public RunSide(CompareViewModel owner, bool isA)
     {
         this.owner = owner;
         IsA = isA;
-        name = isA ? DefaultA : DefaultB;
     }
 
     public CompareViewModel Owner => owner;
     public bool IsA { get; }
     public string Letter => IsA ? "A" : "B";
 
-    /// <summary>What the player calls the run, wherever a run is meant.</summary>
+    /// <summary>What the player renamed the run; blank while it is named by its file.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Called))]
-    private string name;
+    private string name = "";
 
     partial void OnNameChanged(string value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return;
-        owner.Renamed();
+        if (!forgetting) owner.Renamed();
     }
 
-    /// <summary>The name as drawn: never blank.</summary>
-    public string Called => string.IsNullOrWhiteSpace(Name) ? (IsA ? DefaultA : DefaultB) : Name.Trim();
+    /// <summary>The player has named the run something other than its file.</summary>
+    public bool IsRenamed => !string.IsNullOrWhiteSpace(Name) && Name.Trim() != File;
+
+    /// <summary>The side's own name: the player's, its file's, or "Run A".</summary>
+    string Own => IsRenamed ? Name.Trim() : File.Length > 0 ? File : "Run " + Letter;
+
+    /// <summary>The name as drawn, wherever a run is meant: never blank, and
+    /// never the other side's (two files of one name are told apart by letter).</summary>
+    public string Called
+    {
+        get
+        {
+            string own = Own;
+            var other = IsA ? owner.B : owner.A;
+            return other != null && other.Own == own ? own + " (" + Letter + ")" : own;
+        }
+    }
+
+    /// <summary>Everything drawn from the name, told again.</summary>
+    internal void Restate()
+    {
+        OnPropertyChanged(nameof(Called));
+        OnPropertyChanged(nameof(IsRenamed));
+        OnPropertyChanged(nameof(Facts));
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(HasRun), nameof(Character), nameof(Facts))]
@@ -78,13 +97,14 @@ public sealed partial class RunSide : ObservableObject
     public string Character => Run?.Source.Roster.Owner ?? "";
 
     /// <summary>The run as the Compare page's slot says it: "Hasaya ·
-    /// DynaTav_2026.11.18 · 1:02:13.4".</summary>
-    public string Facts => string.Join(" · ", new[] { Character, File, Length }.Where(s => s.Length > 0));
+    /// 1:02:13.4", with its file between once the run is renamed.</summary>
+    public string Facts => string.Join(" · ", new[] { Character, IsRenamed ? File : "", Length }.Where(s => s.Length > 0));
 
-    /// <summary>The file the run came from, as the chip shows it.</summary>
+    /// <summary>The file the run came from: its name until renamed.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Facts))]
     private string file = "";
+
+    partial void OnFileChanged(string value) => owner.Named();
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Facts))]
     private string length = "";
@@ -121,6 +141,11 @@ public sealed partial class RunSide : ObservableObject
     internal ViewedParse? Tab { get; set; }
     internal string? Path { get; set; }
 
+    /// <summary>How many runs the side has been asked for (and cleared): a
+    /// read that finishes after a newer ask is dropped, so a large file
+    /// picked first cannot replace a small one picked after it.</summary>
+    internal int Asked { get; set; }
+
     /// <summary>The lines of the picker, made as it opens.</summary>
     public ObservableCollection<SourceOption> Options { get; } = [];
     /// <summary>The run's characters, for One character.</summary>
@@ -139,14 +164,20 @@ public sealed partial class RunSide : ObservableObject
     [RelayCommand]
     void Clear() => owner.ClearSideCommand.Execute(this);
 
+    /// <summary>The name's field opens on the name as drawn.</summary>
     [RelayCommand]
-    void Rename() => Renaming = true;
+    void Rename()
+    {
+        if (!IsRenamed) Name = File;
+        Renaming = true;
+    }
 
+    /// <summary>A name left blank, or as the file, is the file's again.</summary>
     [RelayCommand]
     void Done()
     {
         Renaming = false;
-        if (string.IsNullOrWhiteSpace(Name)) Name = IsA ? DefaultA : DefaultB;
+        if (!IsRenamed && Name.Length > 0) Name = "";
     }
 
     /// <summary>A file dropped on the chip.</summary>
@@ -154,6 +185,7 @@ public sealed partial class RunSide : ObservableObject
 
     internal void Show(ImportedParse parse, string file)
     {
+        Forget();
         Run = parse;
         File = file;
         Length = Format.Elapsed(parse.Session.Elapsed(parse.Session.PausedAt), tenths: true);
@@ -161,10 +193,24 @@ public sealed partial class RunSide : ObservableObject
         Characters.Clear();
         foreach (var n in parse.Source.Roster.Kinds.Where(k => k.Value == "player").Select(k => k.Key).Order(StringComparer.Ordinal))
             Characters.Add(n);
+        owner.Named();
     }
+
+    /// <summary>A rename goes with the run it was given to (told again by
+    /// <see cref="CompareViewModel.Named"/> once the side holds its next).</summary>
+    void Forget()
+    {
+        if (Name.Length == 0) return;
+        forgetting = true;
+        Name = "";
+        forgetting = false;
+    }
+
+    bool forgetting;
 
     internal void Empty()
     {
+        Forget();
         Run = null;
         File = Length = Error = "";
         IsLive = false;
@@ -173,6 +219,7 @@ public sealed partial class RunSide : ObservableObject
         Path = null;
         Characters.Clear();
         Scope = null;
+        owner.Named();
     }
 
     /// <summary>Everything the side holds but its name, to hand to the other.</summary>
@@ -205,7 +252,6 @@ public sealed partial class CompareViewModel : ObservableObject
     public const string ByCharacters = "Characters", ByTargets = "Targets", ByJobs = "Jobs";
     public const string PaceBoth = "Both", PaceGap = "Gap";
     public const string HealsBySpell = "Spell", HealsByCaster = "Caster", HealsByTarget = "Target";
-    public const string FiltersByTargets = "Targets", FiltersByTypes = "Types";
 
     readonly Settings settings;
     readonly MainViewModel host;
@@ -213,6 +259,8 @@ public sealed partial class CompareViewModel : ObservableObject
     CompareSheet? sheet, jobs;
     IReadOnlyList<CompareGroup>? targetGroups;
     int version;
+    /// <summary>The last measuring fault logged, so a live side's beat logs it once.</summary>
+    string? lastFault;
     bool stale = true;
     /// <summary>A's measurement and B's, with what they were measured under.</summary>
     (ImportedParse? Run, string Key, Measurement M) lastA, lastB;
@@ -229,6 +277,12 @@ public sealed partial class CompareViewModel : ObservableObject
     public PickFilter CharacterFilter { get; }
     public PickFilter TargetFilter { get; } = PickFilter.OfTargets(paired: true);
     public PickFilter TypeFilter { get; } = PickFilter.OfTypes(paired: true);
+    /// <summary>Compare's healing filters, on the command bar while Healing
+    /// is shown: they cut both runs' healing, and no damage, as the
+    /// three above cut no healing (RULES.md, "Compare").</summary>
+    public PickFilter HealerFilter { get; }
+    public PickFilter HealTargetFilter { get; }
+    public PickFilter SpellFilter { get; } = PickFilter.OfSpells(paired: true);
 
     /// <summary>The live panel's columns: chosen in the panel, the only place it is.</summary>
     public TableColumns LiveColumns { get; }
@@ -237,24 +291,28 @@ public sealed partial class CompareViewModel : ObservableObject
     public TableColumns ActionsColumns { get; }
     public TableColumns HealsColumns { get; }
     public TableColumns FightsColumns { get; }
-    public TableColumns TargetColumns { get; }
-    public TableColumns TypeColumns { get; }
+    public TableColumns SupportColumns { get; }
     public ColumnSort BarsSort { get; }
     public ColumnSort HealersSort { get; }
     public ColumnSort ActionsSort { get; }
     public ColumnSort HealsSort { get; }
     public ColumnSort FightsSort { get; }
-    public ColumnSort TargetSort { get; }
-    public ColumnSort TypeSort { get; }
+    public ColumnSort SupportSort { get; }
+    /// <summary>What the Timeline plots, Damage's and Healing's: lanes, each A against B.</summary>
+    public TimelinePlot DamagePlot { get; }
+    public TimelinePlot HealPlot { get; }
 
     public CompareViewModel(Settings settings, MainViewModel host)
     {
         (this.settings, this.host) = (settings, host);
         A = new RunSide(this, isA: true);
         B = new RunSide(this, isA: false);
-        CharacterFilter = PickFilter.OfCharacters(n => sheet?.Draw(n) ?? n);
+        CharacterFilter = PickFilter.OfCharacters(n => sheet?.Draw(n) ?? n, paired: true);
+        HealerFilter = PickFilter.OfHealers(n => sheet?.Draw(n) ?? n, paired: true);
+        HealTargetFilter = PickFilter.OfHealTargets(n => sheet?.Draw(n) ?? n, paired: true);
         mode = settings.CompareMode == Healing ? Healing : Damage;
         overviewBy = settings.CompareOverviewBy is ByTargets or ByJobs ? settings.CompareOverviewBy : ByCharacters;
+        healOverviewBy = settings.CompareHealOverviewBy == ByTargets ? ByTargets : ByCasters;
         showA = settings.CompareShowA;
         paceMode = settings.ComparePace == PaceGap ? PaceGap : PaceBoth;
 
@@ -264,19 +322,26 @@ public sealed partial class CompareViewModel : ObservableObject
         ActionsColumns = new TableColumns(Tables.CompareActions, settings);
         HealsColumns = new TableColumns(Tables.CompareHeals, settings);
         FightsColumns = new TableColumns(Tables.CompareFights, settings);
-        TargetColumns = new TableColumns(Tables.CompareTargets, settings);
-        TypeColumns = new TableColumns(Tables.CompareTypes, settings);
+        SupportColumns = new TableColumns(Tables.CompareSupport, settings);
         BarsSort = new ColumnSort("cbars", settings);
         HealersSort = new ColumnSort("chbars", settings);
         ActionsSort = new ColumnSort("cactions", settings);
         HealsSort = new ColumnSort("cheals", settings);
         FightsSort = new ColumnSort("cfights", settings);
-        TargetSort = new ColumnSort("cfilterTargets", settings);
-        TypeSort = new ColumnSort("cfilterTypes", settings);
-        foreach (var sort in new[] { BarsSort, HealersSort, ActionsSort, HealsSort, FightsSort, TargetSort, TypeSort })
+        SupportSort = new ColumnSort("csupport", settings);
+        DamagePlot = new TimelinePlot("cline", healing: false, settings, compared: true);
+        HealPlot = new TimelinePlot("chline", healing: true, settings, compared: true);
+        foreach (var plot in new[] { DamagePlot, HealPlot })
+            plot.Changed += () =>
+            {
+                OnPropertyChanged(nameof(PaceNote));
+                if (sheet is { } s) DrawPace(s);
+            };
+        foreach (var sort in new[] { BarsSort, HealersSort, ActionsSort, HealsSort, FightsSort, SupportSort })
             sort.Changed += Show;
 
-        foreach (var (filter, word) in new[] { (CharacterFilter, "characters"), (TargetFilter, "targets"), (TypeFilter, "types") })
+        foreach (var (filter, word) in new[] { (CharacterFilter, "characters"), (TargetFilter, "targets"), (TypeFilter, "types"),
+                                               (HealerFilter, "casters"), (HealTargetFilter, "healed"), (SpellFilter, "spells") })
             filter.Changed += () =>
             {
                 Log.Write($"compare {word} " + (filter.IsOn ? filter.Names : "all"));
@@ -455,7 +520,8 @@ public sealed partial class CompareViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(BarsTitle), nameof(ActionsTitle),
-                              nameof(PaceTitle), nameof(RateWord), nameof(UsesWord), nameof(ActionWord), nameof(ActionsNote))]
+                              nameof(PaceTitle), nameof(RateWord), nameof(UsesWord), nameof(ActionWord), nameof(ActionsNote),
+                              nameof(DrillColumns), nameof(Plot), nameof(PaceNote))]
     private string mode;
 
     public bool IsHealing => Mode == Healing;
@@ -463,6 +529,10 @@ public sealed partial class CompareViewModel : ObservableObject
     public string BarsTitle => "Overview";
     public string ActionsTitle => IsHealing ? "Heals" : "Actions";
     public string PaceTitle => "Timeline";
+    /// <summary>The Timeline shown: Damage's or Healing's.</summary>
+    public TimelinePlot Plot => IsHealing ? HealPlot : DamagePlot;
+    /// <summary>The Timeline's note: what its lanes plot.</summary>
+    public string PaceNote => Plot.Note + " · drag to pick a range";
     public string RateWord => IsHealing ? "HPS" : "DPS";
     public string UsesWord => IsHealing ? "Casts" : "Uses";
     public string ActionWord => IsHealing ? "Heal" : "Action";
@@ -492,6 +562,22 @@ public sealed partial class CompareViewModel : ObservableObject
         settings.Save();
         if (value == ByJobs && jobs == null) Redraw();
         else Show();
+    }
+
+    /// <summary>Overview's tab while Healing is compared: By caster or By target.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HealOverviewByCasters), nameof(HealOverviewByTargets))]
+    private string healOverviewBy;
+
+    public const string ByCasters = "Casters";
+    public bool HealOverviewByCasters { get => HealOverviewBy != ByTargets; set { if (value) HealOverviewBy = ByCasters; } }
+    public bool HealOverviewByTargets { get => HealOverviewBy == ByTargets; set { if (value) HealOverviewBy = ByTargets; } }
+
+    partial void OnHealOverviewByChanged(string value)
+    {
+        settings.CompareHealOverviewBy = value;
+        settings.Save();
+        Show();
     }
 
     /// <summary>Cells carry A's figure on a line under B's.</summary>
@@ -584,7 +670,7 @@ public sealed partial class CompareViewModel : ObservableObject
     /// <summary>The Heals pane's tab. Not saved.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HealsBySpellOn), nameof(HealsByCasterOn), nameof(HealsByTargetOn))]
-    private string healsBy = HealsByCaster;
+    private string healsBy = HealsBySpell;
 
     public bool HealsBySpellOn { get => HealsBy == HealsBySpell; set { if (value) HealsBy = HealsBySpell; } }
     public bool HealsByCasterOn { get => HealsBy == HealsByCaster; set { if (value) HealsBy = HealsByCaster; } }
@@ -592,13 +678,21 @@ public sealed partial class CompareViewModel : ObservableObject
 
     partial void OnHealsByChanged(string value) => Show();
 
-    /// <summary>The Filters pane's tab. Not saved.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FiltersByTargetsOn), nameof(FiltersByTypesOn))]
-    private string filtersBy = FiltersByTargets;
+    public const string SupportByBuffs = "Buffs", SupportByEnfeebles = "Enfeebles";
 
-    public bool FiltersByTargetsOn { get => FiltersBy == FiltersByTargets; set { if (value) FiltersBy = FiltersByTargets; } }
-    public bool FiltersByTypesOn { get => FiltersBy == FiltersByTypes; set { if (value) FiltersBy = FiltersByTypes; } }
+    /// <summary>The Support pane's tab. Not saved.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SupportByBuffsOn), nameof(SupportByEnfeeblesOn))]
+    private string supportBy = SupportByBuffs;
+
+    public bool SupportByBuffsOn { get => SupportBy == SupportByBuffs; set { if (value) SupportBy = SupportByBuffs; } }
+    public bool SupportByEnfeeblesOn { get => SupportBy == SupportByEnfeebles; set { if (value) SupportBy = SupportByEnfeebles; } }
+
+    partial void OnSupportByChanged(string value)
+    {
+        DescribeNotes();
+        if (sheet is { } s && IsHealing) DrawSupport(s);
+    }
 
     /// <summary>The live sections' own setting, not a second one.</summary>
     public bool Skillchains => host.Skillchains;
@@ -652,18 +746,30 @@ public sealed partial class CompareViewModel : ObservableObject
         if (Active) ListCandidates();
     }
 
+    /// <summary>A side's name may be another (its file changed): the words
+    /// made of the names follow. Either side's may move the other's, which
+    /// gives way when the two are alike.</summary>
+    internal void Named()
+    {
+        // Each side is made before the other exists.
+        if (A == null || B == null) return;
+        A.Restate();
+        B.Restate();
+        OnPropertyChanged(nameof(ShowAWords));
+        OnPropertyChanged(nameof(Status));
+        NamesChanged?.Invoke();
+    }
+
     /// <summary>A side was renamed: every place a name is drawn follows.</summary>
     internal void Renamed()
     {
-        OnPropertyChanged(nameof(ShowAWords));
-        OnPropertyChanged(nameof(Status));
+        Named();
         if (sheet is { } s && Active)
         {
             DrawPace(s);
             DrawDrill(s);
             DrawLive(s);
         }
-        NamesChanged?.Invoke();
     }
 
     /// <summary>Raised when a side's name changes, for whatever words a view makes of them.</summary>
@@ -710,20 +816,30 @@ public sealed partial class CompareViewModel : ObservableObject
     internal void UseLive(RunSide side)
     {
         Picked(side);
-        if (host.Current() is not { } text) return;
-        Read(side, text, RunSource.Live, null, null);
+        if (host.Current() is not { } parse) return;
+        Held(side, parse, "Live session", RunSource.Live, null, null);
     }
 
     internal void UseTab(RunSide side, ViewedParse tab)
     {
         Picked(side);
-        var now = Session.Now();
-        if (CompareSheet.Snapshot(tab.Tracker.Reader, tab.Tracker.Session, tab.File, now) is not { } text)
+        if (CompareSheet.Held(tab.Tracker.Reader, tab.Tracker.Session, tab.File, Session.Now()) is not { } parse)
         {
             side.Error = "Not read yet";
             return;
         }
-        Read(side, new ParseText(tab.Name, Text: text), RunSource.Tab, tab, tab.Path);
+        Held(side, parse, ParseDialog.Title(tab.Name), RunSource.Tab, tab, tab.Path);
+    }
+
+    /// <summary>A run already held in memory (the session, a View tab) into
+    /// a side: no file to read, so it is the side's latest ask at once.</summary>
+    void Held(RunSide side, ImportedParse parse, string name, RunSource source, ViewedParse? tab, string? path)
+    {
+        side.Asked++;
+        Take(side, parse, name, source, tab, path);
+        Log.Write($"compare {side.Letter} ← {name}");
+        Live();
+        Redraw();
     }
 
     internal void UseFile(RunSide side, string path)
@@ -754,36 +870,53 @@ public sealed partial class CompareViewModel : ObservableObject
     /// takes it once it has been read.</summary>
     async void ReplayPath(RunSide side, string path)
     {
-        if (await host.ReplayQuietly(path) is { } tab) UseTab(side, tab);
+        int ask = ++side.Asked;
+        if (await host.ReplayQuietly(path) is { } tab && ask == side.Asked) UseTab(side, tab);
     }
 
     /// <summary>A run into a side, read off the UI thread; whatever goes
-    /// wrong is the side's to say, and leaves what it held.</summary>
+    /// wrong is the side's to say, and leaves what it held. Only the side's
+    /// latest ask is kept (<see cref="RunSide.Asked"/>).</summary>
     async void Read(RunSide side, ParseText file, RunSource source, ViewedParse? tab, string? path)
     {
+        int ask = ++side.Asked;
         try
         {
             var parse = await Task.Run(() => ParseFile.Import(file.Read()));
-            side.Show(parse, source == RunSource.Live ? "Live session" : ParseDialog.Title(file.Name));
-            (side.Source, side.Tab, side.Path, side.IsLive) = (source, tab, path, source == RunSource.Live);
-            side.Scope = null;
-            if (source == RunSource.File && path != null) host.RememberParse(path);
+            if (ask != side.Asked)
+            {
+                Log.Write($"compare {side.Letter}: {file.Name} dropped, another was asked for meanwhile");
+                return;
+            }
+            Take(side, parse, ParseDialog.Title(file.Name), source, tab, path);
             Log.Write($"compare {side.Letter} ← {file.Name}");
-            Forget();
-            // A parse taken is first among the recent ones now.
-            if (Active && source == RunSource.File) ListCandidates();
         }
         catch (ParseImportException e)
         {
+            if (ask != side.Asked) return;
             side.Error = e.Message;
             Log.Write($"not compared {file.Name}: {e.Reason}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            if (ask != side.Asked) return;
             side.Error = "Could not open: " + e.Message;
         }
         Live();
         Redraw();
+    }
+
+    /// <summary>A run read into a side: what it held goes, and what was
+    /// picked over the runs with it.</summary>
+    void Take(RunSide side, ImportedParse parse, string name, RunSource source, ViewedParse? tab, string? path)
+    {
+        side.Show(parse, name);
+        (side.Source, side.Tab, side.Path, side.IsLive) = (source, tab, path, source == RunSource.Live);
+        side.Scope = null;
+        if (source == RunSource.File && path != null) host.RememberParse(path);
+        Forget();
+        // A parse taken is first among the recent ones now.
+        if (Active && source == RunSource.File) ListCandidates();
     }
 
     /// <summary>How many of the parses opened lately the picker lists.</summary>
@@ -792,6 +925,7 @@ public sealed partial class CompareViewModel : ObservableObject
     [RelayCommand]
     void ClearSide(RunSide side)
     {
+        side.Asked++;
         side.Empty();
         Forget();
         Live();
@@ -830,6 +964,9 @@ public sealed partial class CompareViewModel : ObservableObject
         TargetFilter.Reset();
         TypeFilter.Reset();
         CharacterFilter.Reset();
+        HealerFilter.Reset();
+        HealTargetFilter.Reset();
+        SpellFilter.Reset();
     }
 
     // ----------------------------------------------------------- live sides
@@ -848,34 +985,21 @@ public sealed partial class CompareViewModel : ObservableObject
 
     [ObservableProperty] private bool isLive;
 
-    bool beating;
-
-    async void Beat()
+    /// <summary>A live side's run taken again: a copy of the session's lists
+    /// (<see cref="CompareSheet.Held"/>), measured off the UI thread by
+    /// <see cref="Redraw"/>.</summary>
+    void Beat()
     {
-        if (beating) return;
-        if (host.Current() is not { } text) return;
-        beating = true;
-        try
-        {
-            var parse = await Task.Run(() => ParseFile.Import(text.Read()));
-            foreach (var side in new[] { A, B })
-                if (side.IsLive)
-                {
-                    side.Run = parse;
-                    side.Length = Format.Elapsed(parse.Session.Elapsed(parse.Session.PausedAt), tenths: true);
-                }
-            if (A.IsLive) lastA = default;
-            if (B.IsLive) lastB = default;
-            Redraw();
-        }
-        catch (Exception e) when (e is ParseImportException or IOException)
-        {
-            Log.Write("compare live: " + e.Message);
-        }
-        finally
-        {
-            beating = false;
-        }
+        if (host.Current() is not { } parse) return;
+        foreach (var side in new[] { A, B })
+            if (side.IsLive)
+            {
+                side.Run = parse;
+                side.Length = Format.Elapsed(parse.Session.Elapsed(parse.Session.PausedAt), tenths: true);
+            }
+        if (A.IsLive) lastA = default;
+        if (B.IsLive) lastB = default;
+        Redraw();
     }
 
     // ----------------------------------------------------- matches and pairs
@@ -887,7 +1011,7 @@ public sealed partial class CompareViewModel : ObservableObject
 
     /// <summary>The other run's characters a line may be matched with.</summary>
     public IReadOnlyList<string> MatchesFor(CompareRow row) =>
-        sheet == null || row.Kind != CompareRowKind.Line ? []
+        sheet == null || row.Who.Length == 0 ? []
         : row.Tag == "A only" ? sheet.OnlyB
         : row.Tag == "B only" ? sheet.OnlyA
         : [];
@@ -897,19 +1021,19 @@ public sealed partial class CompareViewModel : ObservableObject
     {
         if (sheet == null) return;
         // A line in A only is keyed by A's name; one in B only by B's.
-        string a = row.Tag == "A only" ? sheet.A.Original.GetValueOrDefault(row.Key, row.Key) : with;
-        string b = row.Tag == "A only" ? with : row.Key;
+        string a = row.Tag == "A only" ? sheet.A.Original.GetValueOrDefault(row.Who, row.Who) : with;
+        string b = row.Tag == "A only" ? with : row.Who;
         matches[a] = b;
         Log.Write($"compare match {a} → {b}");
         lastA = default;
         Redraw();
     }
 
-    public bool IsMatched(CompareRow row) => matches.ContainsValue(row.Key);
+    public bool IsMatched(CompareRow row) => row.Who.Length > 0 && matches.ContainsValue(row.Who);
 
     public void Unmatch(CompareRow row)
     {
-        foreach (var k in matches.Where(p => p.Value == row.Key).Select(p => p.Key).ToList()) matches.Remove(k);
+        foreach (var k in matches.Where(p => p.Value == row.Who).Select(p => p.Key).ToList()) matches.Remove(k);
         lastA = default;
         Redraw();
     }
@@ -935,8 +1059,10 @@ public sealed partial class CompareViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<BandItem> band = [];
 
     /// <summary>The status line's words while the section is on screen.</summary>
-    public string Status =>
-        (A.HasRun ? A.Called + " · " + A.File : "") + (A.HasRun && B.HasRun ? "   " : "") + (B.HasRun ? B.Called + " · " + B.File : "");
+    public string Status => (A.HasRun ? StatusOf(A) : "") + (A.HasRun && B.HasRun ? "   " : "") + (B.HasRun ? StatusOf(B) : "");
+
+    /// <summary>A side's name, and its file once it is named otherwise.</summary>
+    static string StatusOf(RunSide side) => side.IsRenamed ? side.Called + " · " + side.File : side.Called;
 
     /// <summary>What every count of the two runs is measured under.</summary>
     CompareOptions Options(bool byJob) => new()
@@ -947,6 +1073,9 @@ public sealed partial class CompareViewModel : ObservableObject
         Targets = TargetFilter.Only,
         Types = TypeFilter.Only,
         Characters = CharacterFilter.Only,
+        Healers = HealerFilter.Only,
+        HealTargets = HealTargetFilter.Only,
+        Spells = SpellFilter.Only,
         Matches = matches.Count > 0 ? new Dictionary<string, string>(matches, StringComparer.Ordinal) : null,
         ScopeA = A.Scope,
         ScopeB = B.Scope,
@@ -956,6 +1085,8 @@ public sealed partial class CompareViewModel : ObservableObject
     static string KeyOf(CompareOptions o) =>
         string.Join("|", o.ByJob, o.Skillchains, string.Join(",", o.Targets ?? new HashSet<string>()),
                     string.Join(",", o.Types ?? new HashSet<string>()), string.Join(",", o.Characters ?? new HashSet<string>()),
+                    string.Join(",", o.Healers ?? new HashSet<string>()), string.Join(",", o.HealTargets ?? new HashSet<string>()),
+                    string.Join(",", o.Spells ?? new HashSet<string>()),
                     string.Join(",", (o.Matches ?? new Dictionary<string, string>()).Select(p => p.Key + ">" + p.Value)),
                     o.ScopeA, o.ScopeB, o.Range is { } r ? r.From + "-" + r.To : "");
 
@@ -987,19 +1118,36 @@ public sealed partial class CompareViewModel : ObservableObject
         bool wantJobs = OverviewBy == ByJobs;
         var (la, lb) = (lastA, lastB);
         string key = KeyOf(o);
-        var made = await Task.Run(() =>
+        (CompareSheet s, CompareSheet? j, Measurement ma, Measurement mb) made;
+        try
         {
-            var ma = la.Run == ra && la.Key == key && la.M != null ? la.M : CompareSheet.MeasureA(ra, o);
-            var mb = lb.Run == rb && lb.Key == key && lb.M != null ? lb.M : CompareSheet.MeasureB(rb, o);
-            var s = CompareSheet.Of(ma, mb, o);
-            var j = wantJobs ? CompareSheet.Of(ra, rb, o with { ByJob = true }) : null;
-            return (s, j, ma, mb);
-        });
+            made = await Task.Run(() =>
+            {
+                var ma = la.Run == ra && la.Key == key && la.M != null ? la.M : CompareSheet.MeasureA(ra, o);
+                var mb = lb.Run == rb && lb.Key == key && lb.M != null ? lb.M : CompareSheet.MeasureB(rb, o);
+                var s = CompareSheet.Of(ma, mb, o);
+                var j = wantJobs ? CompareSheet.Of(ra, rb, o with { ByJob = true }) : null;
+                return (s, j, ma, mb);
+            });
+        }
+        catch (Exception e)
+        {
+            // What was drawn last stays. A live side is measured again each
+            // second, so one log line per distinct fault, not a dialog a beat.
+            if (asked == version && e.ToString() != lastFault)
+            {
+                lastFault = e.ToString();
+                Log.Write("compare could not measure the runs: " + e);
+            }
+            return;
+        }
+        lastFault = null;
         if (asked != version) return;
         (lastA, lastB) = ((ra, key, made.ma), (rb, key, made.mb));
         sheet = made.s;
         jobs = made.j;
         targetGroups = null;
+        healTargetGroups = null;
         Show();
     }
 
@@ -1010,22 +1158,27 @@ public sealed partial class CompareViewModel : ObservableObject
         {
             Band = [];
             Bars.Clear(); Healers.Clear(); ActionRows.Clear(); HealRows.Clear(); TallyRows.Clear();
-            TargetRows.Clear(); TypeRows.Clear(); DeltaRows.Clear(); LiveRows.Clear();
-            Pace = null; Gap = null;
+            SupportRows.Clear(); DeltaRows.Clear(); LiveRows.Clear();
+            Pace = null; Gaps = [];
             return;
         }
         Band = (IsHealing ? s.HealBand : s.DamageBand).Select(b => new BandItem(b.Key, b.Label, b.Cell)).ToList();
         TargetFilter.Draw(s.TargetList, s.A.Targets.Values.Sum(), s.B.Targets.Values.Sum());
         TypeFilter.Draw(s.TypeList, s.A.Kinds.Values.Sum(), s.B.Kinds.Values.Sum());
         CharacterFilter.Draw(s.Characters.Select(c => new PairTotal(c.Key, c["damage"].ValueA ?? 0, c["damage"].ValueB ?? 0)).ToList(),
-                             s.A.Total, s.B.Total);
+                             s.A.Everyone.Total, s.B.Everyone.Total);
+        HealerFilter.Draw(s.Healers.Select(c => new PairTotal(c.Key, c["healing"].ValueA ?? 0, c["healing"].ValueB ?? 0)).ToList(),
+                          s.A.HealEveryone.Total, s.B.HealEveryone.Total);
+        HealTargetFilter.Draw(s.HealTargetList, s.A.HealTargets.Values.Sum(), s.B.HealTargets.Values.Sum());
+        SpellFilter.Draw(s.SpellList, s.A.HealSpells.Values.Sum(), s.B.HealSpells.Values.Sum());
         if (drill is { } d && !Has(s, d)) drill = null;
         DrawOverview(s);
         DrawActions(s);
         DrawDeltas(s);
         DrawPace(s);
         DrawTally(s);
-        DrawFilters(s);
+        DescribeNotes();
+        if (IsHealing) DrawSupport(s);
         DrawDrill(s);
         DrawLive(s);
     }

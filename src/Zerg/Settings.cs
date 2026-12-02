@@ -79,6 +79,10 @@ public sealed class Settings
     /// <summary>Compare's Overview tab: "Characters", "Targets" or "Jobs".</summary>
     public string CompareOverviewBy { get; set; } = "Characters";
 
+    /// <summary>Compare's Overview tab while Healing is compared: "Casters"
+    /// (By caster) or "Targets" (By target), as the Healing section's.</summary>
+    public string CompareHealOverviewBy { get; set; } = "Casters";
+
     /// <summary>Compare's cells carry A's figure on a line under B's.</summary>
     public bool CompareShowA { get; set; }
 
@@ -378,6 +382,7 @@ public sealed class Settings
             CompareBy = null;
         }
         CompareOverviewBy ??= installed.CompareOverviewBy;
+        CompareHealOverviewBy ??= installed.CompareHealOverviewBy;
         ComparePace ??= installed.ComparePace;
         RecentParses = [.. (RecentParses ?? []).Concat(CompareRecent ?? [])
                            .Where(n => !string.IsNullOrWhiteSpace(n))

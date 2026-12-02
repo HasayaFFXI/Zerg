@@ -121,3 +121,67 @@ public static class OverviewTicks
 
     static HashSet<string> Set(IEnumerable<string> keys) => new(keys, StringComparer.Ordinal);
 }
+
+/// <summary>
+/// One Overview's boxes, wired to its two filters and to what it lists: the
+/// four the Parse tab and Compare have (characters at targets, casters at
+/// people healed, each in both), pressed and drawn by the one set of rules
+/// in <see cref="OverviewTicks"/>. <i>Who</i> is the characters' (or the
+/// casters') filter and <i>at</i> the targets' (or the people healed's),
+/// whichever tab is shown: By character, a heading is a who and the rows
+/// under it ats; By target, the other way round.
+/// </summary>
+/// <typeparam name="T">What the Overview is drawn from (a count, or a
+/// comparison), which says what is listed under each heading.</typeparam>
+/// <param name="who">The who isolated just now.</param>
+/// <param name="at">The at isolated just now.</param>
+/// <param name="under">The ats listed under a who's heading.</param>
+/// <param name="listedAt">The whos listed under an at's heading.</param>
+/// <param name="current">What is drawn just now; a press with nothing drawn does nothing.</param>
+/// <param name="set">Sets both filters at once, who then at, and counts once.</param>
+public sealed class OverviewBoxes<T>(
+    Func<IReadOnlyCollection<string>> who, Func<IReadOnlyCollection<string>> at,
+    Func<T, string, IEnumerable<string>> under, Func<T, string, IEnumerable<string>> listedAt,
+    Func<T?> current, Action<IEnumerable<string>, IEnumerable<string>> set) where T : class
+{
+    /// <summary>A who's heading box, of the ats listed under it in <paramref name="source"/>.</summary>
+    public TickState Who(T source, string w) =>
+        OverviewTicks.Heading(who(), at(), w, () => under(source, w).ToList());
+
+    /// <summary>An at's heading box, of the whos listed under it in <paramref name="source"/>.</summary>
+    public TickState At(T source, string a) =>
+        OverviewTicks.Heading(at(), who(), a, () => listedAt(source, a).ToList());
+
+    /// <summary>A who's heading pressed.</summary>
+    public void PressWho(string w)
+    {
+        if (current() is not { } s) return;
+        var (ws, ats) = OverviewTicks.PressHeading(who(), at(), w, Who(s, w));
+        set(ws, ats);
+    }
+
+    /// <summary>A who's row under an at's heading, or an at's under a who's: the pair pressed.</summary>
+    public void PressWhoAt(string w, string a)
+    {
+        if (current() is not { } s) return;
+        var (ws, ats) = OverviewTicks.PressPair(who(), at(), w, a, under(s, w), listedAt(s, a));
+        set(ws, ats);
+    }
+
+    /// <summary>An at's heading pressed.</summary>
+    public void PressAt(string a)
+    {
+        if (current() is not { } s) return;
+        var (ats, ws) = OverviewTicks.PressHeading(at(), who(), a, At(s, a));
+        set(ws, ats);
+    }
+
+    /// <summary>The same pair pressed from the at's side (By target), which
+    /// leans the other way when one side must make room.</summary>
+    public void PressAtBy(string a, string w)
+    {
+        if (current() is not { } s) return;
+        var (ats, ws) = OverviewTicks.PressPair(at(), who(), a, w, listedAt(s, a), under(s, w));
+        set(ws, ats);
+    }
+}

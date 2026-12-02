@@ -25,6 +25,20 @@ public sealed class Measurement
     /// is its character's main job. What <see cref="Agg"/> was counted from.</summary>
     public List<CombatEvent> Rows { get; set; } = [];
     public Aggregate Agg { get; set; } = new();
+    /// <summary>Every character's figures, whoever is isolated, of the
+    /// targets and types isolated: what the Overview lists, as the Damage
+    /// section's lists everyone (<see cref="Snapshot.Characters"/>). The
+    /// same as <see cref="Agg"/> while no character is isolated.</summary>
+    public Aggregate Everyone { get; set; } = new();
+    /// <summary>Every character's rows under their row's name, of the types
+    /// isolated, whatever target or character is: what the Overview's
+    /// targets are grouped from (<see cref="Zerg.Core.TargetGroups"/>).</summary>
+    public List<CombatEvent> Typed { get; set; } = [];
+    /// <summary>The characters isolated, under their row's names; null for everyone.</summary>
+    public IReadOnlySet<string>? Who { get; set; }
+    /// <summary>Every character's deaths, isolated or not (<see cref="Kills"/>
+    /// has only those of the characters isolated).</summary>
+    public KillTotals AllDeaths { get; set; } = KillTotals.None;
     public OrderedDictionary<string, Members> Members { get; set; } = new(StringComparer.Ordinal);
     /// <summary>The run's clock, frozen at its Pause, in seconds.</summary>
     public double Duration { get; set; }
@@ -50,6 +64,18 @@ public sealed class Measurement
     /// <summary>Damage by target name: every target, whichever are isolated.</summary>
     public OrderedDictionary<string, double> Targets { get; set; } = new(StringComparer.Ordinal);
     public HealTotals Heal { get; set; } = new();
+    /// <summary>Every caster's healing, isolated or not, of the people healed
+    /// and spells isolated: what the Overview's casters are (<see cref="Snapshot.Healers"/>).</summary>
+    public HealTotals HealEveryone { get; set; } = new();
+    /// <summary>The healing of the spells isolated, of every caster to every
+    /// person healed: what the rows under the Overview's headings are read
+    /// from (<see cref="Snapshot.HealGroups"/>).</summary>
+    public HealTotals HealGroups { get; set; } = new();
+    /// <summary>The buffs, removals and wards, and the enfeebles, of the
+    /// casters isolated, over the same window as the heals, under the
+    /// casters' row names (<see cref="Zerg.Core.Support"/>).</summary>
+    public SupportTotals Support { get; set; } = SupportTotals.None;
+    public SupportTotals Enfeebles { get; set; } = SupportTotals.None;
     /// <summary>Healing as time/amount points for the cumulative line (no pet heals).</summary>
     public List<CombatEvent> HealEvents { get; set; } = [];
     /// <summary>Every heal the run counts, pet heals included, under the name
@@ -87,6 +113,11 @@ public sealed class Measurement
     public List<CombatEvent> LineEvents { get; set; } = [];
     /// <summary>The heal points the chart draws, over the whole run.</summary>
     public List<CombatEvent> LineHeals { get; set; } = [];
+    /// <summary>The heals the chart's lanes are drawn from, over the whole
+    /// run, of the casters, people and spells isolated, by their own names;
+    /// and the overcure bases they are charged against.</summary>
+    public List<HealEvent> LineHealRows { get; set; } = [];
+    public Overcure? Overcure { get; set; }
     /// <summary>The kills and deaths the chart marks, over the whole run.</summary>
     public IReadOnlyList<Fight> LineKilled { get; set; } = [];
     public IReadOnlyList<PartyDeath> LineDeaths { get; set; } = [];
@@ -98,10 +129,10 @@ public sealed class Measurement
     public double? DelayOf(string key) =>
         By == "job" ? null : Delays.Mean(Original.GetValueOrDefault(key, key), Only, OnlyTypes);
 
-    /// <summary>How many times a row's characters died in the run.</summary>
+    /// <summary>How many times a row's characters died in the run, isolated or not.</summary>
     public int DeathsOf(string key) =>
-        By == "job" && Members.TryGetValue(key, out var m) ? m.Names.Sum(Kills.DeathsOf)
-        : Kills.DeathsOf(Original.GetValueOrDefault(key, key));
+        By == "job" && Members.TryGetValue(key, out var m) ? m.Names.Sum(AllDeaths.DeathsOf)
+        : AllDeaths.DeathsOf(Original.GetValueOrDefault(key, key));
 
     /// <summary>A run that is not there: every figure a dash.</summary>
     public static Measurement Absent() => new() { Present = false, Run = null! };
@@ -113,19 +144,18 @@ public sealed record Pair<T>(string Key, T? A, T? B) where T : class;
 /// <summary>A summed figure for both runs (0 where absent).</summary>
 public sealed record PairTotal(string Key, double A, double B);
 
-/// <summary>A damage type for both runs.</summary>
-public sealed record KindPair(string Key, string Label, double A, double B);
-
 /// <summary>Two measurements, lined up.</summary>
 public sealed class CompareRows
 {
     /// <summary>One per character (or job), nobody at zero on both sides, largest first.</summary>
     public List<Pair<ActorTotals>> Rows { get; set; } = [];
-    /// <summary>Every damage type either run dealt any of.</summary>
-    public List<KindPair> Kinds { get; set; } = [];
-    /// <summary>Damage by target, largest first.</summary>
-    public List<PairTotal> Targets { get; set; } = [];
+    /// <summary>The same of everyone, whoever is isolated (<see cref="Measurement.Everyone"/>):
+    /// Overview's lines.</summary>
+    public List<Pair<ActorTotals>> Everyone { get; set; } = [];
     public List<Pair<HealerTotals>> Heals { get; set; } = [];
+    /// <summary>The same of every caster, isolated or not (<see cref="Measurement.HealEveryone"/>):
+    /// Overview's lines.</summary>
+    public List<Pair<HealerTotals>> HealEveryone { get; set; } = [];
     public List<PairTotal> HealSpells { get; set; } = [];
     public List<PairTotal> HealTargets { get; set; } = [];
 }
@@ -214,49 +244,60 @@ public static class Compare
         map[key] = map.GetValueOrDefault(key) + v;
 
     /// <summary>
-    /// One run, measured. <paramref name="byJob"/> re-actors every row onto its
-    /// character's main job before the aggregate, so a job's accuracy, WS
-    /// average and action breakdown are counted over its combined swings rather
-    /// than averaged from per-character figures.
+    /// One run, measured, under <paramref name="options"/> (all of them but
+    /// <see cref="CompareOptions.Matches"/> and the scopes, which are each
+    /// run's own and given apart). <see cref="CompareOptions.ByJob"/>
+    /// re-actors every row onto its character's main job before the
+    /// aggregate, so a job's accuracy, WS average and action breakdown are
+    /// counted over its combined swings rather than averaged from
+    /// per-character figures.
     ///
-    /// <para><paramref name="targets"/> isolates targets, by name, as
+    /// <para><see cref="CompareOptions.Targets"/> isolates targets, by name, as
     /// <see cref="Tracker.Count"/> does: every damage figure is then of the
     /// damage dealt to those, but for <see cref="Measurement.Targets"/>,
     /// which goes on listing them all. Healing and the run's clock are as
     /// they were.</para>
     ///
-    /// <para><paramref name="types"/> isolates damage types the same way
+    /// <para><see cref="CompareOptions.Types"/> isolates damage types the same way
     /// (<see cref="DamageTypes"/>), and <see cref="Measurement.Kinds"/> goes
     /// on listing them all. <b>Each list is of what the other filter
     /// leaves</b>: with a target isolated, the types are of the damage dealt
     /// to it; with a type isolated, the targets are of what that type dealt
     /// to each. A type takes no rate away.</para>
+    ///
+    /// <para><see cref="CompareOptions.Characters"/> are by the name their
+    /// row has (after <paramref name="rename"/>). <see cref="CompareOptions.Range"/>
+    /// is on the cumulative chart's one clock: milliseconds from the run's
+    /// first counted hit (<see cref="Measurement.First"/>); every figure is
+    /// then of that stretch alone, over its own clock, as a live section's
+    /// range is (RULES.md, "A range on the Timeline"), and the chart's rows
+    /// stay whole. <see cref="CompareOptions.Healers"/>,
+    /// <see cref="CompareOptions.HealTargets"/> and <see cref="CompareOptions.Spells"/>
+    /// are the healing's own: they cut no damage, as the characters cut no
+    /// healing.</para>
     /// </summary>
-    /// <param name="characters">Characters isolated, by the name their row
-    /// has (after <paramref name="rename"/>); null or empty for everyone.</param>
+    /// <param name="options">What the comparison is of; null for the whole run, everyone.</param>
+    /// <param name="scope">One character of this run, by their own name, as
+    /// the whole of it; null for the whole party.</param>
     /// <param name="rename">Characters of this run keyed by another name:
     /// a character matched with the other run's by hand ("Match with"), whose
     /// row is then the other's. Not by job.</param>
-    /// <param name="scope">One character of this run, by their own name, as
-    /// the whole of it; null for the whole party.</param>
-    /// <param name="range">A range picked on the cumulative chart, on its one
-    /// clock: milliseconds from the run's first counted hit (<see cref="Measurement.First"/>).
-    /// Every figure is then of that stretch alone, over its own clock, as a
-    /// live section's range is (RULES.md, "A range on the Timeline"); the
-    /// chart's rows stay whole. Null: the whole run.</param>
-    public static Measurement Measure(ImportedParse run, bool skillchains = true, bool byJob = false,
-                                      IReadOnlySet<string>? targets = null, IReadOnlySet<string>? types = null,
-                                      IReadOnlySet<string>? characters = null,
-                                      IReadOnlyDictionary<string, string>? rename = null, string? scope = null,
-                                      ClockRange? range = null)
+    public static Measurement Measure(ImportedParse run, CompareOptions? options = null, string? scope = null,
+                                      IReadOnlyDictionary<string, string>? rename = null)
     {
+        var o = options ?? new CompareOptions();
+        bool skillchains = o.Skillchains, byJob = o.ByJob;
+        var (targets, types, characters, range) = (o.Targets, o.Types, o.Characters, o.Range);
+        var (healers, healed, spells) = (o.Healers, o.HealTargets, o.Spells);
         var roster = run.Source.Roster;
         var sn = run.Session;
         if (byJob) rename = null;
         string Key(string name) => rename != null && rename.TryGetValue(name, out var n) ? n : name;
+        // The run's one character, when it is scoped to one: the whole of it.
+        var mine = scope != null ? new HashSet<string>([scope], StringComparer.Ordinal) : null;
         var own = Own(characters, rename);
-        if (scope != null)
-            own = characters is { Count: > 0 } && !characters.Contains(Key(scope)) ? NoOne : new HashSet<string>([scope], StringComparer.Ordinal);
+        if (mine != null)
+            own = characters is { Count: > 0 } && !characters.Contains(Key(scope!)) ? NoOne : mine;
 
         var scoped = Counting.Filter(run.Source.Events,
             new FilterOptions { Session = sn, Roster = roster, Skillchains = skillchains, Characters = own });
@@ -292,8 +333,24 @@ public static class Compare
         // By target and by type over every landed row, each before its own
         // filter and after the other's. Unfolded is right: both only sum,
         // and an area attack's damage belongs to each target.
-        var byTarget = Targets.Totals(onlyTypes != null ? Counting.Filter(scoped, new FilterOptions { Types = onlyTypes }) : scoped);
+        var targetRows = onlyTypes != null ? Counting.Filter(scoped, new FilterOptions { Types = onlyTypes }) : scoped;
+        var byTarget = Targets.Totals(targetRows);
         var kinds = DamageTypes.Totals(only != null ? Counting.Filter(scoped, new FilterOptions { Targets = only }) : scoped);
+
+        // Everyone's rows, whoever is isolated (the run's one character, if
+        // it is scoped to one): the Overview lists every character as the
+        // Damage section's does, and groups them by target, of the types
+        // isolated, whatever target is.
+        bool someone = characters is { Count: > 0 };
+        var all = scoped;
+        if (someone)
+        {
+            all = Counting.Filter(run.Source.Events,
+                new FilterOptions { Session = sn, Roster = roster, Skillchains = skillchains, Characters = mine });
+            if (range is not null) all = ClockRange.Within(all, cut);
+        }
+        var typed = onlyTypes != null ? Counting.Filter(all, new FilterOptions { Types = onlyTypes }) : all;
+        var everyoneRows = only != null ? Counting.Filter(typed, new FilterOptions { Targets = only }) : typed;
         if (only != null || onlyTypes != null)
             scoped = Counting.Filter(scoped, new FilterOptions { Targets = only, Types = onlyTypes });
 
@@ -307,49 +364,85 @@ public static class Compare
             if (lab.Length > 0 && !m.Jobs.Contains(lab)) m.Jobs.Add(lab);
         }
 
-        List<CombatEvent> rows;
-        if (byJob)
-        {
-            rows = scoped.Select(e =>
+        // Each row under the name its table row has: by job, its
+        // character's main job; matched by hand, the other run's name.
+        Func<CombatEvent, CombatEvent>? rekey = byJob
+            ? e =>
             {
                 var key = MainJob(roster, e.Actor);
                 Note(key, e.Actor);
                 return e with { Actor = key };
-            }).ToList();
-        }
-        else if (rename is { Count: > 0 })
+            }
+            : rename is { Count: > 0 }
+                ? e =>
+                {
+                    var key = Key(e.Actor);
+                    Note(key, e.Actor);
+                    original[key] = e.Actor;
+                    return key == e.Actor ? e : e with { Actor = key };
+                }
+                : null;
+        List<CombatEvent> Keyed(List<CombatEvent> list)
         {
-            rows = scoped.Select(e =>
-            {
-                var key = Key(e.Actor);
-                Note(key, e.Actor);
-                original[key] = e.Actor;
-                return key == e.Actor ? e : e with { Actor = key };
-            }).ToList();
-            scoped = rows;
+            if (rekey != null) return list.Select(rekey).ToList();
+            foreach (var e in list) Note(e.Actor, e.Actor);
+            return list;
         }
-        else
-        {
-            rows = scoped;
-            foreach (var e in scoped) Note(e.Actor, e.Actor);
-        }
+
+        // Typed first: everyone is noted in the order they first acted,
+        // whoever is isolated.
+        var typedRows = Keyed(typed);
+        var rows = ReferenceEquals(scoped, typed) ? typedRows : Keyed(scoped);
+        if (rekey != null && !byJob) scoped = rows;
+        var everyRows = ReferenceEquals(everyoneRows, scoped) ? rows
+                      : ReferenceEquals(everyoneRows, typed) ? typedRows : Keyed(everyoneRows);
 
         var agg = Counting.Aggregate(rows, secs);
+        var everyAgg = ReferenceEquals(everyRows, rows) ? agg : Counting.Aggregate(everyRows, secs);
+        IReadOnlySet<string>? who = null;
+        if (someone)
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var e in rows) keys.Add(e.Actor);
+            if (!byJob) keys.UnionWith(characters!);
+            who = keys;
+        }
 
-        // Healing over the same window, re-keyed by job the same way.
-        var hl = Healing.Filter(run.Source.Heals, new FilterOptions { Session = sn, Roster = roster, Characters = own });
+        // Healing over the same window, of the casters, the people healed and
+        // the spells isolated, as the Healing section counts them: its own
+        // three filters cut the heals alone, and the characters, targets and
+        // types isolated cut the damage alone (RULES.md, "Compare").
+        // Re-keyed by job, or matched by hand, the same way.
+        var healWho = Own(healers, rename) is { Count: > 0 } hw ? hw : null;
+        if (scope != null && healers is { Count: > 0 } && !healers.Contains(Key(scope))) healWho = NoOne;
+        var healTo = Own(healed, rename) is { Count: > 0 } ht ? ht : null;
+        var onlySpells = Targets.Only(spells);
+        var wholeHeals = Healing.Filter(run.Source.Heals, new FilterOptions { Session = sn, Roster = roster });
+        var baseHeals = mine == null ? wholeHeals
+            : Healing.Filter(run.Source.Heals, new FilterOptions { Session = sn, Roster = roster, Characters = mine });
         // Overcure's bases, learned from the run's whole session as the
         // Healing section learns them: whoever is isolated, each heal is
         // charged against its own caster's.
-        var overcure = Overcure.Fit(own == null ? hl : Healing.Filter(run.Source.Heals, new FilterOptions { Session = sn, Roster = roster }));
+        var overcure = Overcure.Fit(wholeHeals);
+        var wholeOvercure = overcure;
+        bool Keep(HealEvent h, bool who, bool to, bool spell) =>
+            (!who || healWho == null || healWho.Contains(h.Actor))
+            && (!to || healTo == null || healTo.Contains(h.Target))
+            && (!spell || onlySpells == null || onlySpells.Contains(h.Spell));
         // The chart's heal points are of the whole run; the figures, of the range.
         var lineHeals = new List<CombatEvent>();
-        foreach (var h in hl) lineHeals.Add(new CombatEvent { T = h.T, Hit = true, Dmg = h.Hp });
-        if (range is not null) hl = ClockRange.Within(hl, cut);
-        var named = hl;
+        var lineHealRows = new List<HealEvent>();
+        foreach (var h in baseHeals)
+            if (Keep(h, true, true, true))
+            {
+                lineHeals.Add(new CombatEvent { T = h.T, Hit = true, Dmg = h.Hp });
+                lineHealRows.Add(h);
+            }
+        var named = range is not null ? ClockRange.Within(baseHeals, cut) : baseHeals;
+        var keyed = named;
         if (byJob)
         {
-            hl = hl.Select(h =>
+            keyed = named.Select(h =>
             {
                 var key = MainJob(roster, h.Actor);
                 Note(key, h.Actor);
@@ -358,7 +451,7 @@ public static class Compare
         }
         else if (rename is { Count: > 0 })
         {
-            hl = hl.Select(h =>
+            keyed = named.Select(h =>
             {
                 var key = Key(h.Actor);
                 Note(key, h.Actor);
@@ -367,21 +460,55 @@ public static class Compare
             }).ToList();
         }
         // Renamed (by job, or matched by hand), each heal keeps its caster's charge.
-        if (!ReferenceEquals(named, hl)) overcure = overcure.Renamed(named, hl);
-        var heal = Healing.Totals(hl, overcure);
+        if (!ReferenceEquals(named, keyed)) overcure = overcure.Renamed(named, keyed);
+        // The heals each filter leaves, asked of their own names and handed
+        // on under their rows' names.
+        List<HealEvent> Kept(bool who, bool to, bool spell)
+        {
+            if ((!who || healWho == null) && (!to || healTo == null) && (!spell || onlySpells == null)) return keyed;
+            var list = new List<HealEvent>();
+            for (int i = 0; i < named.Count; i++)
+                if (Keep(named[i], who, to, spell)) list.Add(keyed[i]);
+            return list;
+        }
+        var hl = Kept(true, true, true);
+        // A cast's MP is shared among everyone it reached, isolated or not.
+        var reach = healTo != null ? keyed : null;
+        var heal = Healing.Totals(hl, overcure, reach);
+        // Each list before its own filter and after the others', as the
+        // Healing section's: every caster at every person healed, of the
+        // spells isolated, for the rows under the Overview's headings; the
+        // casters (isolated or not) of the people and spells isolated.
+        bool healIsolated = healWho != null || healTo != null;
+        var healGroups = !healIsolated ? heal : Healing.Totals(Kept(false, false, true), overcure);
+        var healEveryone = healWho == null ? heal
+            : healTo == null ? healGroups
+            : Healing.Totals(Kept(false, true, true), overcure, reach);
 
-        // For Healing mode: the cumulative line, and party healing by spell
-        // and by receiver, pet heals included in all three as in the Healing
-        // column.
+        // Support and enfeebles as the Healing section counts them: of the
+        // casters isolated, over the range, whoever was healed or with what.
+        SupportTotals SupportOf(List<CombatEvent> source)
+        {
+            var list = Zerg.Core.Support.Filter(source, new FilterOptions { Session = sn, Roster = roster, Characters = mine });
+            if (range is not null) list = ClockRange.Within(list, cut);
+            var kept = new List<CombatEvent>(list.Count);
+            foreach (var e in list)
+                if (healWho == null || healWho.Contains(e.Actor)) kept.Add(rekey != null ? rekey(e) : e);
+            return Zerg.Core.Support.Totals(kept);
+        }
+        var support = SupportOf(run.Source.Support);
+        var enfeebles = SupportOf(run.Source.Enfeebles);
+
+        // For Healing mode: the cumulative line; and party healing by
+        // receiver (of the casters and spells isolated) and by spell (of
+        // the casters and people healed isolated), pet heals included in
+        // all three as in the Healing column.
         var healEvents = new List<CombatEvent>();
+        foreach (var h in hl) healEvents.Add(new CombatEvent { T = h.T, Hit = true, Dmg = h.Hp });
         var healSpells = new OrderedDictionary<string, double>(StringComparer.Ordinal);
         var healTargets = new OrderedDictionary<string, double>(StringComparer.Ordinal);
-        foreach (var h in hl)
-        {
-            healEvents.Add(new CombatEvent { T = h.T, Hit = true, Dmg = h.Hp });
-            Add(healSpells, h.Spell, h.Hp);
-            Add(healTargets, h.Target, h.Hp);
-        }
+        foreach (var h in Kept(true, false, true)) Add(healTargets, h.Target, h.Hp);
+        foreach (var h in Kept(true, true, false)) Add(healSpells, h.Spell, h.Hp);
 
         // The party's figures are the Party line's (Aggregate.Party), summed
         // from the same per-character splits: they agree with the table by
@@ -390,6 +517,9 @@ public static class Compare
         var wholeKills = Zerg.Core.Kills.Count(run.Source, sn, own, skillchains);
         // A kill is in the range when its killing blow is, a death when its time is.
         var kills = wholeKills.Within(cut, whole: range is null);
+        var allDeaths = !someone ? kills
+            : Zerg.Core.Kills.Count(run.Source, sn, mine, skillchains)
+                .Within(cut, whole: range is null);
         IReadOnlyList<Fight> Killed(KillTotals k) => only != null ? k.Fights.Where(f => only.Contains(f.Target)).ToList() : k.Fights;
         // A delay sample is in it when both its rounds are.
         var delays = byJob ? DelayTotals.None : Zerg.Core.Delays.Count(run.Source, sn);
@@ -402,6 +532,10 @@ public static class Compare
             Events = scoped,
             Rows = rows,
             Agg = agg,
+            Everyone = everyAgg,
+            Typed = typedRows,
+            Who = who,
+            AllDeaths = allDeaths,
             Members = members,
             Duration = secs,
             Total = agg.Total,
@@ -419,6 +553,10 @@ public static class Compare
             Kinds = kinds,
             Targets = byTarget,
             Heal = heal,
+            HealEveryone = healEveryone,
+            HealGroups = healGroups,
+            Support = support,
+            Enfeebles = enfeebles,
             HealEvents = healEvents,
             HealRows = hl,
             HealSpells = healSpells,
@@ -435,6 +573,8 @@ public static class Compare
             WholeDuration = wholeSecs,
             LineEvents = line,
             LineHeals = lineHeals,
+            LineHealRows = lineHealRows,
+            Overcure = wholeOvercure,
             LineKilled = Killed(wholeKills),
             LineDeaths = wholeKills.Deaths,
         };
@@ -504,34 +644,27 @@ public static class Compare
         var rows = Pairs(ByName(ma.Agg.Actors, x => x.Name), ByName(mb.Agg.Actors, x => x.Name))
             .Where(r => Size(r.A) > 0 || Size(r.B) > 0).ToList();
         rows.SortByDescending(x => Math.Max(Size(x.A), Size(x.B)));
-
-        var kinds = new List<KindPair>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var k in KindLabels)
-        {
-            seen.Add(k.Key);
-            double a = ma.Kinds.GetValueOrDefault(k.Key), b = mb.Kinds.GetValueOrDefault(k.Key);
-            if (Truthy(a) || Truthy(b)) kinds.Add(new KindPair(k.Key, k.Label, a, b));
-        }
-        // A type this list does not know yet still gets a row rather than vanishing.
-        foreach (var r in PairUp(ma.Kinds, mb.Kinds))
-            if (!seen.Contains(r.Key)) kinds.Add(new KindPair(r.Key, r.Key, r.A, r.B));
-
-        var targets = Totals(ma.Targets, mb.Targets);
+        var everyone = ReferenceEquals(ma.Everyone, ma.Agg) && ReferenceEquals(mb.Everyone, mb.Agg) ? rows
+            : Pairs(ByName(ma.Everyone.Actors, x => x.Name), ByName(mb.Everyone.Actors, x => x.Name))
+                .Where(r => Size(r.A) > 0 || Size(r.B) > 0).ToList();
+        if (!ReferenceEquals(everyone, rows)) everyone.SortByDescending(x => Math.Max(Size(x.A), Size(x.B)));
 
         var heals = Pairs(ByName(ma.Heal.Actors, x => x.Name), ByName(mb.Heal.Actors, x => x.Name))
             .Where(r => HealSize(r.A) > 0 || HealSize(r.B) > 0).ToList();
         heals.SortByDescending(x => Math.Max(HealSize(x.A), HealSize(x.B)));
+        var healEveryone = ReferenceEquals(ma.HealEveryone, ma.Heal) && ReferenceEquals(mb.HealEveryone, mb.Heal) ? heals
+            : Pairs(ByName(ma.HealEveryone.Actors, x => x.Name), ByName(mb.HealEveryone.Actors, x => x.Name))
+                .Where(r => HealSize(r.A) > 0 || HealSize(r.B) > 0).ToList();
+        if (!ReferenceEquals(healEveryone, heals)) healEveryone.SortByDescending(x => Math.Max(HealSize(x.A), HealSize(x.B)));
 
         return new CompareRows
         {
-            Rows = rows, Kinds = kinds, Targets = targets, Heals = heals,
+            Rows = rows, Heals = heals,
+            Everyone = everyone, HealEveryone = healEveryone,
             HealSpells = Totals(ma.HealSpells, mb.HealSpells),
             HealTargets = Totals(ma.HealTargets, mb.HealTargets),
         };
     }
-
-    static bool Truthy(double v) => v != 0 && !double.IsNaN(v);
 
     /// <summary>
     /// One row's actions, paired, largest first. Only actions that did damage in
@@ -590,13 +723,15 @@ public static class Compare
     public static Spread HealSpread(Measurement ma, Measurement mb, string key, string action, Binning rule = Binning.Even) =>
         HealSpread(ma, mb, key, action, key, action, rule);
 
-    /// <summary>The same for two heals that need not be one, as <see cref="Spread(Measurement, Measurement, string, string, string, string, Binning)"/>.</summary>
+    /// <summary>The same for two heals that need not be one, as <see cref="Spread(Measurement, Measurement, string, string, string, string, Binning)"/>;
+    /// with <paramref name="on"/>, each cast then what it healed that one
+    /// person, as the Healing section's drill-down of a heal on one person.</summary>
     public static Spread HealSpread(Measurement ma, Measurement mb, string keyA, string actionA, string keyB,
-                                    string actionB, Binning rule = Binning.Even)
+                                    string actionB, Binning rule = Binning.Even, string? on = null)
     {
         Distribution? Of(Measurement m, string key, string action)
         {
-            var d = Counting.Distribution(Healing.AsEvents(m.HealRows), key, action, rule);
+            var d = Healing.Distribution(m.HealRows, key, action, on, rule);
             return d.Swings > 0 ? d : null;
         }
         return Shared(Of(ma, keyA, actionA), Of(mb, keyB, actionB), rule);
@@ -709,6 +844,48 @@ public static class Compare
             Times = times, Step = step, A = a, B = b, Gap = gap,
             KillsA = Kills(ma), KillsB = Kills(mb), DeathsA = Deaths(ma), DeathsB = Deaths(mb),
         };
+    }
+
+    /// <summary>
+    /// One run's line of <paramref name="stat"/> on the cumulative chart's
+    /// grid (<paramref name="pace"/>), the party's, for a Timeline lane
+    /// (RULES.md, "Compare"): counted by the Parse tab's rules
+    /// (<see cref="Plot"/>) over the rows the chart is drawn from, a value
+    /// per sample of everything up to that sample's time on the run's own
+    /// clock from its first hit, as the running total is; NaN past the
+    /// run's end. <paramref name="window"/> in seconds, 0 for to date.
+    /// </summary>
+    public static double[] Lane(Measurement m, PlotStat stat, int window, Pace pace, bool healing)
+    {
+        int n = pace.Times.Length;
+        var v = new double[n];
+        Array.Fill(v, double.NaN);
+        if (!m.Present || n == 0) return v;
+        double step = pace.Step > 0 ? pace.Step : 1000, stop = Math.Max(0, m.WholeDuration * 1000 - m.First);
+        // Bin j holds what came in the step that ends at sample j's time, the
+        // first hit in bin 0 (T0 a hair over a step before it), so sample j
+        // reaches the first hit plus j steps, as the running total does. A
+        // rate to date runs from the first hit (Times[0]), not from T0.
+        double t0 = m.First - step + 0.001;
+        var times = new double[n];
+        for (int i = 0; i < n; i++) times[i] = t0 + i * step;
+        times[0] = m.First;
+        var grid = new TimeGrid
+        {
+            Times = times, Step = step, T0 = t0, T1 = m.First + Math.Max(stop, step), Bins = n, TEvent = m.First + stop,
+        };
+        Tally tally;
+        if (stat.PartyOnly) tally = Plot.Kills(m.LineKilled.Select(f => f.At), grid);
+        else
+        {
+            var by = healing ? Plot.Healing(stat, m.LineHealRows, grid, byTarget: false, m.Overcure)
+                             : Plot.Damage(stat, m.LineEvents, grid);
+            tally = Tally.Sum(by.Values, grid.Bins);
+        }
+        var line = Plot.Line(stat, tally, grid, window);
+        for (int j = 0; j < n; j++)
+            v[j] = pace.Times[j] - step < stop ? line[j] : double.NaN;
+        return v;
     }
 
     public static Delta Delta(double? a, double? b)

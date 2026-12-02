@@ -413,7 +413,10 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   band and figures (`Views/CompareSection`) over seven panes in a
   `SplitPanel` (`Views/ComparePanes`, keys `cbars`, `cactions`,
   `cdeltas`, `cpace`, `cfights`, `cfilters`, `cdrill`; older keys are read
-  as these by `SplitTree.Repair`). A compared cell is a `Views/DeltaCell`
+  as these by `SplitTree.Repair`). `cfilters` is Support (it kept the key
+  of the Filters pane it replaced) and is collapsed in the Damage mode: a
+  collapsed pane is absent to `SplitTree.Arrange`, which gives its room
+  and rule to its neighbour without changing the tree. A compared cell is a `Views/DeltaCell`
   over a `Core.Cell` (B's figure, the change in its `ChangeTone`, A's
   figure under it while `ShowA`); a row is shaded to B's figure as every
   table is (character colour or slate, held fainter for the red and
@@ -622,13 +625,17 @@ Under `%LOCALAPPDATA%\VibeXI\zerg\`:
 
 ## Status and what's next
 
-- **Current: 2.0.0** (2026-11-04): times in milliseconds, as VibeXI 2.0.0
+- **Current: 2.0.0** (in UAT, 2026-12-02; not yet released, main is
+  1.6.0, and 1.7.0 was never released on its own): times in milliseconds, as VibeXI 2.0.0
   writes them (older event files and parses refused; `.zerg` format 2),
   measured spans shown to the tenth (`Format.Elapsed`/`Stopwatch`
   `tenths:`); the Overview pane (By character / By target), the Filters
   pane (By target and By damage type as tabs), characters isolated instead
   of left out, Crit %, Delay (`Zerg.Core/Delay`) and the Ranged columns, the Battle Log, a new
-  installed Damage layout. 1.7.0 was kills and deaths from the addon's
+  installed Damage layout; the Parse, View, Compare and Replay tabs and
+  their pages, Timeline ranges shared and zoomed, stats plotted in lanes
+  (`TimelinePlot`), movable columns, Compare named runs and its catch-up
+  with the Parse tab (Overview ticks, healing filters, Support). 1.7.0 was kills and deaths from the addon's
   death lines (`Zerg.Core/Kills`): the band's Kills / Deaths cell, Damage by
   character's Deaths column, the Fights pane (a fight isolated beside
   targets is a union), death and kill marks on the charts and the replay

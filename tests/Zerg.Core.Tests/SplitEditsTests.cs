@@ -63,7 +63,7 @@ public class SplitEditsTests
     public void Stacked_gives_the_panes_over_and_under_a_pane_in_its_column()
     {
         var c = PaneLayouts.Compare;
-        Assert.Equal([PaneLayouts.CompareDeltas, PaneLayouts.ComparePace, PaneLayouts.CompareFights, PaneLayouts.CompareFilters],
+        Assert.Equal([PaneLayouts.CompareDeltas, PaneLayouts.ComparePace, PaneLayouts.CompareFights, PaneLayouts.CompareSupport],
                      SplitTree.Stacked(c, PaneLayouts.CompareDrill));
         Assert.Equal([PaneLayouts.CompareActions], SplitTree.Stacked(c, PaneLayouts.CompareBars));
 

@@ -609,13 +609,22 @@
             <v:PickButton DataContext="{Binding HealTargetFilter}" Margin="0,0,6,0"/>
             <v:PickButton DataContext="{Binding SpellFilter}"/>
           </StackPanel>
-          <!-- In Compare, the same three over both runs, by name, once
-               there are two (not on the Compare page). -->
+          <!-- In Compare, the same over both runs, by name, once there are
+               two (not on the Compare page): the damage's three while Damage
+               is compared, the healing's while Healing is. Each keeps what
+               it has across a switch. -->
           <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
                       Visibility="{Binding ComparesRuns, Converter={StaticResource Visible}}">
-            <v:PickButton DataContext="{Binding Compare.CharacterFilter}" Margin="0,0,6,0"/>
-            <v:PickButton DataContext="{Binding Compare.TargetFilter}" Margin="0,0,6,0"/>
-            <v:PickButton DataContext="{Binding Compare.TypeFilter}"/>
+            <StackPanel Orientation="Horizontal" Visibility="{Binding Compare.IsDamage, Converter={StaticResource Visible}}">
+              <v:PickButton DataContext="{Binding Compare.CharacterFilter}" Margin="0,0,6,0"/>
+              <v:PickButton DataContext="{Binding Compare.TargetFilter}" Margin="0,0,6,0"/>
+              <v:PickButton DataContext="{Binding Compare.TypeFilter}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Visibility="{Binding Compare.IsHealing, Converter={StaticResource Visible}}">
+              <v:PickButton DataContext="{Binding Compare.HealerFilter}" Margin="0,0,6,0"/>
+              <v:PickButton DataContext="{Binding Compare.HealTargetFilter}" Margin="0,0,6,0"/>
+              <v:PickButton DataContext="{Binding Compare.SpellFilter}"/>
+            </StackPanel>
           </StackPanel>
 
           <!-- Not offered over healing: it moves no healing figure. The room

@@ -7,11 +7,25 @@ takes its number when the version is cut.
 
 ## Unreleased
 
+## 2.0.0 — 2026-12-02
+
+- Compare catches up with the Parse tab:
+  - The Overview has a tick box on every row, with the Parse tab's rules: tick a character, a target, or one character at one target, and both runs are cut to it. Everyone stays listed while some are ticked. By target and By job tick too, and a character (or a job) opens to their targets, compared A against B. As on the Parse tab, pressing a line under an open heading ticks its box.
+  - Clear stands in the Overview's and Battle Log's headings while anything is isolated, and the heading names what is ("Isolated: Hasaya at Kirin").
+  - The Healing Overview has By caster and By target tabs (saved, `compareHealOverviewBy`): a caster opens to the people they healed, a person healed to their casters, and both tick.
+  - Healing has its own filters on the command bar, Caster, Target and Spell, which cut the healing alone, as the Damage filters now cut the damage alone. Isolating a character no longer cuts the healing to what they cast.
+  - Actions gains Miss (more is red), Min, and a Min · avg · max mark: B's least to greatest hit as a line, its average as a dot and A's as a tick, every row on one scale. Heals gains Min, and Healing by character Pet Healing.
+  - Heals is three deep, as the Healing section's tabs: By spell, a caster over each heal over each person it reached; By caster, a caster over each person over each heal; By target, a person over each caster over each heal. A heal of one caster on one person drills down on that person alone ("Cure V on Darthvader"), as in the Healing section.
+  - While Healing is shown, a Support pane stands under the Battle Log (in the Damage mode it is not there, and the pane beside it has its room): Buffs and Enfeebles, caster by action by person reached, with Casts, Hit and Miss (grey) and Hit % (coloured).
+  - The drill-down has the Parse tab's Distribution columns picker (Wide, Even, Fine) and the table of figures of two actions side by side: Hits, Accuracy, Min, Median, Average, 90th pct, Max, Std dev and Crit rate, beside the chart where there is room.
+  - The Timeline has a Plot button: the Parse tab's stats, up to three lanes, each with A's line and B's. The Gap view draws a chart per lane, B − A. What it plots is saved apart from the Parse tab's (`timelines`' `cline` and `chline`).
+
+- Compare names each run by the file it came from ("Hasaya_2026.11.18", a View tab's name, "Live session") instead of "Previous Run" and "This Run": in the runs band, the charts' legends, column headings and hover cards. A run can still be renamed (✎ or F2); its file then shows beside the name, and a new run put in that side is named by its own file again. A name cleared, or set back to the file's, follows the file. Two runs whose files share a name are told apart by "(A)" and "(B)".
 - The Damage and Healing Timelines share one range: a stretch dragged on either is the range on both, so switching side keeps the stretch being looked at, and Reset range (or a click outside it) on either lets it go for both. Healing is read over a kill's span when one is pressed in the Battle Log. The two bands' clocks read the same.
 - A character's job is the one they held when the session's clock started, not the last job line in the file. A job changed after Pause (or after a replay's range) showed as the job for the whole parse, and so did a sub job changed during the fight. A parse exported now keeps its job lines with their times; one exported before keeps the job it was saved with, so re-export it from Replay to correct it.
 - A range picked on a Timeline reads each character's job at its start: the Job column, the job beside a name, the colours (the Timeline's lines included) and the names that stand in for hidden names follow it, and go back to the session's when the range is let go. A character who changed job, main or sub, during the range (or during the session, with no range) has a * after their job, and the Job cell's tooltip lists each job changed to and when, on the session clock.
 - Every table shades its rows one way: to the row's damage or healing out of the largest row at its level, in the character's job colour when the row is a character and in a neutral slate when it is not (a target, an action, a heal, a fight, a damage type). The targets under a character in the Overview are slate, not the character's colour; By target's target headings are shaded; in the Healing Overview the people healed are in their own colours, under a caster or as a heading; in the Heals pane a person's line is in their colour and a heal's in slate; the Battle Log is shaded by the damage dealt each kill, not its kill time. The slate is as strong as a job's shade (30% dark, 22% light), where the old grey was 10%.
-- Compare shades its rows as the other tables do: a character in their job colour, anything else in slate, instead of run B's band on every row; the Actions headings, By target's headings and the Filters pane are shaded too. A Compare row's shade is held a little fainter, so the red and green of its changes stay legible on it. An action used only in run A no longer sets the scale of B's shades. Run colours no longer have a band, so the Settings page's run preview and colour picker no longer give its strength.
+- Compare shades its rows as the other tables do: a character in their job colour, anything else in slate, instead of run B's band on every row; the Actions headings and By target's headings are shaded too. A Compare row's shade is held a little fainter, so the red and green of its changes stay legible on it. An action used only in run A no longer sets the scale of B's shades. Run colours no longer have a band, so the Settings page's run preview and colour picker no longer give its strength.
 - Settings: "Shade actions and heals" is now "Shade targets, actions and heals", switches every slate shade (Filters, the Battle Log and Compare's included), and is on as installed. It is a new key (`shadeNeutral`; `shadeActions` is no longer read), so it starts on for everyone. "Shade characters in their colour" switches every job-colour shade, Compare's included.
 
 - Kill time runs from the party's first damage to the monster, not its first action at it: misses and hits for nothing before the first damage are no longer counted, so a pull opened by a string of misses no longer reads as a slow kill. Kill DPS, the average kill time and Compare's kill times follow.
@@ -152,14 +166,17 @@ takes its number when the version is cut.
   drill-down on it beside Deltas), the cumulative chart (both
   lines with each run's kills, or the gap between them), the Battle Log
   (kills, rate and kill time by kind of monster, a row pressed to isolate
-  it), Filters (By target and By damage type) and the drill-down (any
-  action of either run against any other, picked per side). Every
+  it) and the drill-down (any action of either run against any other,
+  picked per side). By target and By damage type are no longer panes of
+  their own: the Overview's By target tab lists the targets, and the
+  command bar's Type isolates a type. Every
   compared cell is B's figure with its change on one line, A's under it
   when the Columns menu says so, and a change is coloured only by which
   way it went: no noise markers, grey when it prints as nothing, never on
   counts, Length, Max or healing amounts. Character and target filters
   and Include Skillchains are in the command bar for both runs at once.
-  A live run floats as the Live compare panel while it is live. Healing
+  A live run floats as the Live compare panel while it is live, its rates
+  the mode's: each character's DPS, or each healer's HPS. Healing
   is compared in the same panes; Support is not compared.
 - The mouse wheel scrolls a wide table under the pointer (the Overview,
   Actions, Healing by character, Heals, Compare's tables). The sideways
@@ -245,9 +262,6 @@ takes its number when the version is cut.
   an × at the end of the heading. Compare's Cumulative chart is called
   Timeline and Healing by character Overview, as in the live sections,
   and each Compare pane has a note.
-
-## 2.0.0 — 2026-11-04
-
 - Damage by character is the Overview pane, with a switch in its heading
   for two tabs: By character, the table it was, and By target, the same
   table under each target's heading. A heading carries the party's
@@ -278,7 +292,7 @@ takes its number when the version is cut.
   and all, its bar naming what both filters isolate. A layout saved before
   has Filters where By damage type stood (or By target, whichever came
   first), folded if that was; the two old panels' places and opacities are
-  not carried over. The Compare section's two tables are unchanged.
+  not carried over.
 - Damage by character has a Columns menu in its heading: Ranged,
   Weaponskill, Skillchain and Pet, each ticked while its group of columns
   is shown. A group unticked is gone from the headings, the rows and the
@@ -327,15 +341,14 @@ takes its number when the version is cut.
 - Times are milliseconds, as VibeXI writes them from its 2.0.0 on, and an
   older Zerg cannot read them. An event file from an older addon (whole
   seconds) is not read: its lines are counted as unreadable, a replay of
-  it says "invalid format, check VibeXI version", and the Replay menu
-  gives it no times. The session runs from its first
+  it says "invalid format, check VibeXI version", and the Replay page
+  does not list it. The session runs from its first
   counted row to its last, exactly: Start arms at the press itself (not
   the start of its second), and Pause ends the clock at the last party
   row (not the end of that row's second), so a pull reads a little shorter
   and its DPS a little higher than before. A pull of one swing has no
   length, and its DPS and HPS are a dash. A replay's range holds the rows
-  at its ends. The Replay menu's times leave out the meta line's (when the
-  addon loaded).
+  at its ends.
 - Parses are format version 2, their times in milliseconds. A parse of
   version 1 is refused, as is one missing any part of its session (armed,
   started, paused, the pauses) or its kinds or jobs.

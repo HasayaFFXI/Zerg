@@ -54,8 +54,10 @@ public sealed class GapLayout
 
     /// <param name="view">The stretch zoomed into (<see cref="Zoom.View"/>);
     /// null for the whole of it, from 0 to <see cref="EndOf"/>.</param>
+    /// <param name="unit">What the gap is of, for its scale's labels: a
+    /// lane's stat (<see cref="LaneFormat"/>).</param>
     public static GapLayout Compute(IReadOnlyList<double> times, IReadOnlyList<double> gap, double width, double height,
-                                    ClockRange? view = null)
+                                    ClockRange? view = null, PlotUnit unit = PlotUnit.Amount)
     {
         double left = Gutter, right = Math.Max(left + 1, width - Pad), top = Pad, bottom = Math.Max(top + 1, height - Strip);
         bool zoomed = view is { Length: > 0 };
@@ -102,7 +104,8 @@ public sealed class GapLayout
         {
             Stretches = stretches, ZeroY = zero, Left = left, Right = right, Top = top, Bottom = bottom,
             Start = start, End = end, Zoomed = zoomed, Ahead = ahead, AheadAt = aheadAt, Times = ticks,
-            Values = [new GapTick(Y(scale), "+" + Format.Axis(scale)), new GapTick(zero, "0"), new GapTick(Y(-scale), "−" + Format.Axis(scale))],
+            Values = [new GapTick(Y(scale), "+" + LaneFormat.Axis(unit, scale, scale)), new GapTick(zero, "0"),
+                      new GapTick(Y(-scale), "−" + LaneFormat.Axis(unit, scale, scale))],
         };
     }
 

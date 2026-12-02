@@ -443,7 +443,7 @@ public class TargetsTests
     public void A_compared_run_is_measured_of_the_isolated_targets_alone()
     {
         var (a, b) = Runs();
-        var m = Compare.Measure(b, targets: Only("Kirin"));
+        var m = Compare.Measure(b, new CompareOptions { Targets = Only("Kirin") });
         Assert.Equal(150, m.Total);
         Assert.True(m.Isolated);
         Assert.Null(m.Dps);
@@ -479,8 +479,7 @@ public class TargetsTests
         Assert.Equal((CompareSheet.Dash, CompareSheet.Dash, Change.Nothing), (row["dps"].A, row["dps"].B, row["dps"].Change));
         Assert.Equal(("100", "150"), (row["damage"].A, row["damage"].B));
 
-        // By target lists them all, largest first, as it did; the list to pick from is by name.
-        Assert.Equal(["Suzaku", "Genbu", "Kirin"], s.TargetLines.Select(t => t.Label));
+        // The list to pick from has them all, by name.
         Assert.Equal([new PairTotal("Genbu", 200, 0), new PairTotal("Kirin", 100, 150), new PairTotal("Suzaku", 0, 500)],
                      s.TargetList);
     }

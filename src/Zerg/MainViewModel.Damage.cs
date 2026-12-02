@@ -459,9 +459,9 @@ public sealed partial class MainViewModel
         var targets = TargetFilter.Picked;
         Rows.Sync(Actors, lines, l => l.Key,
             l => l.At is { } at
-                ? new ActorRow(l.Key, _ => TickCharacterAt(l.Actor.Name, at.Target), _ => TickCharacterAt(l.Actor.Name, at.Target))
+                ? new ActorRow(l.Key, _ => Boxes.PressWhoAt(l.Actor.Name, at.Target), _ => Boxes.PressWhoAt(l.Actor.Name, at.Target))
                   { Nested = true, IsTarget = true }
-                : new ActorRow(l.Key, FoldCharacter, TickCharacter),
+                : new ActorRow(l.Key, FoldCharacter, Boxes.PressWho),
             (row, l) =>
             {
                 var a = l.Actor;
@@ -493,7 +493,7 @@ public sealed partial class MainViewModel
                     row.Deaths = None;
                     return;
                 }
-                var tick = CharacterTick(c, a.Name);
+                var tick = Boxes.Who(c, a.Name);
                 row.Total = a.Total;
                 row.Fraction = RowMarks.Fraction(a.Total, l.Top);
                 row.Open = openCharacters.Contains(a.Name);
@@ -568,47 +568,13 @@ public sealed partial class MainViewModel
         Recount();
     }
 
-    /// <summary>A character's heading box, By character: of their targets listed under them.</summary>
-    TickState CharacterTick(Snapshot c, string who) =>
-        OverviewTicks.Heading(CharacterFilter.Picked, TargetFilter.Picked, who,
-                              () => TargetsOf(c, who).Select(t => t.Target).ToList());
-
-    /// <summary>A target's heading box, By target: of its characters listed under it.</summary>
-    TickState TargetTick(Snapshot c, string target) =>
-        OverviewTicks.Heading(TargetFilter.Picked, CharacterFilter.Picked, target,
-                              () => CharactersAt(c, target).Select(a => a.Name).ToList());
-
-    void TickCharacter(string who)
-    {
-        if (snapshot is not { } c) return;
-        var (chars, targets) = OverviewTicks.PressHeading(CharacterFilter.Picked, TargetFilter.Picked, who,
-                                                          CharacterTick(c, who));
-        SetPairs(chars, targets);
-    }
-
-    void TickCharacterAt(string who, string target)
-    {
-        if (snapshot is not { } c) return;
-        var (chars, targets) = OverviewTicks.PressPair(CharacterFilter.Picked, TargetFilter.Picked, who, target,
-            TargetsOf(c, who).Select(t => t.Target), CharactersAt(c, target).Select(a => a.Name));
-        SetPairs(chars, targets);
-    }
-
-    void TickTarget(string target)
-    {
-        if (snapshot is not { } c) return;
-        var (targets, chars) = OverviewTicks.PressHeading(TargetFilter.Picked, CharacterFilter.Picked, target,
-                                                          TargetTick(c, target));
-        SetPairs(chars, targets);
-    }
-
-    void TickTargetBy(string target, string who)
-    {
-        if (snapshot is not { } c) return;
-        var (targets, chars) = OverviewTicks.PressPair(TargetFilter.Picked, CharacterFilter.Picked, target, who,
-            CharactersAt(c, target).Select(a => a.Name), TargetsOf(c, who).Select(t => t.Target));
-        SetPairs(chars, targets);
-    }
+    /// <summary>The Overview's boxes: characters at targets, of the count drawn.</summary>
+    OverviewBoxes<Snapshot> Boxes => boxes ??= new(
+        who: () => CharacterFilter.Picked, at: () => TargetFilter.Picked,
+        under: (c, who) => TargetsOf(c, who).Select(t => t.Target),
+        listedAt: (c, target) => CharactersAt(c, target).Select(a => a.Name),
+        current: () => snapshot, set: SetPairs);
+    OverviewBoxes<Snapshot>? boxes;
 
     // ------------------------------------------------- overview, by target
 
@@ -672,9 +638,9 @@ public sealed partial class MainViewModel
         HasTargetRows = lines.Count > 0;
         Rows.Sync(TargetRows, lines, l => l.Key,
             l => l.Actor is { } who
-                ? new ActorRow(l.Key, _ => TickTargetBy(l.Group.Name, who.Name), _ => TickTargetBy(l.Group.Name, who.Name))
+                ? new ActorRow(l.Key, _ => Boxes.PressAtBy(l.Group.Name, who.Name), _ => Boxes.PressAtBy(l.Group.Name, who.Name))
                   { Nested = true }
-                : new ActorRow(l.Key, _ => FoldTarget(l.Group.Name), _ => TickTarget(l.Group.Name)) { IsTarget = true },
+                : new ActorRow(l.Key, _ => FoldTarget(l.Group.Name), _ => Boxes.PressAt(l.Group.Name)) { IsTarget = true },
             (row, l) =>
             {
                 var g = l.Group;
@@ -683,7 +649,7 @@ public sealed partial class MainViewModel
                 row.Deaths = None;
                 if (l.Actor is not { } a)
                 {
-                    var tick = TargetTick(c, g.Name);
+                    var tick = Boxes.At(c, g.Name);
                     var killed = c.Kills.KillsOf(g.Name) is int n and > 0 ? "(" + Format.Int(n) + ")" : "";
                     row.Total = g.Total;
                     row.Fraction = RowMarks.Fraction(g.Total, l.Top);
