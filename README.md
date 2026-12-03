@@ -10,7 +10,7 @@ Recorded sessions can be saved, replayed, compared and shared.
 **[Download the latest release](https://github.com/HasayaFFXI/Zerg/releases/latest)**
 · requires the [VibeXI](https://github.com/HasayaFFXI/VibeXI) addon, version 2.0.0 or newer
 
-![A Zerg panel over the game, its clock, damage, share and accuracy figures updating and its rows reordering as a fight progresses](assets/screenshots/live-overlay.gif)
+![The Overview panel over the game, its clock, total, and each character's DPS, damage, share, accuracy, critical hit rate, delay and weaponskill figures updating and its rows reordering as a fight progresses](assets/screenshots/live-overlay.gif)
 
 ## Getting started
 
@@ -49,7 +49,13 @@ and never take keyboard focus from the game. Each panel has its own columns.
 A hot key (Ctrl+Alt+Z by default, changeable in Settings) makes them
 click-through, so mouse input passes to the game.
 
-![A Zerg panel over the game, listing each character's damage, share and accuracy](assets/screenshots/overlay.jpg)
+![The Overview panel over the game, listing each character's DPS, damage, share, accuracy, critical hit rate, delay and weaponskill figures](assets/screenshots/overlay.jpg)
+
+![The Actions panel over the game, one character opened to their weaponskills and attacks, its hits, damage, average, max and share counting up as the fight goes on](assets/screenshots/actions-panel.gif)
+
+![The Battle Log panel over the game, each new kill and death arriving at the top with its kill time, damage and DPS, and the kill and death totals counting up](assets/screenshots/battle-log-panel.gif)
+
+![The Healing by character panel over the game, each caster's healing, share, HPS, casts, average, MP spent, HP per MP, overcure, overcure percentage and pet healing counting up](assets/screenshots/healing-panel.gif)
 
 ### Session overview
 

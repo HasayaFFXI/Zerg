@@ -510,10 +510,13 @@
     </DataTemplate>
 
     <!-- A figure of the drill-down: what it is, B's figure and the change,
-         A's figure under them. -->
+         A's figure under them. Ruled off on its left and above; the strip
+         clips the rules that would lie on its own edges, so in two or three
+         rows only the rules between figures show. -->
     <DataTemplate x:Key="DrillFigure">
       <Grid Height="58" Background="Transparent" AutomationProperties.Name="{Binding Label}">
-        <Rectangle x:Name="Rule" Width="1" HorizontalAlignment="Left" Fill="{DynamicResource LineBrush}" SnapsToDevicePixels="True"/>
+        <Rectangle Width="1" HorizontalAlignment="Left" Fill="{DynamicResource LineBrush}" SnapsToDevicePixels="True"/>
+        <Rectangle Height="1" VerticalAlignment="Top" Fill="{DynamicResource LineBrush}" SnapsToDevicePixels="True"/>
         <StackPanel Margin="10,7,6,0">
           <v:Caps Text="{Binding Label}" Style="{StaticResource Caps}" HorizontalAlignment="Left"/>
           <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
@@ -525,13 +528,13 @@
                      Typography.NumeralAlignment="Tabular"/>
         </StackPanel>
       </Grid>
-      <DataTemplate.Triggers>
-        <DataTrigger Binding="{Binding Path=(ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}"
-                     Value="0">
-          <Setter TargetName="Rule" Property="Visibility" Value="Collapsed"/>
-        </DataTrigger>
-      </DataTemplate.Triggers>
     </DataTemplate>
+    <!-- The room each figure needs: B's figure (12,345, or 100.0%) and its
+         change (−100.0%, or −12.3 pt) beside it, inside the cell's margins.
+         Six side by side; in less (v:Shed) two rows of three, and in less
+         than three, three rows of two. -->
+    <sys:String x:Key="DrillFigures">108,108,108,108,108,108</sys:String>
+    <sys:String x:Key="DrillFiguresLess">108,108,108</sys:String>
 
     <Style x:Key="Rule" TargetType="Rectangle">
       <Setter Property="Height" Value="1"/>
@@ -1023,31 +1026,55 @@
       </StackPanel>
     </v:Pane.Tools>
     <DockPanel Visibility="{Binding DrillOpen, Converter={StaticResource Visible}}">
-      <!-- Each end: its run, a character and an action. -->
+      <!-- Each end: its run, a character and an action. The run's name is
+           as wide as the longer of the two (up to 160 units, then cut with
+           its whole name on hover), so both ends' pickers stand in line. -->
       <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="10,3">
-        <StackPanel>
-          <StackPanel Orientation="Horizontal" Height="28">
-            <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagA}" Margin="0,0,8,0"/>
-            <TextBlock Text="{Binding A.Called}" Width="96" FontSize="{StaticResource SmallSize}" VerticalAlignment="Center"
-                       Foreground="{DynamicResource RunATextBrush}" TextTrimming="CharacterEllipsis"/>
-            <v:PairPicker DataContext="{Binding DrillWhoA}" Margin="0,0,8,0"/>
-            <v:PairPicker DataContext="{Binding DrillWhatA}"/>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Height="28">
-            <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagB}" Margin="0,0,8,0"/>
-            <TextBlock Text="{Binding B.Called}" Width="96" FontSize="{StaticResource SmallSize}" VerticalAlignment="Center"
-                       Foreground="{DynamicResource Text2Brush}" TextTrimming="CharacterEllipsis"/>
-            <v:PairPicker DataContext="{Binding DrillWhoB}" Margin="0,0,8,0"/>
-            <v:PairPicker DataContext="{Binding DrillWhatB}"/>
-          </StackPanel>
-        </StackPanel>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto" MaxWidth="168"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="28"/>
+            <RowDefinition Height="28"/>
+          </Grid.RowDefinitions>
+          <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagA}" Margin="0,0,8,0"/>
+          <TextBlock Grid.Column="1" Text="{Binding A.Called}" ToolTip="{Binding A.Called}" Margin="0,0,8,0"
+                     FontSize="{StaticResource SmallSize}" VerticalAlignment="Center"
+                     Foreground="{DynamicResource RunATextBrush}" TextTrimming="CharacterEllipsis"/>
+          <v:PairPicker Grid.Column="2" DataContext="{Binding DrillWhoA}" Margin="0,0,8,0" HorizontalAlignment="Left"/>
+          <v:PairPicker Grid.Column="3" DataContext="{Binding DrillWhatA}" HorizontalAlignment="Left"/>
+          <Control Grid.Row="1" Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagB}" Margin="0,0,8,0"/>
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding B.Called}" ToolTip="{Binding B.Called}" Margin="0,0,8,0"
+                     FontSize="{StaticResource SmallSize}" VerticalAlignment="Center"
+                     Foreground="{DynamicResource Text2Brush}" TextTrimming="CharacterEllipsis"/>
+          <v:PairPicker Grid.Row="1" Grid.Column="2" DataContext="{Binding DrillWhoB}" Margin="0,0,8,0" HorizontalAlignment="Left"/>
+          <v:PairPicker Grid.Row="1" Grid.Column="3" DataContext="{Binding DrillWhatB}" HorizontalAlignment="Left"/>
+        </Grid>
       </Border>
-      <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+      <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" ClipToBounds="True">
         <ItemsControl ItemsSource="{Binding DrillFigures}" ItemTemplate="{StaticResource DrillFigure}" Focusable="False"
-                      AlternationCount="64">
+                      Margin="-1,-1,0,0" v:Shed.Full="{StaticResource DrillFigures}" v:Shed.Less="{StaticResource DrillFiguresLess}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
-              <UniformGrid Rows="1"/>
+              <UniformGrid>
+                <UniformGrid.Style>
+                  <Style TargetType="UniformGrid">
+                    <Setter Property="Rows" Value="1"/>
+                    <Style.Triggers>
+                      <Trigger Property="v:Shed.Narrow" Value="True">
+                        <Setter Property="Rows" Value="2"/>
+                      </Trigger>
+                      <Trigger Property="v:Shed.Tight" Value="True">
+                        <Setter Property="Rows" Value="3"/>
+                      </Trigger>
+                    </Style.Triggers>
+                  </Style>
+                </UniformGrid.Style>
+              </UniformGrid>
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
         </ItemsControl>
@@ -1070,10 +1097,13 @@
             <Grid Height="{StaticResource RowHeight}">
               <v:Cells Widths="{StaticResource DrillLineColumns}" Margin="0,0,0,1">
                 <Border/>
-                <TextBlock Text="{Binding A.Called}" Style="{StaticResource Head}" Padding="2,0,8,0"
-                           Foreground="{DynamicResource RunATextBrush}" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding B.Called}" Style="{StaticResource Head}" Padding="2,0,8,0"
-                           Foreground="{DynamicResource RunBTextBrush}" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
+                <!-- Each run's tag, as the Parse tab's two actions head
+                     theirs: a run's name would not fit a figure's column.
+                     The name is on hover, and is what UI Automation reads. -->
+                <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagA}" HorizontalAlignment="Right"
+                         Margin="0,0,8,0" ToolTip="{Binding A.Called}" AutomationProperties.Name="{Binding A.Called}"/>
+                <Control Style="{StaticResource RunTagSmall}" Template="{StaticResource RunTagB}" HorizontalAlignment="Right"
+                         Margin="0,0,8,0" ToolTip="{Binding B.Called}" AutomationProperties.Name="{Binding B.Called}"/>
                 <TextBlock Text="Change" Style="{StaticResource Head}" Padding="2,0,8,0" ToolTip="B against A" TextAlignment="Right"/>
               </v:Cells>
               <Rectangle Style="{StaticResource Rule}"/>
