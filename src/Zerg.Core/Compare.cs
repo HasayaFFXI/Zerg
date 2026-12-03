@@ -791,7 +791,9 @@ public static class Compare
     /// being measured, and the chart lifts the pen on NaN.
     /// <paramref name="healing"/> draws the heal points instead of the damage rows.
     /// With <paramref name="zoom"/>, the range the charts are zoomed into,
-    /// the grid is finer, so the view gets as many points (<see cref="Charts.Zoom.Points"/>).
+    /// the grid is finer, so the view gets as many points (<see cref="Charts.Zoom.Points"/>),
+    /// and every hit of either run in view is a sample of its own (up to
+    /// <see cref="TimeGrid.MostEvents"/>), so a line steps at each hit's time.
     /// </summary>
     public static Pace Pace(Measurement ma, Measurement mb, bool healing = false, int maxPoints = 0, ClockRange? zoom = null)
     {
@@ -804,9 +806,27 @@ public static class Compare
         if (end <= 0 || double.IsNaN(end)) end = 1000;
         maxPoints = Charts.Zoom.Points(end, zoom, maxPoints);
         var step = Math.Max(1000, Math.Ceiling(end / maxPoints / 1000) * 1000);
-        int n = (int)Math.Ceiling(end / step) + 1;
-        var times = new double[n];
-        for (int i = 0; i < n; i++) times[i] = Math.Min(i * step, end);
+        var even = (int)Math.Ceiling(end / step) + 1;
+        var times = new double[even];
+        for (int i = 0; i < even; i++) times[i] = Math.Min(i * step, end);
+        if (Charts.Zoom.View(zoom, 0, end) is { } view)
+        {
+            // Each hit in view, on its run's clock, a sample of its own.
+            var seen = new HashSet<double>();
+            foreach (var m in new[] { ma, mb })
+                if (m.Present)
+                    foreach (var e in healing ? m.LineHeals : m.LineEvents)
+                    {
+                        double t = e.T - m.First;
+                        if (t >= view.From && t <= view.To && e.Hit && e.Dmg != 0 && seen.Add(t) && seen.Count > TimeGrid.MostEvents) break;
+                    }
+            if (seen.Count is > 0 and <= TimeGrid.MostEvents)
+            {
+                seen.UnionWith(times);
+                times = [.. seen.Order()];
+            }
+        }
+        int n = times.Length;
 
         double[] Line(Measurement m)
         {
@@ -818,8 +838,8 @@ public static class Compare
                 if (!e.Hit || e.Dmg == 0 || double.IsNaN(e.Dmg)) continue;
                 // Into the first sample at or after the hit, so a sample reads
                 // the damage done by that instant, never a hit still to come.
-                var bin = (int)Math.Min(n - 1, Math.Max(0, Math.Ceiling((e.T - m.First) / step)));
-                v[bin] += e.Dmg;
+                int bin = Array.BinarySearch(times, e.T - m.First);
+                v[Math.Clamp(bin < 0 ? ~bin : bin, 0, n - 1)] += e.Dmg;
             }
             double run = 0;
             for (int j = 0; j < n; j++)
@@ -827,7 +847,7 @@ public static class Compare
                 run += v[j];
                 // A sample belongs to the run while the bin it closes began
                 // before the run's end: the bin that holds the end is drawn.
-                v[j] = times[j] - step < stop ? run : double.NaN;
+                v[j] = Begun(times, j, stop) ? run : double.NaN;
             }
             return v;
         }
@@ -846,6 +866,10 @@ public static class Compare
         };
     }
 
+    /// <summary>The bin sample <paramref name="j"/> closes began before a
+    /// run's end (<paramref name="stop"/>), so the sample is the run's.</summary>
+    static bool Begun(double[] times, int j, double stop) => j == 0 || times[j - 1] < stop;
+
     /// <summary>
     /// One run's line of <paramref name="stat"/> on the cumulative chart's
     /// grid (<paramref name="pace"/>), the party's, for a Timeline lane
@@ -862,17 +886,18 @@ public static class Compare
         Array.Fill(v, double.NaN);
         if (!m.Present || n == 0) return v;
         double step = pace.Step > 0 ? pace.Step : 1000, stop = Math.Max(0, m.WholeDuration * 1000 - m.First);
-        // Bin j holds what came in the step that ends at sample j's time, the
-        // first hit in bin 0 (T0 a hair over a step before it), so sample j
-        // reaches the first hit plus j steps, as the running total does. A
-        // rate to date runs from the first hit (Times[0]), not from T0.
-        double t0 = m.First - step + 0.001;
+        // Bin j holds what came after the sample before it and up to sample
+        // j's time, an event on it included, as the running total puts it
+        // (the first hit in bin 0). A rate to date runs from the first hit (T0).
+        // The sample past the run's end, the run's last, reaches only to its
+        // end, so its rate is the table's; still rising, as the ones before it
+        // stand before the end.
         var times = new double[n];
-        for (int i = 0; i < n; i++) times[i] = t0 + i * step;
-        times[0] = m.First;
+        for (int i = 0; i < n; i++)
+            times[i] = m.First + (pace.Times[i] > stop && Begun(pace.Times, i, stop) ? stop : pace.Times[i]);
         var grid = new TimeGrid
         {
-            Times = times, Step = step, T0 = t0, T1 = m.First + Math.Max(stop, step), Bins = n, TEvent = m.First + stop,
+            Times = times, Step = step, T0 = m.First, T1 = m.First + Math.Max(stop, step), Bins = n, TEvent = m.First + stop,
         };
         Tally tally;
         if (stat.PartyOnly) tally = Plot.Kills(m.LineKilled.Select(f => f.At), grid);
@@ -884,7 +909,7 @@ public static class Compare
         }
         var line = Plot.Line(stat, tally, grid, window);
         for (int j = 0; j < n; j++)
-            v[j] = pace.Times[j] - step < stop ? line[j] : double.NaN;
+            v[j] = Begun(pace.Times, j, stop) ? line[j] : double.NaN;
         return v;
     }
 

@@ -269,4 +269,35 @@ public class DelayTests
         Assert.Equal(before, opened.Count(Nobody, true).Characters.Single().Delay);
         Assert.Equal(11_500 / 3.0, before!.Value, 9);
     }
+
+    [Fact]
+    public void What_is_kept_between_counts_reads_the_same_as_reading_it_all_at_once()
+    {
+        // Rounds, actions and death lines are kept as the lines come; a
+        // count after each batch must read what one count over them all reads.
+        var lines = new[] { Round(0), Round(3000, swings: 2), L(Act(4000), Cure(4500)), Round(8000), L(Kill(8500)),
+                            Round(9000, target: "Crab", id: 2), L(Utsusemi(10_000)), Round(12_500, target: "Crab", id: 2),
+                            Round(15_500, target: "Crab", id: 2) };
+        var t = Fed();
+        foreach (var batch in lines)
+        {
+            t.Feed(batch.ToList());
+            Count(t);
+        }
+        Assert.Equal(Samples(Count(Fed(lines))), Samples(Count(t)));
+        Assert.Equal(new[] { 3000.0, 5000, 3500, 3000 }, Samples(Count(t)));
+    }
+
+    [Fact]
+    public void A_session_started_again_reads_its_own_rows_from_the_top()
+    {
+        // Start empties the reader; what was kept of the last session's rows
+        // must go with them, though more rows may have come by the next count
+        // than there were before.
+        var t = Fed(Round(0), Round(3000), Round(6000));
+        Assert.Equal(new[] { 3000.0, 3000 }, Samples(Count(t)));
+        t.Start(Zero);
+        t.Feed(Round(0).Concat(Round(2000)).Concat(Round(4000)).Concat(Round(6000)).ToList());
+        Assert.Equal(new[] { 2000.0, 2000, 2000 }, Samples(Count(t)));
+    }
 }

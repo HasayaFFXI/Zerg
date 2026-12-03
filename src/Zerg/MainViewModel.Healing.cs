@@ -52,7 +52,9 @@ public sealed partial class MainViewModel
     [ObservableProperty] private IReadOnlyList<double> hpsMark = [];
     [ObservableProperty] private IReadOnlyList<ShareSlice> topHealerMark = [];
 
-    void DrawHealing(Snapshot c)
+    /// <param name="seen">Whether the section's tables can be seen
+    /// (<see cref="HealingSeen"/>): drawn only then.</param>
+    void DrawHealing(Snapshot c, bool seen)
     {
         HealEmptyText = SessionText.Empty(Shown.Session, Viewing, what: "healing");
         // The heals as rows a chart can add up: the cumulative lines and the
@@ -61,6 +63,7 @@ public sealed partial class MainViewModel
         DrawHealTiles(c, own);
         // The Timeline is the whole session's, whatever range is picked.
         DrawHealLine(c, TimelineRange != null ? c.HealTimeline : c.Heals);
+        if (!seen) return;
         DrawHealBars(c);
         DrawHeals(c);
         DrawHealDrill(c);
@@ -113,6 +116,10 @@ public sealed partial class MainViewModel
 
     void DrawHealLine(Snapshot c, IReadOnlyList<HealEvent> heals)
     {
+        // Only a Timeline that can be seen, as the damage's (DrawLine).
+        bool docked = IsHealing, floating = Panels[PanelSet.HealLine].IsOut;
+        if (!docked && !floating) return;
+        if (RangeMoving && (HealLine != null || PanelHealLine != null)) return;
         // A line for everyone who healed anything, or whose pet did. Every healer
         // keeps their own: a party has two or three, so there is no pack to
         // fold into an "others" line as the damage chart does.
@@ -127,7 +134,7 @@ public sealed partial class MainViewModel
         }
         // The same deaths and kills as the damage chart's: a healer sees
         // where the fights were and who went down.
-        DrawHealPlot(c, heals, grid, names);
+        DrawHealPlot(c, heals, grid, names, docked, floating);
     }
 
     // ------------------------------------------------------ healing overview

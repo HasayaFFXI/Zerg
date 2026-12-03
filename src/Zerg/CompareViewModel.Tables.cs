@@ -828,7 +828,7 @@ public sealed partial class CompareViewModel
             if (s.HasA) series.Add(new LineSeries(A.Called, a, ca));
             if (s.HasB) series.Add(new LineSeries(B.Called, b, cb));
             lanes.Add(new LineLane(stat.Title(window), series, stat.Unit, Fit: stat.Form == PlotForm.Ratio,
-                                   Dots: stat.Form == PlotForm.Each));
+                                   Dots: stat.Form == PlotForm.Each, Steps: stat.Steps(window)));
             if (s.HasA && s.HasB)
             {
                 var gap = new double[p.Times.Length];
@@ -838,6 +838,7 @@ public sealed partial class CompareViewModel
                 {
                     Unit = stat.Unit,
                     Title = stats.Count > 1 ? stat.Title(window) : "",
+                    Steps = stat.Steps(window),
                 });
             }
         }
@@ -1081,4 +1082,6 @@ public sealed record GapModel(double[] Times, double[] Gap, string AheadB, strin
     public PlotUnit Unit { get; init; } = PlotUnit.Amount;
     /// <summary>The lane's stat, over it; "" with one lane.</summary>
     public string Title { get; init; } = "";
+    /// <summary>Its stat steps (<see cref="PlotStat.Steps"/>), so the gap does too.</summary>
+    public bool Steps { get; init; }
 }

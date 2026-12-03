@@ -118,61 +118,113 @@ public static class Delays
     /// for each action between its rounds.</summary>
     public const double Allowance = 2;
 
-    sealed record Round(CombatEvent First, int LastLine);
+    public static DelayTotals Count(EventReader reader, Session session) => new Scan().Count(reader, session);
 
-    public static DelayTotals Count(EventReader reader, Session session)
+    /// <summary>A round: its first row, and the line of its last.</summary>
+    sealed class Round(CombatEvent first)
     {
-        if (session.StartedAt == null) return DelayTotals.None;
-        var roster = reader.Roster;
+        public readonly CombatEvent First = first;
+        public int LastLine = first.Line;
+    }
 
-        bool Own(string actor, string kind, bool pets) => !pets && kind != "pet" && !roster.IsMob(actor);
-
+    /// <summary>
+    /// What <see cref="Count"/> gathers from the reader's lists before it
+    /// pairs anything (each character's rounds, when they acted otherwise,
+    /// the death lines), kept between counts: the lists only grow, so only
+    /// what is new is read. Read again from the top for another reader, a
+    /// list that got shorter or was emptied (<see cref="EventReader.Cleared"/>),
+    /// or a change in who is a monster
+    /// (<see cref="Roster.Version"/>), which decides whose rows are whose.
+    /// None of it depends on the session.
+    /// </summary>
+    public sealed class Scan
+    {
+        EventReader? reader;
+        Roster? roster;
+        int cleared, version, events, heals, support, enfeebles, deaths;
         // Each character's rounds, in file order.
-        var rounds = new Dictionary<string, List<Round>>(StringComparer.Ordinal);
-        foreach (var e in reader.Events)
-        {
-            if (e.Kind != "melee" || !Own(e.Actor, e.ActorKind, e.IsPets)) continue;
-            if (!rounds.TryGetValue(e.Actor, out var list)) rounds[e.Actor] = list = [];
-            if (list.Count > 0 && list[^1].First.T == e.T) list[^1] = list[^1] with { LastLine = e.Line };
-            else list.Add(new Round(e, e.Line));
-        }
-        if (rounds.Count == 0) return DelayTotals.None;
-
-        // When each character acted otherwise, of their own.
-        var acted = new Dictionary<string, List<double>>(StringComparer.Ordinal);
-        void Acted(string actor, double t)
-        {
-            if (!rounds.ContainsKey(actor)) return;
-            if (!acted.TryGetValue(actor, out var list)) acted[actor] = list = [];
-            list.Add(t);
-        }
-        foreach (var e in reader.Events)
-            if (e.Kind is "ws" or "ability" or "magic" or "ranged" && Own(e.Actor, e.ActorKind, e.IsPets)) Acted(e.Actor, e.T);
-        foreach (var h in reader.Heals)
-            if (Own(h.Actor, h.ActorKind, h.IsPets)) Acted(h.Actor, h.T);
-        foreach (var e in reader.Support)
-            if (Own(e.Actor, e.ActorKind, e.IsPets)) Acted(e.Actor, e.T);
-        foreach (var e in reader.Enfeebles)
-            if (Own(e.Actor, e.ActorKind, e.IsPets)) Acted(e.Actor, e.T);
-        foreach (var list in acted.Values) list.Sort();
-
+        readonly Dictionary<string, List<Round>> rounds = new(StringComparer.Ordinal);
+        // When each character acted otherwise, of their own: sorted when
+        // asked (a list that took a time earlier than its last is sorted again).
+        readonly Dictionary<string, List<double>> acted = new(StringComparer.Ordinal);
+        readonly HashSet<List<double>> unsorted = [];
         // The death lines, by monster id and by party member's name.
-        var killed = new Dictionary<double, List<int>>();
-        var died = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        foreach (var d in reader.Deaths)
+        readonly Dictionary<double, List<int>> killed = [];
+        readonly Dictionary<string, List<int>> died = new(StringComparer.Ordinal);
+
+        public DelayTotals Count(EventReader reader, Session session)
         {
-            if (d.IsKill && d.TargetId is double id)
-            {
-                if (!killed.TryGetValue(id, out var list)) killed[id] = list = [];
-                list.Add(d.Line);
-            }
-            else if (d.TargetKind == "player")
-            {
-                if (!died.TryGetValue(d.Target, out var list)) died[d.Target] = list = [];
-                list.Add(d.Line);
-            }
+            if (session.StartedAt == null) return DelayTotals.None;
+            Read(reader);
+            if (rounds.Count == 0) return DelayTotals.None;
+            foreach (var list in unsorted) list.Sort();
+            unsorted.Clear();
+            return Pair(session, rounds, acted, killed, died);
         }
 
+        void Read(EventReader r)
+        {
+            var ros = r.Roster;
+            if (r != reader || r.Cleared != cleared || ros != roster || ros.Version != version || r.Events.Count < events
+                || r.Heals.Count < heals || r.Support.Count < support || r.Enfeebles.Count < enfeebles || r.Deaths.Count < deaths)
+            {
+                (reader, cleared, roster, version) = (r, r.Cleared, ros, ros.Version);
+                events = heals = support = enfeebles = deaths = 0;
+                rounds.Clear();
+                acted.Clear();
+                unsorted.Clear();
+                killed.Clear();
+                died.Clear();
+            }
+
+            bool Own(string actor, string kind, bool pets) => !pets && kind != "pet" && !ros.IsMob(actor);
+            // Anyone's, of their own: whoever has no rounds is never asked.
+            void Acted(string actor, double t)
+            {
+                if (!acted.TryGetValue(actor, out var list)) acted[actor] = list = [];
+                if (list.Count > 0 && t < list[^1]) unsorted.Add(list);
+                list.Add(t);
+            }
+
+            for (; events < r.Events.Count; events++)
+            {
+                var e = r.Events[events];
+                if (e.Kind == "melee")
+                {
+                    if (!Own(e.Actor, e.ActorKind, e.IsPets)) continue;
+                    if (!rounds.TryGetValue(e.Actor, out var list)) rounds[e.Actor] = list = [];
+                    if (list.Count > 0 && list[^1].First.T == e.T) list[^1].LastLine = e.Line;
+                    else list.Add(new Round(e));
+                }
+                else if (e.Kind is "ws" or "ability" or "magic" or "ranged" && Own(e.Actor, e.ActorKind, e.IsPets))
+                    Acted(e.Actor, e.T);
+            }
+            for (; heals < r.Heals.Count; heals++)
+                if (r.Heals[heals] is var h && Own(h.Actor, h.ActorKind, h.IsPets)) Acted(h.Actor, h.T);
+            for (; support < r.Support.Count; support++)
+                if (r.Support[support] is var e && Own(e.Actor, e.ActorKind, e.IsPets)) Acted(e.Actor, e.T);
+            for (; enfeebles < r.Enfeebles.Count; enfeebles++)
+                if (r.Enfeebles[enfeebles] is var e && Own(e.Actor, e.ActorKind, e.IsPets)) Acted(e.Actor, e.T);
+            for (; deaths < r.Deaths.Count; deaths++)
+            {
+                var d = r.Deaths[deaths];
+                if (d.IsKill && d.TargetId is double id)
+                {
+                    if (!killed.TryGetValue(id, out var list)) killed[id] = list = [];
+                    list.Add(d.Line);
+                }
+                else if (d.TargetKind == "player")
+                {
+                    if (!died.TryGetValue(d.Target, out var list)) died[d.Target] = list = [];
+                    list.Add(d.Line);
+                }
+            }
+        }
+    }
+
+    static DelayTotals Pair(Session session, Dictionary<string, List<Round>> rounds, Dictionary<string, List<double>> acted,
+                            Dictionary<double, List<int>> killed, Dictionary<string, List<int>> died)
+    {
         var byActor = new Dictionary<string, List<DelaySample>>(StringComparer.Ordinal);
         foreach (var (actor, list) in rounds)
         {

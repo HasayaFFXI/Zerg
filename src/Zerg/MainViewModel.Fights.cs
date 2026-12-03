@@ -58,9 +58,14 @@ public sealed partial class MainViewModel
         var isolated = new HashSet<int>((ranged ? c.TimelineKilled : c.Killed).Select(f => f.Through));
         bool any = c.Scope.Count > 0;
 
-        Rows.Sync(Fights, lines,
-            x => x.Fight is { } f ? FightKey(f) : "d" + x.Death!.Name + "@" + x.At.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            x => x.Fight != null ? new FightRow(FightKey(x.Fight), PickFight) : new DeathRow(""),
+        // A row is made with the key it is found by: a row whose key is not
+        // its line's is never kept, and is made again on every count. A
+        // death is known by its line in the file, not by its time: that is
+        // on the session's clock, which a replay's range moves at each step.
+        static string Key((double At, Fight? Fight, PartyDeath? Death) x) =>
+            x.Fight is { } f ? FightKey(f) : "d" + x.Death!.Line.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Rows.Sync(Fights, lines, Key,
+            x => x.Fight != null ? new FightRow(Key(x), PickFight) : new DeathRow(Key(x)),
             (row, x) =>
             {
                 if (row is FightRow r && x.Fight is { } f)

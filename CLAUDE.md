@@ -246,7 +246,9 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   unless set, 1–60, kept by `Native/Metronome`) and rewrites only what the clock
   moves: the clock, DPS/HPS, a live cumulative chart's edge, and only where it
   is on screen (`MainViewModel.Seen`). Everything an event moves is redrawn by a
-  count. **Charts never redraw per frame.**
+  count. **Charts never redraw per frame**: a live Timeline's lines are
+  stretched along the time axis at a step (`LineChart`'s `stretch`), and only
+  each line's last stretch and the time labels are drawn.
 - **Nothing is rebuilt that can be updated.** Rows are kept across counts and
   updated in place (`Rows.Sync`, keyed by real name even when names are
   hidden). `SplitPanel` never takes a child out: a new arrangement only changes
@@ -341,7 +343,11 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   Timeline and given as `Tracker.Count`'s `range` and `healRange` both):
   `Tracker.Count` cuts every figure to it and gives the uncut rows for the Timeline (`Snapshot.Timeline`,
   `HealTimeline`, `TimelineKills`). It is handed on as it is dragged
-  (`RangePick`, not `Settled`: `RecountSoon`), settled when let go. An
+  (`RangePick`, not `Settled`: `RecountSoon` with `dragged`, a count at
+  most every `DragGap`, three times what the last count cost, 50 ms up to
+  `CountGap`; a replay's range likewise), settled when let go. While it
+  moves the Timelines stand as they are (`RangeMoving`): their lines are
+  the whole session's whatever the range. An
   edge is dragged alone, the range carried by its middle; a click
   outside the range raises `LineChart.ResetCommand` (Reset range). Once
   let go the chart zooms into it (`RangeChart.ViewOf` → `Zoom.View`, the
@@ -384,7 +390,12 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   (`MainViewModel.Rate`, which the beat goes through too). Never saved.
   `RULES.md` has the rules. In the Damage section their tables
   (`Views/TallyCard`) are the Filters pane's two tabs (`Views/FiltersCard`);
-  both are drawn on every count, `FiltersBy` (saved) says which is seen.
+  `FiltersBy` (saved) says which is seen, and a count draws only that
+  tab's table (`PickFilter.Draw`'s `table`; a switch of tab draws it from
+  the last count), while the lists the menus read are drawn on every
+  count. A section's tables are drawn only while its cards can be seen,
+  docked or floating (`MainViewModel.DamageSeen`, `HealingSeen`); changing
+  section, side or tab, or a panel coming out, is a count of its own.
 - **Overview.** The Damage section's per-character pane (key `bars`,
   `Views/BarsCard`) has two tabs, `OverviewBy` (saved): By character
   (`Actors`: each character, their targets under them while open), and
@@ -432,7 +443,10 @@ packaging/wizard/       its pictures (made by tools/make-wizard-images.ps1; chec
   six frozen brushes from them, swapped in one step.
 - **Charts.** `Zerg.Core/Charts` decides where everything goes; `src/Zerg/Charts`
   paints. Give a chart a new immutable model per draw; rebuild models on
-  `AppTheme.Changed`. The cumulative chart (the Timeline) is six layers; the value axis and
+  `AppTheme.Changed`. The cumulative chart (the Timeline) is seven layers
+  (back, axis, the lines in a stretched container, each line's last
+  stretch, range, front, crosshair); the lines are drawn once a count and
+  again once the stretch passes a hundredth (`Drift`). The value axis and
   line ends stand between counts, so anything they depend on must join the
   list in `LineChart.Paint`. To UI Automation a chart is one image with a
   one-line summary.

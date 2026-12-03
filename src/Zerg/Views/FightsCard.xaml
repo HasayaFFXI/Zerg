@@ -126,9 +126,29 @@
           <Rectangle Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>
         </Grid>
         <Grid Grid.Row="1" Style="{StaticResource SideList}">
-          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" v:WheelChain.On="True">
-            <ItemsControl ItemsSource="{Binding Fights}" Focusable="False"/>
-          </ScrollViewer>
+          <!-- A long session is hundreds of kills and deaths, so only the
+               rows in view exist: a range that moves the session's zero
+               rewrites every row's clock, and each row made is a row laid
+               out and drawn again. Scrolled by pixel, as any other list.
+               Standard, not Recycling: a row handed to another fight as it
+               scrolls in would ease its bar (Grow) from the length it had. -->
+          <ItemsControl ItemsSource="{Binding Fights}" Focusable="False" v:WheelChain.On="True"
+                        VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
+                        VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
+            <ItemsControl.Template>
+              <ControlTemplate TargetType="ItemsControl">
+                <ScrollViewer CanContentScroll="True" Focusable="False" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                  <ItemsPresenter/>
+                </ScrollViewer>
+              </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <VirtualizingStackPanel/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
         </Grid>
         <!-- The kills together, on the raised surface, as a Party line is. -->
         <Grid Grid.Row="2" Height="{StaticResource ListRowHeight}" Background="{DynamicResource Bg2Brush}"

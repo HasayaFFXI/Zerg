@@ -34,16 +34,18 @@ public partial class MainViewModel
     /// A stat's lines on <paramref name="grid"/>: the party's alone, a line
     /// per name in <paramref name="names"/> (those with nothing to plot have
     /// none), and those in <paramref name="small"/> as one line that stands
-    /// for them. Largest last, so the leading line is drawn on top.
+    /// for them. Largest last, so the leading line is drawn on top. A rate
+    /// to date is measured from <paramref name="zero"/> (<see cref="Plot.Line"/>).
     /// </summary>
     List<Plotted> PlotLines(PlotStat stat, Dictionary<string, Tally> tallies, TimeGrid grid, int window,
-                            IReadOnlyList<string> names, IReadOnlyCollection<string>? small, bool party)
+                            IReadOnlyList<string> names, IReadOnlyCollection<string>? small, bool party,
+                            double? zero = null)
     {
         var lines = new List<Plotted>();
+        double[] Values(Tally t) => Plot.Line(stat, t, grid, window, zero);
         if (party)
         {
-            var sum = Tally.Sum(tallies.Values, grid.Bins);
-            lines.Add(new Plotted(null, "Party", Plot.Line(stat, sum, grid, window), Party: true));
+            lines.Add(new Plotted(null, "Party", Values(Tally.Sum(tallies.Values, grid.Bins)), Party: true));
             return lines;
         }
         var parts = new List<Tally>();
@@ -51,14 +53,14 @@ public partial class MainViewModel
         {
             if (!tallies.TryGetValue(name, out var t)) continue;
             if (small != null && small.Contains(name)) { parts.Add(t); continue; }
-            lines.Add(new Plotted(name, NameOf(name), Plot.Line(stat, t, grid, window)));
+            lines.Add(new Plotted(name, NameOf(name), Values(t)));
         }
         // Anyone the rows name who is not in the list (healed, not healing).
         foreach (var (name, t) in tallies)
             if (!names.Contains(name) && (small == null || !small.Contains(name)))
-                lines.Add(new Plotted(name, NameOf(name), Plot.Line(stat, t, grid, window)));
+                lines.Add(new Plotted(name, NameOf(name), Values(t)));
         if (parts.Count > 0)
-            lines.Add(new Plotted(null, SmallLines.Name(small!.Count), Plot.Line(stat, Tally.Sum(parts, grid.Bins), grid, window), Group: true));
+            lines.Add(new Plotted(null, SmallLines.Name(small!.Count), Values(Tally.Sum(parts, grid.Bins)), Group: true));
         lines.RemoveAll(l => LineLayout.LastIndex(l.Values) < 0);
         return lines.OrderBy(l => LineLayout.LastValue(l.Values)).ToList();
     }
@@ -79,7 +81,7 @@ public partial class MainViewModel
                 Key = l.Real,
                 Party = l.Party,
             }).ToList(),
-            stat.Unit, Fit: stat.Form == PlotForm.Ratio, Dots: stat.Form == PlotForm.Each)).ToList();
+            stat.Unit, Fit: stat.Form == PlotForm.Ratio, Dots: stat.Form == PlotForm.Each, Steps: stat.Steps(window))).ToList();
         var deaths = c.TimelineKills.Deaths.Count == 0 ? null
             : c.TimelineKills.Deaths.Select(d => new LineDeath(NameOf(d.Name), d.At, d.Next, null) { Key = d.Name }).ToList();
         return new LineModel(grid.Times, lanes[0].Series, grid.Live, Running: grid.Live && running,
@@ -97,8 +99,10 @@ public partial class MainViewModel
         return stat => made.TryGetValue(stat.Key, out var l) ? l : made[stat.Key] = make(stat);
     }
 
-    /// <summary>The Damage section's Timeline: its lanes, docked and floating.</summary>
-    void DrawDamagePlot(Snapshot c, TimeGrid grid, IReadOnlyList<string> names, IReadOnlyCollection<string>? small)
+    /// <summary>The Damage section's Timeline: its lanes, docked and floating,
+    /// each only while it can be seen.</summary>
+    void DrawDamagePlot(Snapshot c, TimeGrid grid, IReadOnlyList<string> names, IReadOnlyCollection<string>? small,
+                        bool docked, bool floating)
     {
         var plot = DamagePlot;
         bool party = plot.Lines == TimelinePlot.ByParty;
@@ -106,15 +110,17 @@ public partial class MainViewModel
         var kills = c.TimelineKilled.Select(f => f.At).ToList();
         var lines = Once(stat => stat.PartyOnly
             ? [new Plotted(null, stat.Name, Plot.Line(stat, Plot.Kills(kills, grid), grid, window), Party: true)]
-            : PlotLines(stat, Plot.Damage(stat, c.Timeline, grid), grid, window, names, party ? null : small, party));
+            : PlotLines(stat, Plot.Damage(stat, c.Timeline, grid), grid, window, names, party ? null : small, party,
+                        c.RateZero));
         bool running = Shown.Session.Running;
-        Line = PlotModel(plot.Stats, lines, grid, window, ColorOf, c, running);
-        PanelLine = PlotModel(plot.Floating!.Stats, lines, grid, window, PanelColorOf, c, running);
+        if (docked) Line = PlotModel(plot.Stats, lines, grid, window, ColorOf, c, running);
+        if (floating) PanelLine = PlotModel(plot.Floating!.Stats, lines, grid, window, PanelColorOf, c, running);
     }
 
     /// <summary>The Healing section's Timeline: per healer, per person
-    /// healed, or the party's.</summary>
-    void DrawHealPlot(Snapshot c, IReadOnlyList<HealEvent> heals, TimeGrid grid, IReadOnlyList<string> healers)
+    /// healed, or the party's; docked and floating, each only while it can be seen.</summary>
+    void DrawHealPlot(Snapshot c, IReadOnlyList<HealEvent> heals, TimeGrid grid, IReadOnlyList<string> healers,
+                      bool docked, bool floating)
     {
         var plot = HealPlot;
         bool party = plot.Lines == TimelinePlot.ByParty, byTarget = plot.Lines == TimelinePlot.ByTarget;
@@ -126,7 +132,7 @@ public partial class MainViewModel
         var lines = Once(stat => PlotLines(stat, Plot.Healing(stat, heals, grid, byTarget, c.Overcure), grid, window,
                                            names, null, party));
         bool running = Shown.Session.Running;
-        HealLine = PlotModel(plot.Stats, lines, grid, window, ColorOf, c, running);
-        PanelHealLine = PlotModel(plot.Floating!.Stats, lines, grid, window, PanelColorOf, c, running);
+        if (docked) HealLine = PlotModel(plot.Stats, lines, grid, window, ColorOf, c, running);
+        if (floating) PanelHealLine = PlotModel(plot.Floating!.Stats, lines, grid, window, PanelColorOf, c, running);
     }
 }

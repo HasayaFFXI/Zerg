@@ -283,8 +283,9 @@ public sealed partial class MainViewModel : ObservableObject
     const string FiltersByTargets = "Targets", FiltersByTypes = "Types";
 
     /// <summary>Which of the Filters pane's tabs is shown: "Targets" (By
-    /// target) or "Types" (By damage type). Both tables are kept and drawn
-    /// on every count; this only says which is seen. Saved.</summary>
+    /// target) or "Types" (By damage type). Both tables are kept; only the
+    /// tab shown is drawn, the other from the last count when it is shown.
+    /// Saved.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FiltersByTarget), nameof(FiltersShown))]
     private string filtersBy = FiltersByTargets;
@@ -300,6 +301,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         settings.FiltersBy = value;
         settings.Save();
+        if (snapshot is { } c) DrawTargets(c);
     }
 
     const string OverviewByCharacters = "Characters", OverviewByTargets = "Targets";
@@ -437,6 +439,9 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (e.PropertyName is nameof(PanelSet.OutCount) or nameof(PanelSet.ClickThrough))
                 OnPropertyChanged(nameof(StatusPanels));
+            // A Timeline is made only while it can be seen (DrawLine): one
+            // coming out is counted for.
+            if (e.PropertyName is nameof(PanelSet.OutCount) && drawn != null) Recount();
         };
 
         theme = settings.Theme;
@@ -636,17 +641,41 @@ public sealed partial class MainViewModel : ObservableObject
     long countedAt;
     DispatcherTimer? countTimer;
 
-    void RecountSoon(bool now)
+    /// <summary>What the last count cost the UI thread, its tables' layout
+    /// and drawing included: from its start until the dispatcher came down
+    /// past rendering.</summary>
+    TimeSpan countCost = CountGap;
+    /// <summary>The gap after the last count that the count waited for ends.</summary>
+    TimeSpan waiting;
+
+    /// <summary>
+    /// The least time between two counts while a range is dragged (across a
+    /// Timeline, or a replay's band): three times what the last count cost,
+    /// from 50 ms up to <see cref="CountGap"/>. The tables follow the pointer
+    /// as closely as the session's size allows, and two thirds of the
+    /// thread are left for the pointer and the range drawn under it.
+    /// </summary>
+    TimeSpan DragGap => TimeSpan.FromTicks(Math.Clamp(countCost.Ticks * 3, MinDragGap.Ticks, CountGap.Ticks));
+    static readonly TimeSpan MinDragGap = TimeSpan.FromMilliseconds(50);
+
+    /// <param name="now">Count at once, whatever the gap (a range let go).</param>
+    /// <param name="dragged">Asked for by a range being dragged: the gap is
+    /// <see cref="DragGap"/>.</param>
+    void RecountSoon(bool now, bool dragged = false)
     {
         var since = Stopwatch.GetElapsedTime(countedAt);
-        if (now || since >= CountGap)
+        var gap = dragged ? DragGap : CountGap;
+        if (now || since >= gap)
         {
             Recount();
             return;
         }
-        if (countTimer is { IsEnabled: true }) return;
+        // Waiting already: a drag may bring the count forward, never put it back.
+        if (countTimer is { IsEnabled: true } && (!dragged || waiting <= gap)) return;
         countTimer ??= new DispatcherTimer(DispatcherPriority.Normal, Dispatcher.CurrentDispatcher);
-        countTimer.Interval = CountGap - since;
+        countTimer.Stop();
+        countTimer.Interval = gap - since;
+        waiting = gap;
         countTimer.Tick -= OnCountDue;
         countTimer.Tick += OnCountDue;
         countTimer.Start();
@@ -836,18 +865,44 @@ public sealed partial class MainViewModel : ObservableObject
         DescribeParse();
         Compare.SessionChanged(live.Session.StartedAt != null);
 
+        // A section's tables only while they can be seen (DamageSeen,
+        // HealingSeen); the bands, the menus and the Timelines' own checks
+        // always.
+        bool damage = DamageSeen, healing = HealingSeen;
         DrawCharacters(c);
         DrawTargets(c);
-        DrawFights(c);
+        if (damage) DrawFights(c);
         DrawTiles(c);
         DrawLine(c);
-        DrawBars(c);
-        DrawActions(c);
-        DrawDrill(c);
-        DrawHealing(c);
-        Tick(now, damage: true, healing: true);
+        if (damage)
+        {
+            DrawBars(c);
+            DrawActions(c);
+            DrawDrill(c);
+        }
+        DrawHealing(c, healing);
+        Tick(now, damage, healing);
         DescribeStatus();
+        // What it cost, once the tables it changed are laid out and drawn.
+        long began = countedAt;
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded,
+            () => countCost = Stopwatch.GetElapsedTime(began));
     }
+
+    /// <summary>
+    /// Whether the Damage section's cards can be seen: it is the section on
+    /// screen (or the side of the View tab shown), or one of its cards
+    /// floats. A count draws a section's tables only then. Hidden, they
+    /// would cost as much as shown: WPF measures and draws whatever changes
+    /// under a collapsed element, so on a range dragged across a long
+    /// session the section not shown was most of each step. Changing
+    /// section, side or tab, and a panel coming out, are counts of their
+    /// own, so nothing comes on screen older than the moment it came.
+    /// </summary>
+    bool DamageSeen => IsDamage || Panels.All.Any(p => p.IsOut && !PanelSet.IsHealing(p.Key) && p.Key != PanelSet.CompareLive);
+
+    /// <summary>The same for the Healing section's cards.</summary>
+    bool HealingSeen => IsHealing || Panels.All.Any(p => p.IsOut && PanelSet.IsHealing(p.Key));
 
     /// <summary>
     /// The main window is where it can be seen: not minimized, and not put
@@ -868,9 +923,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// tray. So the beat rewrites the damage section's rates while that
     /// section is the one on screen, the healing section's while that one
     /// is, and neither while the window cannot be seen or shows something
-    /// else. A count rewrites both whatever is on screen, and changing
-    /// section is a count, so a section never comes up with figures older
-    /// than the moment it came up.</para>
+    /// else. A count rewrites a section's whenever its cards can be seen,
+    /// docked or floating (<see cref="DamageSeen"/>), and changing section
+    /// is a count, so a section never comes up with figures older than the
+    /// moment it came up.</para>
     /// </summary>
     public void Tick() => Tick(Session.Now(), damage: Seen && IsDamage, healing: Seen && IsHealing);
 

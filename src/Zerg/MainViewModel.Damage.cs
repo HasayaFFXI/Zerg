@@ -90,8 +90,11 @@ public sealed partial class MainViewModel
     /// </summary>
     void DrawTargets(Snapshot c)
     {
-        TargetFilter.Draw(c.Targets, c.AllTargets, NameOf, c.TargetFigures, c.Kills);
-        TypeFilter.Draw(c.Types, c.AllTypes, n => n);
+        // The menus always; of the Filters pane's tables only the tab shown,
+        // and only while the pane can be seen.
+        bool seen = DamageSeen;
+        TargetFilter.Draw(c.Targets, c.AllTargets, NameOf, c.TargetFigures, c.Kills, table: seen && FiltersByTarget);
+        TypeFilter.Draw(c.Types, c.AllTypes, n => n, table: seen && !FiltersByTarget);
         bool isolated = c.Scope.Count > 0,
              any = isolated || c.IsolatedTypes.Count > 0 || c.IsolatedCharacters.Count > 0;
         var by = c.IsolatedCharacters.Select(NameOf).ToList();
@@ -201,9 +204,17 @@ public sealed partial class MainViewModel
 
     void DrawLine(Snapshot c)
     {
+        EmptyText = SessionText.Empty(Shown.Session, Viewing);
+        // Only a Timeline that can be seen is made: the section's while it
+        // is on screen, the floating one while it is out. Each is over the
+        // whole session, so a count makes them anew; a section coming on
+        // screen, or a panel coming out, is a count of its own.
+        bool docked = IsDamage, floating = Panels[PanelSet.Line].IsOut;
+        if (!docked && !floating) return;
+        if (RangeMoving && (Line != null || PanelLine != null)) return;
+
         // Everyone of the whole session, whatever range is picked.
         var agg = TimelineRange != null ? Counting.Aggregate(c.Timeline) : c.Totals;
-        EmptyText = SessionText.Empty(Shown.Session, Viewing);
 
         // One line per character, and none for anyone at zero: a resisted
         // debuff makes an actor, not a line along the floor.
@@ -227,7 +238,7 @@ public sealed partial class MainViewModel
         }
         // Counting, and the edge is the clock: the chart rules its edge to
         // say so. Every change of the session's state is followed by a count.
-        DrawDamagePlot(c, grid, names, small.Count > 0 ? small : null);
+        DrawDamagePlot(c, grid, names, small.Count > 0 ? small : null, docked, floating);
     }
 
     /// <summary>The kills a cumulative chart ticks: those of what is isolated.</summary>

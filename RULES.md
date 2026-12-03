@@ -1174,9 +1174,31 @@ total alone, as it always was.
 - **One grid** (`TimeGrid`): bins of a whole second at least, no more than
   400 of them, from the session's zero; while the session runs, one more
   sample at the clock. Every line of every lane is on it, so one crosshair
-  reads every lane at one instant. A stat is counted into each bin (a
-  `Tally`: what is added up, what it is over, how many events) and made a
-  line from the bins (`Plot.Line`).
+  reads every lane at one instant. **A sample stands at its bin's end**,
+  and holds what came up to that instant (a row on an end is that end's):
+  a running total at a time is what had been dealt by then, never a hit
+  still to come. Drawn at the bin's start, a line rose up to a step early,
+  which a long session's step (30 s over three hours) makes plain once
+  zoomed. **Zoomed into a range, every event in view is a sample of its
+  own**, between the even ones, which are laid so one falls on the range's
+  start: a step stands at the instant each hit or heal came, so an
+  isolated fight's lines are all at zero up to its first hit. Past 4,000
+  events in view (`TimeGrid.MostEvents`) the even samples alone are
+  finer than a pixel there, and are kept. A stat is counted into each bin
+  (a `Tally`: what is added up, what it is over, how many events) and made
+  a line from the bins (`Plot.Line`).
+- **Steps or lines** (`PlotStat.Steps`). Damage and healing land at an
+  instant, not spread over the time between, so a figure that moves only
+  when an event comes holds still and then jumps: a total or a count (the
+  running totals, weaponskill, skillchain, burst and pet damage, MP spent,
+  overcure, pet healing, kills), and a ratio or an average to date
+  (accuracy, crit %, WS accuracy and average, HP/MP, average a cast,
+  overcure %), is drawn as steps, level to each sample and up (or down)
+  there. A line drawn straight from sample to sample made a hit look like
+  a climb over the seconds before it. What runs with the clock is a line:
+  a rate (DPS, HPS, casts a minute) is divided by the time gone, and
+  anything over a trailing window moves as events leave it as well as when
+  they come. Each one stays a dot.
 - **Each stat is counted by the rule its column is**, so a line read to date
   ends on the table's figure (`PlotTests` checks it on a real parse):
   totals and rates add the rows as the running total does, a use that
@@ -1195,13 +1217,34 @@ total alone, as it always was.
   long. A window is never narrower than a bin. Each one (Weaponskills,
   Heals) is a dot per bin at the bin's average: a weaponskill is an event,
   not a run.
-- **No rate to date for the first ten seconds** (or the first half of a
-  shorter session): one early hit over a second of clock is no rate anyone
-  fought at, and the axis would be scaled to it.
-- **A ratio needs enough events, or the pen lifts.** Accuracy and Crit %
-  need 8 swings, ranged 4, WS accuracy 2, Overcure % 3; under that the line
-  stops, so a window between pulls says nothing instead of 0% or 100%. A
-  rate over a window with no rows in it is 0: nobody dealt damage.
+- **A rate to date is drawn from its zero at once**: at the zero itself
+  there is no clock to divide by and no rate, and from the next sample on
+  there is one, however high it reads. A fight is often over in a few
+  seconds, and its opening, a weaponskill early on, is part of how it
+  went, so the axis is let take that peak, and the line settles as the
+  fight goes on. (It once waited ten seconds, which hid the whole of a
+  short fight.)
+- **With targets or a fight isolated, a rate to date runs from their first
+  hit** (`Counting.FirstHit`, `Snapshot.RateZero`): the party's first
+  damage at any of them, whoever dealt it and of whatever type (a miss
+  that opens a pull is no start, as in a fight's kill time; their first
+  row when nothing landed). One fight isolated is that monster's first
+  hit, a name the first hit at the first monster of that name. Over the
+  session's clock a fight late in it read as a slow climb, its damage
+  over minutes it was not fought: no rate anybody dealt, the reason the
+  tables give none ("Isolating targets"). From the first hit the line is
+  that fight's, high early and settling. Nothing is drawn before it. The
+  tables still give a dash: a name fought in several pulls has no one
+  clock, and this is a line read over time, not a figure. A rate over a
+  window keeps its window.
+- **A ratio is drawn from its first event**, to date or over a window:
+  Accuracy from the first swing, 100% or 0% as it may be, settling as
+  swings come. A fight of a few seconds may not see eight swings a
+  character, and a line that waited for them (as it once did: 8 swings for
+  Accuracy and Crit %, 4 ranged, 2 WS accuracy, 3 Overcure %) showed
+  nothing of it. With nothing to divide by, a window between pulls with no
+  swing in it, the pen lifts: no swing is no accuracy, not 0%. A rate over
+  a window with no rows in it is 0: nobody dealt damage.
 - **Overcure and Overcure % are estimates** and say so: each cure is
   measured against the caster's base learned over the whole session
   ("Overcure"), so a live line can shift as a whole when a base is learned.
@@ -1400,8 +1443,10 @@ apart by their letter, "(A)" and "(B)".
   them). Each stat is counted by the Plot's rules over the rows the chart
   is drawn from, every sample of everything up to it on the run's clock
   from its first hit, as the running total is, so a lane read to date
-  ends on its run's figure (`Compare.Lane`). The Gap view is a chart per
-  lane, B − A. What is plotted is saved apart from the Parse tab's.
+  ends on its run's figure (`Compare.Lane`). A lane steps or is a line as
+  the Parse tab's does, and zoomed, every hit of either run in view is a
+  sample of its own. The Gap view is a chart per lane, B − A, which steps
+  with its lane. What is plotted is saved apart from the Parse tab's.
 - **No low-accuracy mark and no hit list in Compare.** Red already means
   worse than A, and two runs' hits side by side don't line up.
 - **Run names are the session's.** Renamed in place on the side's chip or

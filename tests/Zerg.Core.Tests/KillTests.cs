@@ -63,6 +63,21 @@ public class KillTests
     }
 
     [Fact]
+    public void A_death_knows_its_line_and_is_the_same_death_on_any_other()
+    {
+        var t = Armed();
+        t.Feed([Swing(1000, "Hasaya", 100, "Tiger", 2), Died(1001, "Olivia"), Died(1002, "Olivia")]);
+        var deaths = t.Count(Nobody, true, 1_010_000).Died;
+        // Two deaths of one character, told apart by their lines (the
+        // Battle Log keeps its rows by them), not by their clock.
+        Assert.Equal(2, deaths.Count);
+        Assert.True(deaths[0].Line >= 0);
+        Assert.NotEqual(deaths[0].Line, deaths[1].Line);
+        // The line is where it was read, not what the death is.
+        Assert.Equal(deaths[0], deaths[0] with { Line = 99 });
+    }
+
+    [Fact]
     public void Deaths_start_no_clock()
     {
         var t = Armed();
@@ -204,6 +219,54 @@ public class KillTests
         var off = t.Count(new HashSet<string> { "Kanaria" }, true, 1_040_000).Kills;
         Assert.Equal("Kanaria", Assert.Single(off.Deaths).Name);
         Assert.Equal(0, off.DeathsOf("Olivia"));
+    }
+
+    [Fact]
+    public void Kills_kept_between_counts_follow_the_lines_that_move_them()
+    {
+        // Kills are kept between counts while only rows after the last
+        // death line come: those move no fight. A party member who died and
+        // has done nothing since is the exception, until they act.
+        var t = Armed();
+        t.Feed([Swing(1000, "Hasaya", 100, "Tiger", 2), Swing(1001, "Olivia", 100, "Tiger", 2), Died(1005, "Olivia")]);
+        Assert.Null(Assert.Single(t.Count(Nobody, true, 1_040_000).Kills.Deaths).Next);
+        t.Feed([Swing(1010, "Hasaya", 100, "Tiger", 2)]);
+        Assert.Null(Assert.Single(t.Count(Nobody, true, 1_040_000).Kills.Deaths).Next);
+        t.Feed([Swing(1030, "Olivia", 100, "Tiger", 2)]);
+        Assert.Equal(30_000, Assert.Single(t.Count(Nobody, true, 1_040_000).Kills.Deaths).Next);
+
+        // No one waiting: rows after the last death line leave it as it was,
+        // and a death line still counts it again.
+        t.Feed([Swing(1031, "Hasaya", 400, "Tiger", 2)]);
+        Assert.Empty(t.Count(Nobody, true, 1_040_000).Kills.Fights);
+        t.Feed([Kill(1032, "Tiger", 2)]);
+        var fight = Assert.Single(t.Count(Nobody, true, 1_040_000).Kills.Fights);
+        Assert.Equal(800, fight.Damage);
+    }
+
+    [Fact]
+    public void One_who_acted_in_a_pause_after_dying_keeps_no_count_waiting()
+    {
+        // Olivia's next swing is in the pause: off the session's clock, so
+        // her death has no end, but no line read later can give it one.
+        var t = Armed();
+        t.Feed([Swing(1000, "Hasaya", 100, "Tiger", 2), Swing(1001, "Olivia", 100, "Tiger", 2), Died(1005, "Olivia")]);
+        t.Count(Nobody, true, 1_006_000);
+        t.TogglePause(1_007_000);
+        t.Feed([Swing(1010, "Olivia", 100, "Tiger", 2)]);
+        t.TogglePause(1_020_000);
+        t.Feed([Swing(1021, "Hasaya", 100, "Tiger", 2)]);
+        var kept = t.Count(Nobody, true, 1_022_000).TimelineKills;
+        var death = Assert.Single(kept.Deaths);
+        Assert.Null(death.Next);
+        Assert.True(death.Acted);
+
+        // Rows after the last death line now leave the kills as they were
+        // (the count just after the resume moves the session itself).
+        t.Feed([Swing(1023, "Hasaya", 100, "Tiger", 2)]);
+        var before = t.Count(Nobody, true, 1_024_000).TimelineKills;
+        t.Feed([Swing(1025, "Hasaya", 100, "Tiger", 2)]);
+        Assert.Same(before, t.Count(Nobody, true, 1_026_000).TimelineKills);
     }
 
     [Fact]

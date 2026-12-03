@@ -56,8 +56,11 @@ public sealed class GapLayout
     /// null for the whole of it, from 0 to <see cref="EndOf"/>.</param>
     /// <param name="unit">What the gap is of, for its scale's labels: a
     /// lane's stat (<see cref="LaneFormat"/>).</param>
+    /// <param name="steps">The gap holds until the next sample and moves
+    /// there: a corner is put in before each point, level with the one
+    /// before it.</param>
     public static GapLayout Compute(IReadOnlyList<double> times, IReadOnlyList<double> gap, double width, double height,
-                                    ClockRange? view = null, PlotUnit unit = PlotUnit.Amount)
+                                    ClockRange? view = null, PlotUnit unit = PlotUnit.Amount, bool steps = false)
     {
         double left = Gutter, right = Math.Max(left + 1, width - Pad), top = Pad, bottom = Math.Max(top + 1, height - Strip);
         bool zoomed = view is { Length: > 0 };
@@ -91,6 +94,7 @@ public sealed class GapLayout
                 continue;
             }
             var p = new GapPoint(X(times[i]), Y(gap[i]));
+            if (steps && line.Count > 0) line.Add(new GapPoint(p.X, line[^1].Y));
             line.Add(p);
             if (times[i] >= start && times[i] <= end) (ahead, aheadAt) = (gap[i], p);
         }

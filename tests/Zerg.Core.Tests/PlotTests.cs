@@ -24,8 +24,12 @@ public class PlotTests
         Assert.Equal(1000, g.Step);
         Assert.Equal(10, g.Bins);
         Assert.False(g.Live);
-        Assert.Equal(2, g.Bin(2_500));
-        Assert.Equal(9, g.Bin(99_000));   // clamped
+        Assert.Equal(10, g.Count);           // the zero and each second's end
+        Assert.Equal(3_000, g.Times[3]);
+        Assert.Equal(3, g.Bin(2_500));       // the bin that ends at 3 s
+        Assert.Equal(2, g.Bin(2_000));       // an event on an end is that end's
+        Assert.Equal(9_000, g.Times[^1]);
+        Assert.Equal(9, g.Bin(99_000));      // clamped
         Assert.Equal(0, g.Bin(-5));
     }
 
@@ -51,6 +55,24 @@ public class PlotTests
     [Fact]
     public void No_events_no_grid() => Assert.Null(TimeGrid.Of([], from: 0));
 
+    [Fact]
+    public void What_moves_only_at_an_event_steps_and_what_runs_with_the_clock_is_a_line()
+    {
+        foreach (var w in PlotStat.Windows)
+        {
+            Assert.True(Stat("total").Steps(w));
+            Assert.True(Stat("kills").Steps(w));
+            Assert.True(Stat("mp", healing: true).Steps(w));
+            Assert.False(Stat("dps").Steps(w));
+            Assert.False(Stat("casts", healing: true).Steps(w));
+            Assert.False(Stat("eachWs").Steps(w));
+            // A ratio to date moves only at an event; over a window it moves
+            // as events leave it too, and is read as a line.
+            Assert.Equal(w == 0, Stat("accuracy").Steps(w));
+            Assert.Equal(w == 0, Stat("perMp", healing: true).Steps(w));
+        }
+    }
+
     // ---------------------------------------------------------------- lines
 
     static (TimeGrid Grid, Tally Tally) Rows(int seconds, Action<Tally, TimeGrid> fill)
@@ -62,28 +84,71 @@ public class PlotTests
     }
 
     [Fact]
-    public void A_total_runs_up_and_a_rate_to_date_waits_to_settle()
+    public void A_total_runs_up_and_a_rate_to_date_starts_at_once()
     {
-        // 100 damage every second for 30 s.
-        var (g, t) = Rows(30, (t, g) => { for (int s = 0; s < 30; s++) t.Num[g.Bin(s * 1000)] += 100; });
+        // 100 damage every second for 30 s, half a second into each.
+        var (g, t) = Rows(30, (t, g) => { for (int s = 0; s < 30; s++) t.Num[g.Bin(s * 1000 + 500)] += 100; });
         var total = Plot.Line(Stat("total"), t, g, 0);
-        Assert.Equal(100, total[0]);
+        // Each sample is what was dealt by its time: nothing at the zero.
+        Assert.Equal(0, total[0]);
+        Assert.Equal(100, total[1]);
         Assert.Equal(3000, total[^1]);
 
         var dps = Plot.Line(Stat("dps"), t, g, 0);
-        // Nothing for the first ten seconds: one hit over a second of clock
-        // is no rate anyone fought at.
+        // Nothing at the zero, a hit over no clock; from the next sample on, a rate.
         Assert.True(double.IsNaN(dps[0]));
-        Assert.True(double.IsNaN(dps[8]));
+        Assert.Equal(100, dps[1], 6);
         Assert.Equal(100, dps[20], 6);
         Assert.Equal(100, dps[29], 6);
+    }
+
+    [Fact]
+    public void A_rate_to_date_runs_from_its_zero_when_given_one()
+    {
+        // A fight 100 s into the session: 100 damage a second for 40 s.
+        var (g, t) = Rows(140, (t, g) => { for (int s = 100; s < 140; s++) t.Num[g.Bin(s * 1000 + 500)] += 100; });
+        var session = Plot.Line(Stat("dps"), t, g, 0);
+        var fight = Plot.Line(Stat("dps"), t, g, 0, zero: 100_500);
+        // Over the session clock it barely rises; over the fight's it is the fight's.
+        Assert.Equal(2000.0 / 120, session[120], 6);
+        Assert.Equal(2000 / 19.5, fight[120], 6);
+        // No rate before the zero; one at once after it, however high.
+        Assert.True(double.IsNaN(fight[50]));
+        Assert.True(double.IsNaN(fight[100]));
+        Assert.Equal(100 / 0.5, fight[101], 6);
+        // A window keeps its own clock.
+        Assert.Equal(Plot.Line(Stat("dps"), t, g, 10)[120], Plot.Line(Stat("dps"), t, g, 10, zero: 100_500)[120]);
+    }
+
+    [Fact]
+    public void A_rate_zero_is_the_first_hit_at_what_is_isolated()
+    {
+        static CombatEvent At(double t, string target, double id, int line, bool hit, string who = "A") =>
+            Swing(t, who, hit) with { Target = target, TargetId = id, Line = line };
+        var rows = new List<CombatEvent>
+        {
+            At(1_000, "Crab", 1, 1, true),
+            At(5_000, "Tiger", 2, 2, false),        // a miss opens the pull: no start
+            At(6_000, "Tiger", 2, 3, true, "B"),    // whoever lands it
+            At(9_000, "Tiger", 3, 4, true),
+            At(20_000, "Tiger", 2, 6, true),        // the next life on spawn 2
+        };
+        var tiger = new HashSet<string> { "Tiger" };
+        Assert.Null(Counting.FirstHit(rows, null, null));
+        // A name: the first hit at the first of its name.
+        Assert.Equal(6_000, Counting.FirstHit(rows, tiger, null));
+        // One fight: that life's first hit.
+        var second = new Fight("Tiger", 2, 20_000, 1_000, 100, 5, 7);
+        Assert.Equal(20_000, Counting.FirstHit(rows, null, second));
+        // Nothing landed: its first row.
+        Assert.Equal(5_000, Counting.FirstHit(rows.Take(2).ToList(), tiger, null));
     }
 
     [Fact]
     public void A_rate_over_a_window_counts_only_the_window()
     {
         // 300 a second for the first ten seconds, nothing after.
-        var (g, t) = Rows(40, (t, g) => { for (int s = 0; s < 10; s++) t.Num[g.Bin(s * 1000)] += 300; });
+        var (g, t) = Rows(40, (t, g) => { for (int s = 0; s < 10; s++) t.Num[g.Bin(s * 1000 + 500)] += 300; });
         var last10 = Plot.Line(Stat("dps"), t, g, 10);
         Assert.Equal(300, last10[5], 6);
         Assert.Equal(0, last10[30], 6);
@@ -92,22 +157,28 @@ public class PlotTests
     }
 
     [Fact]
-    public void A_ratio_with_too_few_events_lifts_the_pen()
+    public void A_ratio_is_drawn_from_its_first_event_and_lifted_with_none()
     {
-        var acc = Stat("accuracy");   // eight swings at least
+        var acc = Stat("accuracy");
         var (g, t) = Rows(60, (t, g) =>
         {
-            for (int s = 0; s < 7; s++) t.Num[g.Bin(s * 1000)] += 1;
-            for (int s = 0; s < 7; s++) { t.Den[g.Bin(s * 1000)] += 1; t.N[g.Bin(s * 1000)] += 1; }
-            // An eighth, a miss, at 8 s.
-            t.Den[g.Bin(8000)] += 1;
-            t.N[g.Bin(8000)] += 1;
+            for (int s = 0; s < 7; s++) t.Num[g.Bin(s * 1000 + 500)] += 1;
+            for (int s = 0; s < 7; s++) { t.Den[g.Bin(s * 1000 + 500)] += 1; t.N[g.Bin(s * 1000 + 500)] += 1; }
+            // An eighth, a miss, at 8.5 s.
+            t.Den[g.Bin(8500)] += 1;
+            t.N[g.Bin(8500)] += 1;
         });
         var line = Plot.Line(acc, t, g, 0);
-        Assert.True(double.IsNaN(line[6]));
-        Assert.Equal(7.0 / 8, line[8], 9);
-        // Over the last ten seconds, by 30 s nobody has swung: lifted, not 0%.
+        Assert.True(double.IsNaN(line[0]));   // nothing swung yet
+        Assert.Equal(1, line[1], 9);          // the first swing
+        Assert.Equal(1, line[8], 9);          // the eighth, at 8.5 s, is after the sample at 8 s
+        Assert.Equal(7.0 / 8, line[9], 9);
+        // Over the last ten seconds likewise; by 30 s nobody has swung in
+        // it: lifted, not 0%.
         var windowed = Plot.Line(acc, t, g, 10);
+        Assert.True(double.IsNaN(windowed[0]));
+        Assert.Equal(1, windowed[1], 9);
+        Assert.Equal(7.0 / 8, windowed[9], 9);
         Assert.True(double.IsNaN(windowed[30]));
     }
 
@@ -116,13 +187,13 @@ public class PlotTests
     {
         var (g, t) = Rows(10, (t, g) =>
         {
-            t.Num[g.Bin(2000)] += 900; t.Den[g.Bin(2000)] += 1;
-            t.Num[g.Bin(2500)] += 1100; t.Den[g.Bin(2500)] += 1;
+            t.Num[g.Bin(2200)] += 900; t.Den[g.Bin(2200)] += 1;
+            t.Num[g.Bin(2700)] += 1100; t.Den[g.Bin(2700)] += 1;
         });
         var dots = Plot.Line(Stat("eachWs"), t, g, 30);
-        Assert.Equal(1000, dots[2]);
-        Assert.True(double.IsNaN(dots[1]));
-        Assert.True(double.IsNaN(dots[3]));
+        Assert.Equal(1000, dots[3]);
+        Assert.True(double.IsNaN(dots[2]));
+        Assert.True(double.IsNaN(dots[4]));
     }
 
     [Fact]
@@ -154,6 +225,7 @@ public class PlotTests
     {
         var g = TimeGrid.Of([0, 10_000], from: 0)!;
         var line = Plot.Line(Stat("kills"), Plot.Kills([2_000, 7_000, 99_000], g), g, 0);
+        // A kill on a sample's time is counted there.
         Assert.Equal(0, line[1]);
         Assert.Equal(1, line[2]);
         Assert.Equal(2, line[^1]);

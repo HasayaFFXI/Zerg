@@ -618,14 +618,27 @@ static class Rows
     /// Makes <paramref name="rows"/> match <paramref name="items"/>, in order,
     /// keeping every row whose key is still there: kept rows are updated where
     /// they stand or moved, new ones are made, and the rest are dropped.
+    ///
+    /// <para>The rows that go are dropped first, so a row gone from near the
+    /// top leaves the rest where they stand, in order. Found the other way
+    /// round, every row after it was moved up one by one, and a move takes a
+    /// row's element out of the window and puts it back, to be laid out and
+    /// drawn again: a Battle Log of a few hundred lines took a quarter of a
+    /// second a step of a range's drag.</para>
     /// </summary>
     public static void Sync<TRow, TItem>(ObservableCollection<TRow> rows, IReadOnlyList<TItem> items,
                                          Func<TItem, string> key, Func<TItem, TRow> make, Action<TRow, TItem> update)
         where TRow : Row
     {
+        var keys = new string[items.Count];
+        var wanted = new HashSet<string>(items.Count, StringComparer.Ordinal);
+        for (int i = 0; i < items.Count; i++) wanted.Add(keys[i] = key(items[i]));
+        for (int j = rows.Count - 1; j >= 0; j--)
+            if (!wanted.Contains(rows[j].Key)) rows.RemoveAt(j);
+
         for (int i = 0; i < items.Count; i++)
         {
-            var k = key(items[i]);
+            var k = keys[i];
             if (i >= rows.Count || rows[i].Key != k)
             {
                 int at = -1;

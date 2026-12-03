@@ -166,13 +166,13 @@ public sealed partial class MainViewModel
     /// <summary>
     /// The range moved: the replay's tracker is measured over it, and counted
     /// again while it is on screen. While a handle is being dragged the
-    /// counts are as frequent as a live session's at most; let go, at once.
+    /// counts are paced by what they cost (<see cref="DragGap"/>); let go, at once.
     /// </summary>
     void Cropped(ViewedParse tab, bool settled)
     {
         if (tab.Range is not { Replay: { } replay } range) return;
         tab.Tracker.Crop(replay.Crop(range.From, range.To));
         if (settled) Log.Write($"range of {tab.File}: {Format.Clock(range.From)} to {Format.Clock(range.To)}");
-        if (Viewing && ReferenceEquals(viewed, tab)) RecountSoon(now: settled);
+        if (Viewing && ReferenceEquals(viewed, tab)) RecountSoon(now: settled, dragged: true);
     }
 }

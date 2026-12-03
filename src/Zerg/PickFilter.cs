@@ -443,8 +443,13 @@ public sealed partial class PickFilter : ObservableObject
     /// <param name="kills">The session's kills, for a list of targets: each
     /// name with how many of it were killed, "Tiger (10)", and their average
     /// kill time.</param>
+    /// <param name="table">Whether the table is drawn as well as the menu:
+    /// not while it cannot be seen. Its rows would be measured and drawn
+    /// all the same, hidden (WPF lays out what changes under a collapsed
+    /// element), and it is drawn from the last count when it comes on screen.</param>
     public void Draw(IReadOnlyList<TargetTotal> list, double whole, Func<string, string> draw,
-                     IReadOnlyDictionary<string, SplitFigures>? figures = null, KillTotals? kills = null)
+                     IReadOnlyDictionary<string, SplitFigures>? figures = null, KillTotals? kills = null,
+                     bool table = true)
     {
         string Named(string k) => Kills.Counted(draw(called(k)), kills?.KillsOf(k) ?? 0);
         double? KillTime(string k) => kills is null ? null : KillTotals.AverageLength(kills.Fights.Where(f => f.Target == k));
@@ -468,6 +473,7 @@ public sealed partial class PickFilter : ObservableObject
             row.Share = hit && whole > 0 ? Format.Num(v / whole * 100, 1) + "%" : None;
             row.Bar = hit ? PickRow.BarLength * RowMarks.Fraction(v, most) : 0;
         });
+        if (!table) return;
 
         // The same as a table, in the table's order (a target's by what it
         // took, a type's its own), whatever is picked that came to nothing

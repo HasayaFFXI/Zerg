@@ -17,18 +17,24 @@ namespace Zerg.Charts;
 /// drawn when the data, the size, the inks or the DPI change, and not when
 /// the live edge steps: none of them depends on the time at the edge. On a
 /// floating panel their text has a dark outline (<see cref="Chart.Halo"/>),
-/// which costs nothing between counts for that reason. Two
-/// <b>move</b> with the edge, at the draw frequency: the lines themselves,
-/// kept as a bitmap between redraws, and the time axis's labels. The
-/// crosshair is a layer of its own, drawn when the pointer reaches another
-/// grid time.</para>
+/// which costs nothing between counts for that reason. The rest
+/// <b>move</b> with the edge, at the draw frequency. The lines are drawn
+/// once a count, and a step only stretches their layer along the time axis
+/// (<see cref="stretch"/>): every point moves as the axis stretches to the
+/// edge, and drawing them all again at sixty a second was most of what a
+/// step cost. The marks on them go with them (the X at each death, a lane
+/// of dots, the ticks on the time axis): stretched no more than a hundredth,
+/// an X or a dot is not seen out of shape. What the edge itself moves,
+/// each line's last stretch, is drawn at each step on a layer over them;
+/// and so are the time axis's labels, which a stretch would pull out of shape. The crosshair is a layer of its own, drawn when the
+/// pointer reaches another grid time.</para>
 ///
 /// <para>The party's deaths and kills are marked where they fell
 /// (<see cref="LineModel.Deaths"/>, <see cref="LineModel.Kills"/>): a death
 /// is an X on its character's line, the line dashed and dimmed from it to
 /// their next action, and a tick on the time axis; a kill is a fainter tick.
 /// All of it is placed by the time axis, so it moves with the edge, on the
-/// lines' layer and the axis's.</para>
+/// lines' layer.</para>
 ///
 /// <para><b>A range is picked by dragging across it</b> (a Timeline), as
 /// <see cref="RangeChart"/> says. Its layer is over the lines, placed by the
@@ -83,8 +89,37 @@ public sealed class LineChart : RangeChart
     const double CrossReach = 3.5, MarkTick = 6;
 
     readonly DrawingVisual back = new(), axis = new();
-    readonly DrawingVisual lines = new() { CacheMode = new BitmapCache { SnapsToDevicePixels = true } };
+    readonly DrawingVisual lines = new();
+    /// <summary>The lines' layer kept as a bitmap while it stands still: a
+    /// bitmap stretched at each step would blur, so not while the edge moves.</summary>
+    readonly BitmapCache cache = new() { SnapsToDevicePixels = true };
+    /// <summary>What the edge moves the shape of, drawn on every step: each
+    /// line's last stretch, which runs to the edge.</summary>
+    readonly DrawingVisual ends = new();
     readonly DrawingVisual front = new(), crosshair = new();
+
+    /// <summary>
+    /// The lines' layer, from the time axis they were drawn on to the one
+    /// the edge has stepped to. A live chart's time axis runs to the edge,
+    /// so every step of it moves every point a little; the lines are drawn
+    /// once a count, where they stand, and a step changes this alone.
+    /// <para>Round the layer, not on each line nor on the layer itself:
+    /// either makes WPF measure every line again at each step, which was
+    /// most of what a step still cost. A layer stretched also widens its pens across by
+    /// as much, so once that passes <see cref="Drift"/> (early in a session,
+    /// or a quiet stretch with no count) the lines are drawn again where they
+    /// now stand.</para>
+    /// </summary>
+    readonly MatrixTransform stretch = new();
+    /// <summary>How far the layer may be stretched before its lines are
+    /// drawn again: a pen a hundredth wider or narrower across is not seen.</summary>
+    const double Drift = 0.01;
+    /// <summary>The time axis the lines were drawn on: the plot's left edge,
+    /// the time there, and pixels per millisecond.</summary>
+    double drawnX, drawnT0, drawnScale = 1;
+    /// <summary>Per lane shown, per line: the party's deaths marked on it,
+    /// worked out when the lines are drawn and read again at each step.</summary>
+    List<LineDeath>[][] downs = [];
     double edge = double.NaN;
     LineLayout? layout;
     LineHover? hover;
@@ -105,7 +140,12 @@ public sealed class LineChart : RangeChart
 
     public LineChart()
     {
-        Layers(back, axis, lines, RangeLayer, front, crosshair);
+        // The stretch is on a layer round the lines, not on theirs: a
+        // visual's own transform changing makes WPF measure all it draws
+        // again, while one round it only moves what was measured.
+        var stretched = new ContainerVisual { Transform = stretch };
+        stretched.Children.Add(lines);
+        Layers(back, axis, stretched, ends, RangeLayer, front, crosshair);
         SetResourceReference(LiveInkProperty, "LiveBrush");
         SetResourceReference(LeaderInkProperty, "Line3Brush");
         SetResourceReference(DeathInkProperty, "CritBrush");
@@ -170,6 +210,7 @@ public sealed class LineChart : RangeChart
             Clear(back);
             Clear(axis);
             Clear(lines);
+            Clear(ends);
             Clear(RangeLayer);
             Clear(front);
             return;
@@ -186,7 +227,8 @@ public sealed class LineChart : RangeChart
             && endLabels == drawnEndLabels && empty == drawnEmpty && Epoch == drawnEpoch && view == drawnView)
         {
             // The edge stepped, and nothing else: the time axis is worked
-            // out again and the two layers that follow it are drawn.
+            // out again, the lines are moved along it, and what follows it
+            // is drawn.
             if (layout.Empty) return;
             layout.Retime(times);
         }
@@ -202,6 +244,7 @@ public sealed class LineChart : RangeChart
             {
                 Clear(axis);
                 Clear(lines);
+                Clear(ends);
                 Clear(RangeLayer);
                 Clear(front);
                 using var e = back.RenderOpen();
@@ -210,9 +253,13 @@ public sealed class LineChart : RangeChart
             }
             DrawBack(layout);
             DrawFront(layout, m);
+            DrawLines(layout, m, times);
+            // A bitmap only while nothing stretches it.
+            var mode = m.Live && m.Running ? null : cache;
+            if (!ReferenceEquals(lines.CacheMode, mode)) lines.CacheMode = mode;
         }
         DrawAxis(layout);
-        DrawLines(layout, m, times);
+        MoveLines(layout, m, times);
         DrawRange();
     }
 
@@ -261,7 +308,8 @@ public sealed class LineChart : RangeChart
     /// <summary>The time axis: a tick and a label per round time. It moves
     /// with the edge, at the draw frequency, so its labels are drawn plain
     /// (Draw, not Label): on a floating panel they are the one piece of the
-    /// chart's text without an outline, and the one piece drawn on a beat.</summary>
+    /// chart's text without an outline, and the one piece drawn on a beat.
+    /// The kills' and deaths' ticks on it are the lines' (<see cref="DrawMarks"/>).</summary>
     void DrawAxis(LineLayout l)
     {
         var plot = l.Plot;
@@ -277,10 +325,14 @@ public sealed class LineChart : RangeChart
             var text = Text(t.Label, AxisSize, false, Muted);
             Draw(dc, text, Math.Max(plot.X, t.Pos - text.Width / 2), plot.Bottom + LineLayout.XLabelGap);
         }
+    }
 
-        // Kills, faint, then deaths over them: a short tick up from the
-        // baseline at each, so the time ticks under it stay readable.
-        if (Model is not { } m) return;
+    /// <summary>On the lines' layer, stretched with them: the kills, faint,
+    /// then the deaths over them, a short tick up from the time axis's
+    /// baseline at each, so the time ticks under it stay readable.</summary>
+    void DrawMarks(DrawingContext dc, LineLayout l, LineModel m)
+    {
+        var floor = SnapLine(l.AxisY);
         var kill = Hairline(Muted);
         foreach (var k in m.Kills ?? [])
             if (Within(l, k.At) is double x)
@@ -302,28 +354,90 @@ public sealed class LineChart : RangeChart
         return i >= 0 ? i : ~i - 1;
     }
 
-    /// <summary>The lines. They move with the edge. A stretch from one of
-    /// the party's deaths to their next action is dashed and dimmed, and
-    /// the death an X on the line.</summary>
+    /// <summary>Zoomed, the samples in view and the one either side, whose
+    /// lines run to the plot's edges and are cut there; else all of them.</summary>
+    static (int From, int To) Samples(LineLayout l, double[] times) =>
+        l.Zoomed ? (Math.Max(0, Math.Min(l.First, l.Last) - 1), Math.Max(l.First, l.Last) + 1) : (0, times.Length - 1);
+
+    /// <summary>Zoomed, a lane's lines are cut at the plot's edges (with
+    /// room for a pen's width over and under the lane, where its top and
+    /// floor are).</summary>
+    static void Cut(DrawingContext dc, LaneBox box) =>
+        dc.PushClip(new RectangleGeometry(new Rect(box.Plot.X, box.Plot.Y - 3, box.Plot.W, box.Plot.H + 6)));
+
+    /// <summary>The lines, once a count: all but each one's last stretch,
+    /// on the time axis as it stands, which a step of the edge then only
+    /// stretches (<see cref="stretch"/>). A stretch from one of the party's
+    /// deaths to their next action is dashed and dimmed.</summary>
     void DrawLines(LineLayout l, LineModel m, double[] times)
     {
         using var dc = lines.RenderOpen();
         var deaths = m.Deaths ?? [];
         var all = m.AllLanes;
-        // Zoomed, the samples in view and the one either side, whose lines
-        // run to the plot's edges and are cut there (with room for a pen's
-        // width over and under the lane, where its top and floor are).
-        var (from, to) = l.Zoomed ? (Math.Max(0, Math.Min(l.First, l.Last) - 1), Math.Max(l.First, l.Last) + 1)
-                                  : (0, times.Length - 1);
-        foreach (var box in l.Lanes)
+        var (from, to) = Samples(l, times);
+        (drawnX, drawnT0, drawnScale) = (l.Plot.X, l.T0, l.Plot.W / (l.T1 - l.T0));
+        stretch.Matrix = Matrix.Identity;
+        downs = new List<LineDeath>[l.Lanes.Count][];
+        for (int k = 0; k < l.Lanes.Count; k++)
         {
+            var box = l.Lanes[k];
             var lane = all[box.Index];
-            if (l.Zoomed) dc.PushClip(new RectangleGeometry(new Rect(box.Plot.X, box.Plot.Y - 3, box.Plot.W, box.Plot.H + 6)));
+            downs[k] = new List<LineDeath>[lane.Series.Count];
+            for (int i = 0; i < lane.Series.Count; i++)
+            {
+                downs[k][i] = [];
+                foreach (var d in deaths)
+                    if (DeathLine(d, lane, box.Index) == i) downs[k][i].Add(d);
+            }
+            if (l.Zoomed) Cut(dc, box);
             if (box.Dots) DrawDots(dc, l, box, lane, times, from, to);
-            else DrawLane(dc, l, box, lane, deaths, times, from, to);
+            else
+            {
+                DrawLane(dc, l, box, lane, downs[k], times, from, to);
+                DrawCrosses(dc, l, box, lane, deaths, times);
+            }
+            if (l.Zoomed) dc.Pop();
+        }
+        DrawMarks(dc, l, m);
+    }
+
+    /// <summary>
+    /// At every step: the lines stretched along the time axis as it now
+    /// runs, and each line's last stretch drawn again to the edge.
+    /// </summary>
+    void MoveLines(LineLayout l, LineModel m, double[] times)
+    {
+        double scale = l.Plot.W / (l.T1 - l.T0), by = scale / drawnScale;
+        if (Math.Abs(by - 1) > Drift) DrawLines(l, m, times);
+        else if (by != 1 || l.T0 != drawnT0 || l.Plot.X != drawnX)
+            // An x as drawn → its time → its x as the axis now runs.
+            stretch.Matrix = new Matrix(by, 0, 0, 1, l.Plot.X + (drawnT0 - l.T0) * scale - drawnX * by, 0);
+
+        using var dc = ends.RenderOpen();
+        var all = m.AllLanes;
+        int to = Samples(l, times).To;
+        for (int k = 0; k < l.Lanes.Count && k < downs.Length; k++)
+        {
+            var box = l.Lanes[k];
+            var lane = all[box.Index];
+            if (box.Dots) continue;
+            if (l.Zoomed) Cut(dc, box);
+            DrawEnds(dc, l, box, lane, downs[k], times, to);
             if (l.Zoomed) dc.Pop();
         }
     }
+
+    /// <summary>Down between two grid times: after a death, before the next action.</summary>
+    static bool Down(List<LineDeath> down, double t0, double t1)
+    {
+        foreach (var d in down)
+            if (t0 >= d.At && t1 <= (d.Next ?? double.PositiveInfinity)) return true;
+        return false;
+    }
+
+    /// <summary>The last sample a line is drawn to: its last value in the
+    /// span, the edge's when the span runs to the edge.</summary>
+    static int End(LineSeries s, double[] times, int to) => Math.Min(Math.Min(times.Length, s.Values.Length), to + 1) - 1;
 
     /// <summary>Which line of a lane a death is marked on: its character's,
     /// by key, or by index in the first lane of a chart without keys.</summary>
@@ -352,51 +466,87 @@ public sealed class LineChart : RangeChart
         }
     }
 
-    void DrawLane(DrawingContext dc, LineLayout l, LaneBox box, LineLane lane, IReadOnlyList<LineDeath> deaths, double[] times,
+    /// <summary>A lane's lines up to the sample before each one's last. A
+    /// lane that steps holds each value to the next sample and rises there.</summary>
+    void DrawLane(DrawingContext dc, LineLayout l, LaneBox box, LineLane lane, List<LineDeath>[] downs, double[] times,
                   int from, int to)
     {
         for (int i = 0; i < lane.Series.Count; i++)
         {
             var s = lane.Series[i];
-            var down = deaths.Where(d => DeathLine(d, lane, box.Index) == i).ToList();
-            // Down between two grid times: after a death, before the next action.
-            bool Down(double t0, double t1) => down.Any(d => t0 >= d.At && t1 <= (d.Next ?? double.PositiveInfinity));
+            var down = downs[i];
             var g = new StreamGeometry();
             var dashed = down.Count > 0 ? new StreamGeometry() : null;
             using (var ctx = g.Open())
             using (var dash = dashed?.Open())
             {
-                bool pen = false;
-                int n = Math.Min(Math.Min(times.Length, s.Values.Length), to + 1);
+                bool pen = false, steps = lane.Steps;
+                int end = End(s, times, to);
                 Point last = default;
-                for (int j = from; j < n; j++)
+                for (int j = from; j < end; j++)
                 {
                     if (!double.IsFinite(s.Values[j])) { pen = false; continue; }
                     var p = new Point(l.Px(times[j]), box.Py(s.Values[j]));
-                    if (pen && dash != null && Down(times[j - 1], times[j]))
+                    if (pen && dash != null && Down(down, times[j - 1], times[j]))
                     {
                         dash.BeginFigure(last, false, false);
+                        if (steps) dash.LineTo(new Point(p.X, last.Y), true, true);
                         dash.LineTo(p, true, true);
                         ctx.BeginFigure(p, false, false);
                     }
-                    else if (pen) ctx.LineTo(p, true, true);
+                    else if (pen)
+                    {
+                        if (steps) ctx.LineTo(new Point(p.X, last.Y), true, true);
+                        ctx.LineTo(p, true, true);
+                    }
                     else ctx.BeginFigure(p, false, false);
                     pen = true;
                     last = p;
                 }
             }
             g.Freeze();
+            dashed?.Freeze();
             var ink = InkOf(s);
             dc.DrawGeometry(null, LinePen(ink, s.Group, lead: i == box.Leader), g);
-            if (dashed != null)
-            {
-                dashed.Freeze();
-                dc.DrawGeometry(null, DownPen(ink), dashed);
-            }
+            if (dashed != null) dc.DrawGeometry(null, DownPen(ink), dashed);
         }
+    }
 
-        // The X at each death, on its character's line where the line
-        // stood then, ringed in the chart's surface as a marker is.
+    /// <summary>A lane's lines' last stretches, to where the edge has them.</summary>
+    void DrawEnds(DrawingContext dc, LineLayout l, LaneBox box, LineLane lane, List<LineDeath>[] downs, double[] times, int to)
+    {
+        int from = Samples(l, times).From;
+        for (int i = 0; i < lane.Series.Count; i++)
+        {
+            var s = lane.Series[i];
+            int end = End(s, times, to);
+            if (end - 1 < from || !double.IsFinite(s.Values[end]) || !double.IsFinite(s.Values[end - 1])) continue;
+            var a = new Point(l.Px(times[end - 1]), box.Py(s.Values[end - 1]));
+            var b = new Point(l.Px(times[end]), box.Py(s.Values[end]));
+            var ink = InkOf(s);
+            var pen = Down(downs[i], times[end - 1], times[end]) ? DownPen(ink) : LinePen(ink, s.Group, lead: i == box.Leader);
+            if (lane.Steps && a.Y != b.Y)
+            {
+                // Level to the last sample, then up: one figure, so the
+                // corner is joined as the lines' are.
+                var g = new StreamGeometry();
+                using (var c = g.Open())
+                {
+                    c.BeginFigure(a, false, false);
+                    c.LineTo(new Point(b.X, a.Y), true, true);
+                    c.LineTo(b, true, true);
+                }
+                g.Freeze();
+                dc.DrawGeometry(null, pen, g);
+            }
+            else dc.DrawLine(pen, a, b);
+        }
+    }
+
+    /// <summary>The X at each death, on its character's line where the
+    /// line stood then, ringed in the chart's surface as a marker is.</summary>
+    void DrawCrosses(DrawingContext dc, LineLayout l, LaneBox box, LineLane lane, IReadOnlyList<LineDeath> deaths, double[] times)
+    {
         var ring = CachedPen(Surface, 9, () => new Pen(Surface, 4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
         var cross = CachedPen(DeathInk, 10, () => new Pen(DeathInk, 1.75) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
         foreach (var d in deaths)

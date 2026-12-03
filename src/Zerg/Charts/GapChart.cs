@@ -62,7 +62,7 @@ public sealed class GapChart : RangeChart
             DrawEmpty(dc, w, h, "Nothing to compare");
             return;
         }
-        var l = layout = GapLayout.Compute(m.Times, m.Gap, w, h, ViewOf(0, GapLayout.EndOf(m.Times, m.Gap)), m.Unit);
+        var l = layout = GapLayout.Compute(m.Times, m.Gap, w, h, ViewOf(0, GapLayout.EndOf(m.Times, m.Gap)), m.Unit, m.Steps);
 
         var grid = Hairline(GridInk);
         foreach (var v in l.Values)

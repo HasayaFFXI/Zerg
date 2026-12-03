@@ -28,9 +28,13 @@ public sealed record LineSeries(string Name, double[] Values, Color Color, bool 
 /// <summary>
 /// One lane of a Timeline (<see cref="ILineLane"/>): a stat's lines, in the
 /// characters' own colours, against a value axis of its own.
+/// <paramref name="Steps"/>: each line holds its value until the next sample
+/// and rises (or falls) there, for a figure that moves only when an event
+/// comes (<see cref="PlotStat.Steps"/>); otherwise a line runs straight
+/// from one sample to the next.
 /// </summary>
 public sealed record LineLane(string Title, IReadOnlyList<LineSeries> Series, PlotUnit Unit = PlotUnit.Amount,
-                              bool Fit = false, bool Dots = false) : ILineLane
+                              bool Fit = false, bool Dots = false, bool Steps = false) : ILineLane
 {
     IReadOnlyList<ILineSeries> ILineLane.Series => Series;
 }

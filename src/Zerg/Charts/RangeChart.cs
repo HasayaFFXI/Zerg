@@ -38,7 +38,7 @@ public sealed record RangePick(ClockRange Range, bool Settled);
 public abstract class RangeChart : Chart
 {
     public static readonly DependencyProperty PickedProperty = DependencyProperty.Register(nameof(Picked), typeof(ClockRange),
-        typeof(RangeChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        typeof(RangeChart), new FrameworkPropertyMetadata(null, (d, _) => ((RangeChart)d).OnPickedChanged()));
 
     public static readonly DependencyProperty PickCommandProperty = DependencyProperty.Register(nameof(PickCommand),
         typeof(ICommand), typeof(RangeChart), new PropertyMetadata(null));
@@ -79,6 +79,16 @@ public abstract class RangeChart : Chart
     /// <summary>The range picked, on the chart's clock: lit, and the rest
     /// of the plot dimmed. Null: none.</summary>
     public ClockRange? Picked { get => (ClockRange?)GetValue(PickedProperty); set => SetValue(PickedProperty, value); }
+
+    /// <summary>The range handed back while this chart's own drag is under
+    /// way changes nothing but the range layer, which the drag draws: the
+    /// view stands until it is let go (and the release redraws). Otherwise
+    /// the view follows the range, so the chart is drawn again.</summary>
+    void OnPickedChanged()
+    {
+        if (dragging != null) DrawRange();
+        else InvalidateVisual();
+    }
 
     /// <summary>Given the stretch dragged across the plot, a <see cref="RangePick"/>,
     /// as the drag goes and once more when it is let go.

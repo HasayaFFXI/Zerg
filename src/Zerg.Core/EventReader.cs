@@ -65,6 +65,12 @@ public sealed class EventReader
     /// a row it would be their miss.</summary>
     public List<DeathEvent> Deaths { get; } = [];
 
+    /// <summary>Goes up whenever the lists above are emptied
+    /// (<see cref="Reset"/>, <see cref="DropRows"/>), so whatever was kept of
+    /// what they held knows to read them again from the top: they may have
+    /// grown past where it had read by the time it is next asked.</summary>
+    public int Cleared { get; private set; }
+
     /// <summary>How many records have been fed, blank and unreadable lines included.</summary>
     public int LineNo { get; private set; }
 
@@ -296,6 +302,7 @@ public sealed class EventReader
         Support.Clear();
         Enfeebles.Clear();
         Deaths.Clear();
+        Cleared++;
         LineNo = 0;
         Unreadable = 0;
         dropped = 0;
@@ -320,6 +327,7 @@ public sealed class EventReader
         Support.Clear();
         Enfeebles.Clear();
         Deaths.Clear();
+        Cleared++;
     }
 
     // ------------------------------------------------------------ file names

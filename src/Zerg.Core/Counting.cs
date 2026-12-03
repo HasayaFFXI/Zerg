@@ -134,8 +134,29 @@ public static class Counting
     {
         opts ??= new FilterOptions();
         var sn = opts.Session;
-        var output = new List<CombatEvent>();
-        if (sn != null && sn.StartedAt == null) return output;
+        // With nothing isolated nearly every row from the zero on is kept:
+        // room for them all at once, not a list doubled a dozen times over.
+        // The rows before the zero are the file's first (a session started
+        // late in it), and the rows after an end its last (a replay cropped
+        // to a range of a long file, at each step of a drag): counted off
+        // from the back, those past the end passed over. A row a little out
+        // of order only makes the guess a little off.
+        bool most = opts.Characters is not { Count: > 0 } && opts.Targets is not { Count: > 0 }
+                    && opts.Types is not { Count: > 0 } && opts.Fight == null;
+        if (sn != null && sn.StartedAt == null) return [];
+        int room = 0;
+        if (most)
+        {
+            room = events.Count;
+            if (sn?.StartedAt is double zero)
+            {
+                room = 0;
+                double end = sn.EndedAt ?? double.PositiveInfinity;
+                for (int i = events.Count - 1; i >= 0 && events[i].T >= zero; i--)
+                    if (events[i].T <= end) room++;
+            }
+        }
+        var output = new List<CombatEvent>(room);
 
         foreach (var row in events)
         {
@@ -177,6 +198,29 @@ public static class Counting
             if (Counted(e, opts.Roster, null, opts.Skillchains) != null) return e.T;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Where a rate to date on the damage Timeline starts while targets or a
+    /// fight are isolated: the party's first damage at any of them (whoever
+    /// dealt it, of any type), or their first row when none did damage; null
+    /// with nothing isolated, or nothing at them. One fight isolated is that
+    /// monster's first hit; a name, the first hit at the first of its name.
+    /// Asked of <paramref name="rows"/> on the session clock, every one
+    /// counted, before the characters and types isolated cut them.
+    /// </summary>
+    public static double? FirstHit(IReadOnlyList<CombatEvent> rows, IReadOnlySet<string>? targets, Fight? fight)
+    {
+        bool named = targets is { Count: > 0 };
+        if (!named && fight == null) return null;
+        double hit = double.PositiveInfinity, any = double.PositiveInfinity;
+        foreach (var e in rows)
+        {
+            if (!(named && targets!.Contains(e.Target) || fight != null && fight.Holds(e))) continue;
+            if (e.T < any) any = e.T;
+            if (e.Hit && e.Dmg > 0 && e.T < hit) hit = e.T;
+        }
+        return !double.IsPositiveInfinity(hit) ? hit : !double.IsPositiveInfinity(any) ? any : null;
     }
 
     /// <summary>
@@ -274,18 +318,40 @@ public static class Counting
     /// <see cref="Collapse"/> without the copies: each use's figures, in the
     /// order its first row came, each beside that first row.
     /// </summary>
-    static List<Use> Fold(IReadOnlyList<CombatEvent> events)
+    internal static List<Use> Fold(IReadOnlyList<CombatEvent> events)
     {
         var output = new List<Use>(events.Count);
-        var byUse = new Dictionary<double, int>();   // use → index in output
+        // A use's rows come together, and uses are numbered in the order
+        // they are made, so a row is nearly always of the last use or of one
+        // newer than any yet: the map of every use to its place is made only
+        // once a row is neither, and from then on asked for every row.
+        Dictionary<double, int>? byUse = null;   // use → index in output
+        double newest = double.NegativeInfinity;
+        int last = -1;                           // the newest use's index
         foreach (var e in events)
         {
             if (e.Use is not double use) output.Add(new Use(e));
-            else if (byUse.TryGetValue(use, out var i)) output[i] = output[i].With(e);
+            else if (byUse == null && last >= 0 && use == newest) output[last] = output[last].With(e);
+            else if (byUse == null && use > newest)
+            {
+                newest = use;
+                last = output.Count;
+                output.Add(new Use(e));
+            }
             else
             {
-                byUse[use] = output.Count;
-                output.Add(new Use(e));
+                if (byUse == null)
+                {
+                    byUse = new Dictionary<double, int>(events.Count);
+                    for (int k = 0; k < output.Count; k++)
+                        if (output[k].Row.Use is double u) byUse[u] = k;
+                }
+                if (byUse.TryGetValue(use, out var i)) output[i] = output[i].With(e);
+                else
+                {
+                    byUse[use] = output.Count;
+                    output.Add(new Use(e));
+                }
             }
         }
         return output;

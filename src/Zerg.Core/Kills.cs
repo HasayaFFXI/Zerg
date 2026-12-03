@@ -49,7 +49,26 @@ public sealed record Fight(string Target, double Id, double At, double? Length, 
 /// session clock; null when they have not since, or not inside the session.
 /// That is all the file says: a death line names who died, and nothing says
 /// when they were raised.</param>
-public sealed record PartyDeath(string Name, double At, double? Next);
+public sealed record PartyDeath(string Name, double At, double? Next)
+{
+    /// <summary>The death line's place in the reader's lines: what tells one
+    /// death from another in a list kept between counts, whatever clock it is
+    /// read on (a replay's range moves the clock at each step). Not part of
+    /// what a death is: the same death read from a parse saved of the
+    /// session is on another line, and equal.</summary>
+    public int Line { get; init; } = -1;
+
+    /// <summary>Something of their own has been read since the death, inside
+    /// the session or not (<see cref="Next"/> is null for one in a pause), so
+    /// no line read later can move <see cref="Next"/>. Not part of what a
+    /// death is.</summary>
+    public bool Acted { get; init; }
+
+    public bool Equals(PartyDeath? other) =>
+        other is not null && Name == other.Name && At == other.At && Next == other.Next;
+
+    public override int GetHashCode() => HashCode.Combine(Name, At, Next);
+}
 
 /// <summary>The session's kills and the party's deaths.</summary>
 public sealed record KillTotals(IReadOnlyList<Fight> Fights, IReadOnlyList<PartyDeath> Deaths)
@@ -191,7 +210,8 @@ public static class Kills
         {
             if (session.At(d.T) is not double at) continue;
             if (!Counting.Counts(characters, d.Target)) continue;
-            party.Add(new PartyDeath(d.Target, at, NextOf(reader, d.Target, d.Line) is double t ? session.At(t) : null));
+            var next = NextOf(reader, d.Target, d.Line);
+            party.Add(new PartyDeath(d.Target, at, next is double t ? session.At(t) : null) { Line = d.Line, Acted = next is not null });
         }
         return new KillTotals(fights, party);
     }

@@ -145,6 +145,12 @@ public sealed record Snapshot(IReadOnlyList<CombatEvent> Events, Aggregate Total
     /// than a target's is.</summary>
     public Fight? IsolatedFight { get; init; }
 
+    /// <summary>Where a rate to date on the damage Timeline is measured
+    /// from, on the session clock: the first hit at the targets or fight
+    /// isolated (<see cref="Counting.FirstHit"/>); null for the session's
+    /// zero.</summary>
+    public double? RateZero { get; init; }
+
     /// <summary>What damage is isolated to, by name: the isolated fight's
     /// monster, or the targets picked; none with neither.</summary>
     public IReadOnlyList<string> Scope =>
@@ -749,7 +755,91 @@ public sealed class Tracker
         var healWho = Targets.Only(healers);
         var healTo = Targets.Only(healTargets);
         var onlySpells = Targets.Only(spells);
+        var heal = HealsNow(healWho, healTo, onlySpells, healRange, healCut);
+        // Support likewise: kept apart from the damage rows, so a Protect
+        // before the pull neither starts the clock nor is counted, since it
+        // falls before the zero.
+        var support = SupportNow(supportKept, healWho, healRange, healCut);
+        // And enfeebles: a Sleepga before the pull is as far outside the
+        // session as that Protect.
+        var enfeebles = SupportNow(enfeeblesKept, healWho, healRange, healCut);
+
+        var (wholeKills, everyonesKills) = KillsNow(who, skillchains);
+        var kills = wholeKills.Within(cut, whole: range is null);
+
+        // Delay: each character's own, of the targets, fight and types
+        // isolated, whoever else is isolated; of the samples in the range.
+        var delays = range is null ? DelaysNow() : DelaysNow().Within(Session, cut);
+        foreach (var a in byCharacter.Actors) a.Delay = delays.Mean(a.Name, only, onlyTypes, fight);
+        if (who != null)
+            foreach (var a in totals.Actors) a.Delay = delays.Mean(a.Name, only, onlyTypes, fight);
+
+        return new Snapshot(shown, totals, elapsed, latched)
+        {
+            Characters = byCharacter.Actors,
+            IsolatedCharacters = who != null ? Targets.Sorted(who) : [],
+            IsolatedHealers = healWho != null ? Targets.Sorted(healWho) : [],
+            IsolatedHealTargets = healTo != null ? Targets.Sorted(healTo) : [],
+            IsolatedSpells = onlySpells != null ? Targets.Sorted(onlySpells) : [],
+            Heals = heal.Shown, Healing = heal.Healing, Overcure = heal.Overcure, Healers = heal.ByHealer.Actors,
+            Support = support, Enfeebles = enfeebles,
+            HealGroups = heal.Groups,
+            HealTargets = heal.HealTargets,
+            AllHealTargets = heal.AllHealTargets,
+            HealSpells = heal.HealSpells,
+            AllSpells = heal.AllSpells,
+            HealWhole = heal.Whole,
+            Isolated = only != null ? Targets.Sorted(only) : [],
+            Targets = Targets.Pickable(byTarget.Keys).Select(n => new TargetTotal(n, byTarget[n])).ToList(),
+            AllTargets = byTarget.Values.Sum(),
+            TargetFigures = Counting.ByTarget(ofTypes),
+            Grouping = () => Zerg.Core.TargetGroups.Of(typed, who, delays, onlyTypes),
+            Delays = delays,
+            IsolatedTypes = onlyTypes != null ? DamageTypes.Sorted(onlyTypes) : [],
+            Types = DamageTypes.Sorted(byType.Keys).Select(k => new TargetTotal(k, byType[k])).ToList(),
+            AllTypes = byType.Values.Sum(),
+            Whole = whole,
+            // The fight as this count has it: its damage follows who counts.
+            IsolatedFight = fight is null ? null : kills.Fights.FirstOrDefault(f => f.Through == fight.Through) ?? fight,
+            // Over the whole session, as the Timeline is, whatever the range.
+            RateZero = Counting.FirstHit(session, only, fight),
+            Kills = kills,
+            Died = everyonesKills.Within(cut, whole: range is null).Deaths,
+            Clock = clock,
+            DamageRange = cut,
+            HealRange = healCut,
+            HealElapsed = healElapsed,
+            Timeline = timeline,
+            HealTimeline = heal.Timeline,
+            TimelineKills = wholeKills,
+            HealKills = wholeKills.Within(healCut, whole: healRange is null),
+        };
+    }
+
+    // ------------------------------------------------------ healing, kept
+
+    /// <summary>Every healing figure a count gives.</summary>
+    sealed record HealFigures(List<HealEvent> Shown, HealTotals Healing, Overcure Overcure, HealTotals Groups,
+                              HealTotals ByHealer, List<TargetTotal> HealTargets, double AllHealTargets,
+                              List<TargetTotal> HealSpells, double AllSpells, double Whole, List<HealEvent> Timeline);
+
+    (Scope? Scope, int Heals, string Who, string To, string Spells, bool Whole, ClockRange? Cut)? healsAt;
+    HealFigures? healsKeptFigures;
+
+    /// <summary>
+    /// The healing figures of the casters, targets and spells isolated over
+    /// the range, worked out again only when a heal has come in, the session
+    /// has changed, or a switch has: heals come seldom beside the damage, and
+    /// between two of those every figure is the same. A snapshot can hold
+    /// the same lists and totals as the last: nothing changes them once made.
+    /// </summary>
+    HealFigures HealsNow(IReadOnlySet<string>? healWho, IReadOnlySet<string>? healTo, IReadOnlySet<string>? onlySpells,
+                         ClockRange? healRange, ClockRange? healCut)
+    {
         var healSession = HealScoped();
+        var at = (healsScope, healSession.Count, KeyOf(healWho), KeyOf(healTo), KeyOf(onlySpells), healRange is null, healCut);
+        if (healsAt == at && healsKeptFigures is { } kept) return kept;
+
         var healScoped = healRange is null ? healSession : ClockRange.Within(healSession, healCut);
         // Always a new list: the one kept between counts grows.
         var healOptions = new FilterOptions { Characters = healWho, Targets = healTo, Spells = onlySpells };
@@ -782,64 +872,13 @@ public sealed class Tracker
         foreach (var h in healScoped)
             if (!double.IsNaN(h.Hp)) healWhole += h.Hp;
         var healTimeline = healRange is null ? healShown : Healing.Filter(healSession, healOptions);
-        // Support likewise: kept apart from the damage rows, so a Protect
-        // before the pull neither starts the clock nor is counted, since it
-        // falls before the zero.
-        List<CombatEvent> HealRanged(List<CombatEvent> rows) => healRange is null ? rows : ClockRange.Within(rows, healCut);
-        var support = Zerg.Core.Support.Totals(
-            Zerg.Core.Support.Filter(HealRanged(SupportScoped(supportKept)), new FilterOptions { Characters = healWho }));
-        // And enfeebles: a Sleepga before the pull is as far outside the
-        // session as that Protect.
-        var enfeebles = Zerg.Core.Support.Totals(
-            Zerg.Core.Support.Filter(HealRanged(SupportScoped(enfeeblesKept)), new FilterOptions { Characters = healWho }));
 
-        var (wholeKills, everyonesKills) = KillsNow(who, skillchains);
-        var kills = wholeKills.Within(cut, whole: range is null);
-
-        // Delay: each character's own, of the targets, fight and types
-        // isolated, whoever else is isolated; of the samples in the range.
-        var delays = range is null ? DelaysNow() : DelaysNow().Within(Session, cut);
-        foreach (var a in byCharacter.Actors) a.Delay = delays.Mean(a.Name, only, onlyTypes, fight);
-        if (who != null)
-            foreach (var a in totals.Actors) a.Delay = delays.Mean(a.Name, only, onlyTypes, fight);
-
-        return new Snapshot(shown, totals, elapsed, latched)
-        {
-            Characters = byCharacter.Actors,
-            IsolatedCharacters = who != null ? Targets.Sorted(who) : [],
-            IsolatedHealers = healWho != null ? Targets.Sorted(healWho) : [],
-            IsolatedHealTargets = healTo != null ? Targets.Sorted(healTo) : [],
-            IsolatedSpells = onlySpells != null ? Targets.Sorted(onlySpells) : [],
-            Heals = healShown, Healing = healing, Overcure = overcure, Healers = byHealer.Actors, Support = support, Enfeebles = enfeebles,
-            HealGroups = groups,
-            HealTargets = Targets.Pickable(healTargetTotals.Keys).Select(n => new TargetTotal(n, healTargetTotals[n])).ToList(),
-            AllHealTargets = healTargetTotals.Values.Sum(),
-            HealSpells = Targets.Pickable(bySpell.Keys).Select(n => new TargetTotal(n, bySpell[n])).ToList(),
-            AllSpells = bySpell.Values.Sum(),
-            HealWhole = healWhole,
-            Isolated = only != null ? Targets.Sorted(only) : [],
-            Targets = Targets.Pickable(byTarget.Keys).Select(n => new TargetTotal(n, byTarget[n])).ToList(),
-            AllTargets = byTarget.Values.Sum(),
-            TargetFigures = Counting.ByTarget(ofTypes),
-            Grouping = () => Zerg.Core.TargetGroups.Of(typed, who, delays, onlyTypes),
-            Delays = delays,
-            IsolatedTypes = onlyTypes != null ? DamageTypes.Sorted(onlyTypes) : [],
-            Types = DamageTypes.Sorted(byType.Keys).Select(k => new TargetTotal(k, byType[k])).ToList(),
-            AllTypes = byType.Values.Sum(),
-            Whole = whole,
-            // The fight as this count has it: its damage follows who counts.
-            IsolatedFight = fight is null ? null : kills.Fights.FirstOrDefault(f => f.Through == fight.Through) ?? fight,
-            Kills = kills,
-            Died = everyonesKills.Within(cut, whole: range is null).Deaths,
-            Clock = clock,
-            DamageRange = cut,
-            HealRange = healCut,
-            HealElapsed = healElapsed,
-            Timeline = timeline,
-            HealTimeline = healTimeline,
-            TimelineKills = wholeKills,
-            HealKills = wholeKills.Within(healCut, whole: healRange is null),
-        };
+        healsAt = at;
+        return healsKeptFigures = new HealFigures(healShown, healing, overcure, groups, byHealer,
+            Targets.Pickable(healTargetTotals.Keys).Select(n => new TargetTotal(n, healTargetTotals[n])).ToList(),
+            healTargetTotals.Values.Sum(),
+            Targets.Pickable(bySpell.Keys).Select(n => new TargetTotal(n, bySpell[n])).ToList(),
+            bySpell.Values.Sum(), healWhole, healTimeline);
     }
 
     // ------------------------------------------------------- kills, kept
@@ -849,13 +888,21 @@ public sealed class Tracker
 
     /// <summary>The kills and deaths (<see cref="Kills.Count"/>) of the
     /// characters isolated, and of everyone, worked out again only when
-    /// something they depend on has moved: new lines, the session, a name's
-    /// kind, the characters isolated or the skillchain switch.</summary>
+    /// something they depend on has moved: a death line, the session, a
+    /// name's kind, the characters isolated or the skillchain switch. A
+    /// fight is made of the rows before its death line, which are all read
+    /// by the time it is, so a row after the last death line moves nothing,
+    /// unless one of the party who died has done nothing since: what they
+    /// do next ends their death (<see cref="PartyDeath.Next"/>), and every
+    /// new line is then a reason to count again. One who acted outside the
+    /// session (in a pause) has done something, and waits for nothing.</summary>
     (KillTotals Theirs, KillTotals Everyone) KillsNow(IReadOnlySet<string>? characters, bool skillchains)
     {
         var r = Reader;
-        var at = (Now(skillchains), r.Events.Count, r.Deaths.Count, r.Heals.Count, r.Support.Count, r.Enfeebles.Count,
-                  characters is null ? "" : string.Join('\n', characters.Order(StringComparer.Ordinal)));
+        bool waiting = killsAt is null || everyoneKept.Deaths.Any(d => !d.Acted);
+        var at = waiting
+            ? (Now(skillchains), r.Events.Count, r.Deaths.Count, r.Heals.Count, r.Support.Count, r.Enfeebles.Count, KeyOf(characters))
+            : (Now(skillchains), -1, r.Deaths.Count, -1, -1, -1, KeyOf(characters));
         if (killsAt != at)
         {
             killsAt = at;
@@ -872,7 +919,8 @@ public sealed class Tracker
 
     /// <summary>The delay samples (<see cref="Delays.Count"/>), worked out
     /// again only when something they depend on has moved: new lines, the
-    /// session or a name's kind. No switch of the viewer's moves them.</summary>
+    /// session or a name's kind. No switch of the viewer's moves them. What
+    /// they are paired from is kept as the lines come (<see cref="Delays.Scan"/>).</summary>
     DelayTotals DelaysNow()
     {
         var r = Reader;
@@ -880,19 +928,21 @@ public sealed class Tracker
         if (delaysAt != at)
         {
             delaysAt = at;
-            delaysKept = Delays.Count(r, Session);
+            delaysKept = delayScan.Count(r, Session);
         }
         return delaysKept;
     }
+
+    readonly Delays.Scan delayScan = new();
 
     // ------------------------------------------------- kept between counts
 
     /// <summary>Everything a row's place in the session depends on but the
     /// row: while this stays the same, a row read once is read for good.</summary>
-    readonly record struct Scope(EventReader Reader, Session Session, double? Started, int Spans, double? Paused,
+    readonly record struct Scope(EventReader Reader, int Cleared, Session Session, double? Started, int Spans, double? Paused,
                                  double? Ended, int Roster, bool Skillchains);
 
-    Scope Now(bool skillchains) => new(Reader, Session, Session.StartedAt, Session.Spans.Count, Session.PausedAt,
+    Scope Now(bool skillchains) => new(Reader, Reader.Cleared, Session, Session.StartedAt, Session.Spans.Count, Session.PausedAt,
                                        Session.EndedAt, Reader.Roster.Version, skillchains);
 
     Scope? rowsScope, healsScope;
@@ -908,6 +958,33 @@ public sealed class Tracker
         public Scope? Scope;
         public readonly List<CombatEvent> Rows = [];
         public int Read;
+        /// <summary>Their totals as last counted, and what they were
+        /// counted over: the rows kept, the casters isolated, the range.</summary>
+        public (Scope? Scope, int Rows, string Who, bool Whole, ClockRange? Cut)? TotalsAt;
+        public SupportTotals Totals = SupportTotals.None;
+    }
+
+    /// <summary>The casters isolated, or the characters, as one string a
+    /// key can hold: the same set gives the same string in any order.</summary>
+    static string KeyOf(IReadOnlySet<string>? names) =>
+        names is null ? "" : string.Join('\n', names.Order(StringComparer.Ordinal));
+
+    /// <summary>The support rows' or the enfeebles' totals
+    /// (<see cref="Zerg.Core.Support.Totals"/>) of the casters isolated over
+    /// the range, worked out again only when a row has come in, the session
+    /// has changed, or either switch has: between two of those they are
+    /// the same, and a snapshot can hold the same (they never change).</summary>
+    SupportTotals SupportNow(Kept kept, IReadOnlySet<string>? who, ClockRange? range, ClockRange? cut)
+    {
+        var rows = SupportScoped(kept);
+        var at = (kept.Scope, rows.Count, KeyOf(who), range is null, cut);
+        if (kept.TotalsAt != at)
+        {
+            kept.TotalsAt = at;
+            kept.Totals = Zerg.Core.Support.Totals(Zerg.Core.Support.Filter(
+                range is null ? rows : ClockRange.Within(rows, cut), new FilterOptions { Characters = who }));
+        }
+        return kept.Totals;
     }
 
     readonly Kept supportKept = new(r => r.Support);

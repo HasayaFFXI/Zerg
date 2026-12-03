@@ -215,6 +215,24 @@ public class CompareCatchUpTests
     }
 
     [Fact]
+    public void The_shorter_run_s_rate_lane_ends_on_its_own_clock_not_the_next_sample_s()
+    {
+        // A ends 52.4 s after its first hit; B runs on for 2,000 s, so the
+        // chart's samples are seconds apart and none falls on A's end.
+        var a = Run(62.4, Lines.Hit(10, "Hasaya", 100), Lines.Hit(14, "Hasaya", 100), Lines.Hit(25, "Hasaya", 100));
+        var b = Run(2010, Lines.Hit(10, "Hasaya", 100), Lines.Hit(2000, "Hasaya", 100));
+        var s = Sheet(a, b);
+        var p = s.DamagePace;
+        Assert.True(p.Step > 1000);
+        Assert.DoesNotContain(52400.0, p.Times);
+
+        var dps = Compare.Lane(s.A, PlotStat.Of("dps", false)!, 0, p, healing: false);
+        Assert.Equal(300 / 52.4, dps.Where(double.IsFinite).Last(), 6);
+        var total = Compare.Lane(s.A, PlotStat.Total, 0, p, healing: false);
+        Assert.Equal(300, total.Where(double.IsFinite).Last());
+    }
+
+    [Fact]
     public void A_healing_lane_is_drawn_from_the_heals_the_chart_is()
     {
         var a = Run(60, Lines.Hit(10, "Hasaya", 100), Lines.Heal(12, "Mage", 300), Lines.Heal(20, "Mage", 500));

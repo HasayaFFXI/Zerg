@@ -27,16 +27,30 @@ public sealed partial class MainViewModel
     Session? rangedOf;
 
     /// <summary>A range dragged across either Timeline: counted as the drag
-    /// goes, as a replay's range is (a count at most every
-    /// <see cref="CountGap"/>), and at once when it is let go.</summary>
+    /// goes, as a replay's range is (paced by <see cref="DragGap"/>), and at
+    /// once when it is let go.</summary>
     [RelayCommand]
     void PickRange(RangePick? pick)
     {
         if (pick == null || (!pick.Settled && pick.Range == TimelineRange)) return;
+        moving = pick.Settled ? null : pick.Range;
         TimelineRange = pick.Range;
         if (pick.Settled) Log.Write($"range {pick.Range.Text}");
-        RecountSoon(now: pick.Settled);
+        RecountSoon(now: pick.Settled, dragged: true);
     }
+
+    /// <summary>The range handed on by a drag still under way; null once it
+    /// is let go, or once anything else sets the range.</summary>
+    ClockRange? moving;
+
+    /// <summary>
+    /// A drag is moving the range: the Timelines stand as they are. Their
+    /// lines are the whole session's whatever the range, and the chart keeps
+    /// the view the drag began in, drawing the range itself; making them
+    /// again at each step was a fifth of it. Made once the range is let go,
+    /// zoomed into it. A count from new lines meanwhile leaves them too.
+    /// </summary>
+    bool RangeMoving => moving != null && moving == TimelineRange;
 
     /// <summary>Reset range, or a click outside it: both sections count the whole session again.</summary>
     [RelayCommand]
