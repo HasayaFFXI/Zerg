@@ -50,13 +50,6 @@ A hot key (Ctrl+Alt+Z by default, changeable in Settings) makes them
 click-through, so mouse input passes to the game.
 
 ![The Overview panel over the game, listing each character's DPS, damage, share, accuracy, critical hit rate, delay and weaponskill figures](assets/screenshots/overlay.jpg)
-
-![The Actions panel over the game, one character opened to their weaponskills and attacks, its hits, damage, average, max and share counting up as the fight goes on](assets/screenshots/actions-panel.gif)
-
-![The Battle Log panel over the game, each new kill and death arriving at the top with its kill time, damage and DPS, and the kill and death totals counting up](assets/screenshots/battle-log-panel.gif)
-
-![The Healing by character panel over the game, each caster's healing, share, HPS, casts, average, MP spent, HP per MP, overcure, overcure percentage and pet healing counting up](assets/screenshots/healing-panel.gif)
-
 ### Session overview
 
 ![Zerg 2.0 showing a saved three-hour Dynamis session: the band with elapsed time, total damage, Party DPS, kills and deaths, top DPS and biggest hit; the Timeline plotting running total and accuracy per character with kill and death marks; the Battle Log; the Overview table; one character's actions; the Filters pane; and a weaponskill's drill-down](assets/screenshots/damage-window.png)

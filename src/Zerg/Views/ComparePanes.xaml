@@ -31,10 +31,14 @@
     <sys:String x:Key="HealerColumns">190*120,86*60,128*104,118*100,118*96,108*90,112*96,128*104,104*90,128*104,118*100,118*96,90*72</sys:String>
     <!-- Each table drops what Compare added to it first (Sheds), then what it dropped before (ShedsLate). -->
     <sys:String x:Key="HealerLess">190*120,86*60,128*104,118*100,118*96,108*90,112*96,128*104,104*90,128*104,118*100,0,90*72</sys:String>
-    <sys:String x:Key="ActionColumns">250*140,96*80,96*76,112*96,128*104,116*96,116*96,100*84,160*120,70*56,28</sys:String>
-    <sys:String x:Key="ActionLess">250*140,96*80,0,112*96,128*104,116*96,0,100*84,0,70*56,28</sys:String>
-    <sys:String x:Key="HealColumns">236*140,104*80,128*104,116*96,116*96,100*84,70*56,128*104,104*90,110*96,128*104,118*100,28</sys:String>
-    <sys:String x:Key="HealLess">236*140,104*80,128*104,116*96,0,100*84,70*56,128*104,104*90,110*96,128*104,118*100,28</sys:String>
+    <!-- A compared cell needs 62 besides its figure (the change's 48, 4
+         between, a cell's 10 of padding), so each least holds a figure:
+         Hits 1,234, Misses 123, Acc 100.0%, Damage 437,959 (SemiBold),
+         Avg, Min and Max 12,345; Casts 123, Healing 437,959, Max 1,234. -->
+    <sys:String x:Key="ActionColumns">250*140,96*92,96*84,112*102,128*108,116*100,116*100,100*100,160*120,70*56,28</sys:String>
+    <sys:String x:Key="ActionLess">250*140,96*92,0,112*102,128*108,116*100,0,100*100,0,70*56,28</sys:String>
+    <sys:String x:Key="HealColumns">236*140,104*84,128*108,116*96,116*96,100*92,70*56,128*104,104*90,110*96,128*104,118*100,28</sys:String>
+    <sys:String x:Key="HealLess">236*140,104*84,128*108,116*96,0,100*92,70*56,128*104,104*90,110*96,128*104,118*100,28</sys:String>
     <!-- Deltas: the name, the bar, A's total, B's total (an action's
          average), the change, an action's uses. Previous goes first, then
          Uses. -->
