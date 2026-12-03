@@ -130,20 +130,39 @@ public sealed record Snapshot(IReadOnlyList<CombatEvent> Events, Aggregate Total
     public double Whole { get; init; }
 
     /// <summary>
-    /// An amount of damage per second of the session clock, or null while
-    /// targets are isolated: there is no rate to give then. The clock is the
-    /// session's. It ran while the party fought everything else, so damage
-    /// to one target over it is no DPS anybody dealt, and the event file
-    /// does not say how long a target was fought. Null too for damage over
-    /// a clock that never ran (<see cref="Counting.PerSecond"/>).
+    /// An amount of damage per second of <paramref name="seconds"/> (the
+    /// session's clock, or a range's), or null while targets are isolated by
+    /// name: there is no rate to give then. The session's clock ran while
+    /// the party fought everything else, so damage to one target over it is
+    /// no DPS anybody dealt, and a name fought in several pulls has no clock
+    /// of its own. One fight isolated alone has one: its kill time
+    /// (<see cref="FightClock"/>), the Battle Log's DPS; under a range of
+    /// another span, the range's. Null too for damage over a clock that
+    /// never ran (<see cref="Counting.PerSecond"/>).
     /// </summary>
     public double? Rate(double total, double seconds) =>
-        Isolated.Count > 0 || IsolatedFight != null ? null : Counting.PerSecond(total, seconds);
+        Isolated.Count > 0 ? null
+        : IsolatedFight == null ? Counting.PerSecond(total, seconds)
+        : FightClock is double ms ? Counting.PerSecond(total, ms / 1000)
+        : DamageRange != null && !FightSpan ? Counting.PerSecond(total, seconds)
+        : null;
+
+    /// <summary>A rate is given: nothing isolated by name (<see cref="Rate"/>).</summary>
+    public bool Rated => Rate(0, 1) != null;
 
     /// <summary>The one fight damage is isolated to, or null; beside the
-    /// targets isolated, if any. Its rate is no more a DPS anybody dealt
-    /// than a target's is.</summary>
+    /// targets isolated, if any. Alone, it has a rate of its own
+    /// (<see cref="Rate"/>).</summary>
     public Fight? IsolatedFight { get; init; }
+
+    /// <summary>The isolated fight's kill time, in milliseconds, while it is
+    /// isolated alone with no range or its own span as the range: the clock
+    /// its DPS is over. Null otherwise.</summary>
+    public double? FightClock { get; init; }
+
+    /// <summary>The range is the isolated fight's own span (or none is
+    /// picked), so a rate is over its kill time or not at all.</summary>
+    internal bool FightSpan { get; init; }
 
     /// <summary>Where a rate to date on the damage Timeline is measured
     /// from, on the session clock: the first hit at the targets or fight
@@ -774,6 +793,10 @@ public sealed class Tracker
         if (who != null)
             foreach (var a in totals.Actors) a.Delay = delays.Mean(a.Name, only, onlyTypes, fight);
 
+        // One fight isolated alone, over its own span or the whole session:
+        // its DPS is over its kill time, as the Battle Log's is.
+        bool ownClock = fight != null && only == null && (range is null || range == fight.Span);
+
         return new Snapshot(shown, totals, elapsed, latched)
         {
             Characters = byCharacter.Actors,
@@ -803,6 +826,8 @@ public sealed class Tracker
             IsolatedFight = fight is null ? null : kills.Fights.FirstOrDefault(f => f.Through == fight.Through) ?? fight,
             // Over the whole session, as the Timeline is, whatever the range.
             RateZero = Counting.FirstHit(session, only, fight),
+            FightClock = ownClock ? fight!.Length : null,
+            FightSpan = ownClock,
             Kills = kills,
             Died = everyonesKills.Within(cut, whole: range is null).Deaths,
             Clock = clock,

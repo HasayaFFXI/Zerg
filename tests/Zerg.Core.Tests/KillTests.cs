@@ -281,7 +281,7 @@ public class KillTests
     }
 
     [Fact]
-    public void One_fight_isolated_counts_its_rows_alone_and_gives_no_rate()
+    public void One_fight_isolated_counts_its_rows_alone_and_its_rate_is_over_its_kill_time()
     {
         var t = Armed();
         t.Feed([
@@ -296,7 +296,19 @@ public class KillTests
         var c = t.Count(Nobody, true, 1_030_000, fight: second);
 
         Assert.Equal(400, c.Totals.Total);
-        Assert.Null(c.Rate(400, 30));
+        // Its first damage to its death line is ten seconds, whatever clock
+        // is handed in: the Battle Log's DPS.
+        Assert.Equal(10_000, c.FightClock);
+        Assert.Equal(40, c.Rate(400, 30));
+        Assert.Equal(second.Dps, c.Rate(c.Totals.Total, 30));
+        Assert.True(c.Rated);
+        // Over its own span as the range, the same.
+        var spanned = t.Count(Nobody, true, 1_030_000, fight: second, range: second.Span);
+        Assert.Equal(40, spanned.Rate(400, 30));
+        // Under a range of another span, the range's clock.
+        var other = t.Count(Nobody, true, 1_030_000, fight: second, range: new ClockRange(0, 30_000));
+        Assert.Null(other.FightClock);
+        Assert.Equal(400 / 30.0, other.Rate(400, 30)!.Value, 9);
         Assert.Equal(second, Assert.Single(c.Killed));
         Assert.Null(c.KillRate(30));
         Assert.Equal(["Tiger"], c.Scope);
@@ -322,8 +334,12 @@ public class KillTests
         Assert.Equal(2, c.Killed.Count);
         Assert.Equal(["Crab", "Tiger"], c.Scope);
         Assert.Equal((" (1)", " [002]"), (c.Tag("Crab"), c.Tag("Tiger")));
-        // Kills an hour stand again: a name is isolated.
+        // Kills an hour stand again: a name is isolated. And a name has no
+        // clock of its own, so no DPS.
         Assert.Equal(2 / (30 / 3600.0), c.KillRate(30)!.Value, 9);
+        Assert.Null(c.Rate(1100, 30));
+        Assert.False(c.Rated);
+        Assert.Null(c.FightClock);
     }
 
     [Fact]

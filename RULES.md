@@ -463,8 +463,8 @@ The Target button counts only the damage dealt to the targets picked
   with the kills in brackets. One of them is one fight (below).
 - **One fight can be isolated too**, from the Battle Log: the rows of
   that one life of that one monster (`Fight.Holds`), "Damage to Tiger
-  [00B]". It takes the same rates away, and picks the fight's span as
-  the Timelines' range (see "A range on the Timeline"). Beside picked targets it adds to
+  [00B]". Alone, it has a DPS of its own (below), and picks the fight's
+  span as the Timelines' range (see "A range on the Timeline"). Beside picked targets it adds to
   them: a row of either counts, so Mandragora and one Tiger fight are
   "Damage to 2 targets", every Mandragora and that one Tiger.
 - **Several can be picked**, and the list they are picked from is largest
@@ -547,13 +547,23 @@ The Target button counts only the damage dealt to the targets picked
 - **Asked of the row, before its use is folded.** An area attack that reached
   an isolated target and two others is one use that dealt what it dealt to
   that one: one hit, that damage, that target's name.
-- **No rate is given while a target is isolated** (`Snapshot.Rate`). The
-  clock is the session's. It ran while the party fought everything else, so
-  damage to one target over it is no DPS anybody dealt, and the event file
-  does not say how long a target was fought. A dash, not a number that reads
-  low: Party DPS and its "running" mark, DPS in every row of the
-  per-character table and on its Party line; in Compare, the Party DPS
-  figure and its change, and DPS and its change in every row.
+- **No rate is given while a target is isolated by name** (`Snapshot.Rate`).
+  The clock is the session's. It ran while the party fought everything
+  else, so damage to one target over it is no DPS anybody dealt, and a
+  name fought in several pulls has no one clock of its own. A dash, not a
+  number that reads low: Party DPS and its "running" mark, DPS in every
+  row of the per-character table and on its Party line; in Compare, the
+  Party DPS figure and its change, and DPS and its change in every row.
+- **One fight isolated alone has a DPS: over its kill time**
+  (`Snapshot.FightClock`, `Fight.Length`), the party's first damage to it
+  to its death line, the clock the Battle Log's DPS is over. So the Party
+  line reads the Battle Log's figure for the fight, and each character's
+  row their damage to it over the same time. The band's note says so
+  ("over its kill time, 0:02.3"). Over its own span as the range (as
+  pressing it picks), or no range, that is the clock; under a range of
+  another span, the range's, as any range is its own clock. The "running"
+  mark stays away: it is over the session's clock. Beside a name isolated
+  too there is no clock again, and a dash.
 - **Kills an hour are the one rate that stays** (`Snapshot.KillRate`): of
   the targets isolated, over the session clock. A kill is a moment, not an
   amount spread over the fight, so how many fell in an hour of the session
@@ -1231,12 +1241,13 @@ total alone, as it always was.
   row when nothing landed). One fight isolated is that monster's first
   hit, a name the first hit at the first monster of that name. Over the
   session's clock a fight late in it read as a slow climb, its damage
-  over minutes it was not fought: no rate anybody dealt, the reason the
-  tables give none ("Isolating targets"). From the first hit the line is
-  that fight's, high early and settling. Nothing is drawn before it. The
-  tables still give a dash: a name fought in several pulls has no one
-  clock, and this is a line read over time, not a figure. A rate over a
-  window keeps its window.
+  over minutes it was not fought: no rate anybody dealt
+  ("Isolating targets"). From the first hit the line is that fight's,
+  high early and settling. Nothing is drawn before it. For a name the
+  tables still give a dash: one fought in several pulls has no one clock,
+  and this is a line read over time, not a figure. One fight's line ends
+  near its table's DPS, over its kill time, short of the death line's
+  second. A rate over a window keeps its window.
 - **A ratio is drawn from its first event**, to date or over a window:
   Accuracy from the first swing, 100% or 0% as it may be, settling as
   swings come. A fight of a few seconds may not see eight swings a

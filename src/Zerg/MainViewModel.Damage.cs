@@ -103,7 +103,9 @@ public sealed partial class MainViewModel
         totalShare = any && c.Whole > 0
             ? Format.Num(c.Totals.Total / c.Whole * 100, 1) + "% of " + Format.Int(c.Whole) + Dot
             : "";
-        DpsTip = isolated ? Targets.NoRate("session’s") : null;
+        DpsTip = !c.Rated ? Targets.NoRate("session’s")
+            : c.FightClock is double ms ? "Over the fight’s kill time, " + Format.Elapsed(ms, tenths: true) + ", as the Battle Log gives it"
+            : null;
     }
 
     void DrawTiles(Snapshot c)
@@ -112,7 +114,9 @@ public sealed partial class MainViewModel
         int n = agg.Actors.Count;
         bool isolated = c.Scope.Count > 0;
         TotalText = Format.Int(agg.Total);
-        DpsNote = isolated ? "no rate for a target" : n > 0 ? n + " dealt damage" : None;
+        DpsNote = !c.Rated ? "no rate for a target"
+            : c.FightClock is double ms ? "over its kill time, " + Format.Elapsed(ms, tenths: true)
+            : n > 0 ? n + " dealt damage" : None;
 
         // Nothing before the clock starts. The rows are the ones the
         // cumulative chart is drawn from, so the bars add up to its lines.
