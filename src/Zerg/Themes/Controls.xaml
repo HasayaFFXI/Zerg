@@ -71,11 +71,46 @@
     </Border>
   </ControlTemplate>
 
+  <!-- Every button that has a colour: a wash of it, an edge of it, and its
+       word in it, all from the button's Foreground, so one rule draws them
+       all (Start, Pause, Reset range, Open, Export range, and the picked
+       side of Damage | Healing, whose segment does the same in its own
+       template). The wash is 16% (26% under the pointer, 10% pressed), the
+       edge 70%, over TintBaseBrush. Disabled, it is drawn as a plain
+       button is. -->
+  <ControlTemplate x:Key="TintFace" TargetType="ButtonBase">
+    <Grid SnapsToDevicePixels="True">
+      <Border x:Name="Base" Background="{DynamicResource TintBaseBrush}" CornerRadius="{DynamicResource ControlRadius}"/>
+      <Border x:Name="Wash" Background="{TemplateBinding Foreground}" Opacity="0.16"
+              CornerRadius="{DynamicResource ControlRadius}"/>
+      <Border x:Name="Edge" BorderBrush="{TemplateBinding Foreground}" BorderThickness="{TemplateBinding BorderThickness}"
+              Opacity="0.7" CornerRadius="{DynamicResource ControlRadius}"/>
+      <ContentPresenter Margin="{TemplateBinding Padding}"
+                        HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Wash" Property="Opacity" Value="0.26"/>
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="Wash" Property="Opacity" Value="0.10"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Base" Property="Background" Value="{DynamicResource Bg2Brush}"/>
+        <Setter TargetName="Wash" Property="Opacity" Value="0"/>
+        <Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+        <Setter TargetName="Edge" Property="Opacity" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text4Brush}"/>
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
   <!-- The plain button: Export, Browse, Done. -->
   <Style x:Key="ZButton" TargetType="ButtonBase">
     <Setter Property="Height" Value="26"/>
     <Setter Property="Padding" Value="12,0"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{DynamicResource BodySize}"/>
     <Setter Property="Background" Value="{DynamicResource Bg3Brush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Line2Brush}"/>
     <Setter Property="BorderThickness" Value="1"/>
@@ -124,25 +159,17 @@
     </Style.Triggers>
   </Style>
 
-  <!-- The one to press: one per place at most. The sheet draws it at rest
-       only; under the pointer and pressed it dims, as the session pair does. -->
-  <Style x:Key="FilledButton" TargetType="ButtonBase" BasedOn="{StaticResource ZButton}">
-    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+  <!-- Something in force, pressed to let it go (Reset range): tinted in
+       the accent, so it is seen beside the ghost buttons around it. -->
+  <Style x:Key="AccentButton" TargetType="ButtonBase" BasedOn="{StaticResource ZButton}">
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+    <Setter Property="Template" Value="{StaticResource TintFace}"/>
+  </Style>
+
+  <!-- The one to press: one per place at most (Export range). Tinted
+       in the accent as every coloured button is, its word SemiBold. -->
+  <Style x:Key="FilledButton" TargetType="ButtonBase" BasedOn="{StaticResource AccentButton}">
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Opacity" Value="0.88"/>
-      </Trigger>
-      <Trigger Property="IsPressed" Value="True">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Opacity" Value="0.72"/>
-      </Trigger>
-    </Style.Triggers>
   </Style>
 
   <!-- A glyph alone, 26 square: its content is a code point of the icon
@@ -203,7 +230,7 @@
     <Setter Property="Padding" Value="6,0"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-    <Setter Property="FontSize" Value="10"/>
+    <Setter Property="FontSize" Value="{DynamicResource CaptionSize}"/>
     <Setter Property="FontWeight" Value="Normal"/>
     <Setter Property="Foreground" Value="{DynamicResource Text2Brush}"/>
     <Setter Property="Background" Value="{DynamicResource Bg1Brush}"/>
@@ -236,7 +263,7 @@
   <Style x:Key="TickToggle" TargetType="ToggleButton">
     <Setter Property="Height" Value="24"/>
     <Setter Property="Padding" Value="7,0,8,0"/>
-    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="FontSize" Value="{DynamicResource SmallSize}"/>
     <Setter Property="FontWeight" Value="Normal"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Line2Brush}"/>
@@ -301,6 +328,50 @@
     </Style.Triggers>
   </Style>
 
+  <!-- A row's tick box alone, as the toggle above draws its box: empty, an
+       accent box with a tick, or (IsChecked null) an accent box with a dash
+       for part of what is under a heading. Transparent room round it, so it
+       is easy to hit. It acts on IsChecked, as the toggle does. -->
+  <Style x:Key="RowTick" TargetType="ToggleButton">
+    <Setter Property="Width" Value="20"/>
+    <Setter Property="Height" Value="20"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ZFocus}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Grid Background="{TemplateBinding Background}">
+            <Grid Width="12" Height="12">
+              <Border x:Name="Box" CornerRadius="2.5" BorderThickness="1" BorderBrush="{DynamicResource Text3Brush}"/>
+              <Border x:Name="Fill" CornerRadius="2.5" Background="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
+              <Path x:Name="Tick" Data="M2.6,6.2 l2.6,2.6 l4.6,-5" StrokeThickness="1.6" StrokeLineJoin="Round"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"
+                    Stroke="{DynamicResource OnAccentBrush}"/>
+              <Rectangle x:Name="Dash" Width="6" Height="1.6" Fill="{DynamicResource OnAccentBrush}" Visibility="Collapsed"/>
+            </Grid>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Text1Brush}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Box" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="Fill" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="{x:Null}">
+              <Setter TargetName="Box" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="Fill" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Dash" Property="Visibility" Value="Visible"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- =========================================================== segments
        One choice of a few. The frame is the row's, not a segment's: wrap a
        row of segments in a Border of this style, and the picked one is a
@@ -319,7 +390,7 @@
   <Style x:Key="ZSegment" TargetType="RadioButton">
     <Setter Property="Height" Value="20"/>
     <Setter Property="Padding" Value="9,0"/>
-    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="FontSize" Value="{DynamicResource SmallSize}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Foreground" Value="{DynamicResource Text2Brush}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -348,6 +419,62 @@
       </Trigger>
     </Style.Triggers>
   </Style>
+  <!-- The command bar's Damage | Healing: which side of the parse is on
+       screen, a main choice rather than a pane's option, so it stands as
+       tall as Start and Pause and its words are the body's size. Each
+       segment is as wide as the other, and wider than either word picked
+       (SemiBold "Damage" is 72), so picking one moves nothing after it. -->
+  <Style x:Key="MainSegmentGroup" TargetType="Border" BasedOn="{StaticResource SegmentGroup}">
+    <Setter Property="Height" Value="26"/>
+  </Style>
+  <Style x:Key="MainSegment" TargetType="RadioButton" BasedOn="{StaticResource ZSegment}">
+    <Setter Property="Height" Value="22"/>
+    <Setter Property="MinWidth" Value="76"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="FontSize" Value="{DynamicResource BodySize}"/>
+    <!-- Picked, it is tinted as TintFace tints a button, in the colour its
+         side's style gives (DamageSegment, HealingSegment). -->
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid SnapsToDevicePixels="True" Background="Transparent">
+            <Border x:Name="Wash" Background="{TemplateBinding Foreground}" Opacity="0.16"
+                    CornerRadius="{DynamicResource ChipRadius}" Visibility="Collapsed"/>
+            <Border x:Name="Edge" BorderBrush="{TemplateBinding Foreground}" BorderThickness="1" Opacity="0.7"
+                    CornerRadius="{DynamicResource ChipRadius}" Visibility="Collapsed"/>
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Wash" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Edge" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsChecked" Value="True"/>
+                <Condition Property="IsMouseOver" Value="True"/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Wash" Property="Opacity" Value="0.26"/>
+            </MultiTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="DamageSegment" TargetType="RadioButton" BasedOn="{StaticResource MainSegment}">
+    <Style.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource DamageBrush}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="HealingSegment" TargetType="RadioButton" BasedOn="{StaticResource MainSegment}">
+    <Style.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource HealingBrush}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
 
   <!-- ========================================================== title bar
        The main window's own bar (MainWindow.xaml): the sections as tabs, and
@@ -370,7 +497,7 @@
        The tab is as tall as the bar and 12 units wider than its label on
        either side, all of which can be pressed; two labels are 24 apart. -->
   <Style x:Key="SectionTab" TargetType="RadioButton">
-    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FontSize" Value="{DynamicResource BodySize}"/>
     <Setter Property="Padding" Value="12,0"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Foreground" Value="{DynamicResource Text2Brush}"/>
@@ -471,7 +598,7 @@
        Words to press, in a line of small print: "Dock all" on the status
        line. No face and no edge; brighter and underlined under the pointer. -->
   <Style x:Key="LinkButton" TargetType="Button">
-    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontSize" Value="{DynamicResource SmallSize}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
     <Setter Property="Cursor" Value="Hand"/>
@@ -739,7 +866,7 @@
     <Setter Property="MaxWidth" Value="340"/>
     <Setter Property="Padding" Value="10,6,10,7"/>
     <Setter Property="FontFamily" Value="{DynamicResource TextFont}"/>
-    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="FontSize" Value="{DynamicResource SmallSize}"/>
     <Setter Property="FontWeight" Value="Normal"/>
     <Setter Property="FontStyle" Value="Normal"/>
     <Setter Property="TextBlock.TextAlignment" Value="Left"/>
@@ -782,7 +909,7 @@
     <Setter Property="Height" Value="28"/>
     <Setter Property="Padding" Value="7,0"/>
     <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="FontSize" Value="{DynamicResource SmallSize}"/>
     <Setter Property="Foreground" Value="{DynamicResource Text1Brush}"/>
     <Setter Property="Background" Value="{DynamicResource Bg0Brush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Line2Brush}"/>
@@ -868,7 +995,7 @@
         <ControlTemplate TargetType="Expander">
           <DockPanel>
             <ToggleButton x:Name="HeaderSite" DockPanel.Dock="Top" Style="{StaticResource ZExpanderHeader}"
-                          FontSize="12" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}"
+                          FontSize="{DynamicResource BodySize}" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}"
                           Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
                           AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
                           IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
@@ -996,7 +1123,7 @@
         <ControlTemplate TargetType="MenuItem">
           <Grid SnapsToDevicePixels="True">
             <Border x:Name="Slab" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource ControlRadius}"/>
-            <Grid>
+            <Grid x:Name="Line">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32"/>
                 <ColumnDefinition Width="*"/>
@@ -1022,12 +1149,12 @@
                    HorizontalOffset="-12" VerticalOffset="-10" PopupAnimation="None"
                    IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
               <Grid Margin="14,6,14,26" Grid.IsSharedSizeScope="True">
-                <Border Background="{DynamicResource Bg2Brush}" CornerRadius="{DynamicResource WindowRadius}">
+                <Border Background="{DynamicResource MenuBrush}" CornerRadius="{DynamicResource WindowRadius}">
                   <Border.Effect>
                     <DropShadowEffect Color="Black" Opacity="0.6" BlurRadius="22" ShadowDepth="8" Direction="270"/>
                   </Border.Effect>
                 </Border>
-                <Border Background="{DynamicResource Bg2Brush}" BorderBrush="{DynamicResource Line3Brush}"
+                <Border Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource Line3Brush}"
                         BorderThickness="1" CornerRadius="{DynamicResource WindowRadius}" Padding="3" MinWidth="160">
                   <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
                 </Border>
@@ -1041,6 +1168,17 @@
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
               <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+            <!-- A group's line in a Columns menu while only some of its
+                 columns are shown: a dash where the tick goes. -->
+            <Trigger Property="v:ColumnsMenu.Partial" Value="True">
+              <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Tick" Property="Text" Value="&#xE738;"/>
+              <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+            <!-- A column under its group's line, a step in. -->
+            <Trigger Property="v:ColumnsMenu.Indent" Value="True">
+              <Setter TargetName="Line" Property="Margin" Value="16,0,0,0"/>
             </Trigger>
             <Trigger Property="InputGestureText" Value="">
               <Setter TargetName="Keys" Property="Visibility" Value="Collapsed"/>
@@ -1069,11 +1207,11 @@
     <Setter Property="MinWidth" Value="208"/>
     <Setter Property="Padding" Value="3"/>
     <Setter Property="FontFamily" Value="{DynamicResource TextFont}"/>
-    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FontSize" Value="{DynamicResource BodySize}"/>
     <Setter Property="FontWeight" Value="Normal"/>
     <Setter Property="FontStyle" Value="Normal"/>
     <Setter Property="Foreground" Value="{DynamicResource Text1Brush}"/>
-    <Setter Property="Background" Value="{DynamicResource Bg2Brush}"/>
+    <Setter Property="Background" Value="{DynamicResource MenuBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Line3Brush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Grid.IsSharedSizeScope" Value="True"/>
@@ -1200,13 +1338,13 @@
        points down, the tools go, and what the pane holds is collapsed.
        Folded where it stands alone in its column, it is a rail (below).
 
-       Tall (IsTall: a drill-down while it is open), the heading is 44
-       units: the title larger, the note on a line of its own under it
-       with a swatch before it, the grip beside the title, and an accent
-       edge down the heading's left. The title and the note are the same
-       two text blocks either way, moved by the trigger, so nothing is
-       said twice to a script that reads what is hidden too. A folded
-       pane, and a pane in a floating panel, is never tall.
+       Every heading is one line, in one order: grip, title, note (a
+       short phrase, cut short first; its whole text is its tooltip where
+       the pane gives no Hint), the tools, the fold mark, Pop out, and
+       last an × where the pane has something to put away (CloseCommand:
+       a drill-down's action). A swatch goes before the note while
+       ShowsSwatch says (a drill-down open: whose action it is). Folded,
+       or in a floating panel, there is neither swatch nor ×.
 
        In a floating panel (v:Float.On) the heading goes, since the panel's
        bar names the card; the tools stay, on a line of their own at the
@@ -1229,11 +1367,9 @@
                   v:SplitPanel.Handle="True">
               <Rectangle x:Name="Under" Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource LineBrush}"
                          SnapsToDevicePixels="True"/>
-              <Rectangle x:Name="Edge" Width="2" HorizontalAlignment="Left" Fill="{DynamicResource AccentBrush}"
-                         SnapsToDevicePixels="True" Visibility="Collapsed"/>
               <!-- Left to right, and written in that order, which is the
                    order the Tab key goes through them: the grip, the title
-                   and the note, the tools, the fold mark, Pop out. -->
+                   and the note, the tools, the fold mark, Pop out, the ×. -->
               <Grid x:Name="Line" Margin="0,0,0,1">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto"/>
@@ -1241,10 +1377,10 @@
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <v:PaneGrip x:Name="Grip" Style="{StaticResource PaneGrip}" Margin="4,0,0,0" VerticalAlignment="Center"/>
-                <!-- The title and, after it on the same line, the note;
-                     in a tall heading the note goes under the title. -->
+                <!-- The title and, after it on the same line, the note. -->
                 <Grid x:Name="Words" Grid.Column="1" Margin="4,0,0,0">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -1280,20 +1416,22 @@
                 <Button x:Name="PopOut" Grid.Column="4" Style="{StaticResource IconButton}" Width="24" Height="22"
                         FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" Content="&#xE8A7;"
                         Command="{TemplateBinding PopOutCommand}"
-                        ToolTip="Float this card in a panel of its own, always on top, to lay over the game"
-                        AutomationProperties.Name="{Binding Title, RelativeSource={RelativeSource TemplatedParent}, StringFormat='Pop out {0}'}"/>
+                        ToolTip="Float this card in a panel of its own, always on top, to lay over the game"/>
+                <Button x:Name="Close" Grid.Column="5" Style="{StaticResource IconButton}" Width="24" Height="22"
+                        FontSize="10" Margin="0,0,6,0" VerticalAlignment="Center" Content="&#xE8BB;"
+                        Command="{TemplateBinding CloseCommand}" ToolTip="{TemplateBinding CloseTip}"
+                        AutomationProperties.Name="{TemplateBinding CloseName}"/>
               </Grid>
             </Grid>
             <ContentPresenter x:Name="Held" Grid.Row="1"/>
           </Grid>
           <ControlTemplate.Triggers>
-            <!-- A drill-down has no Pop out: the fold mark ends the heading.
-                 The button that is not there has no name either: a script
-                 reads the names of hidden things too, and "Pop out
-                 Drill-down" would be one. -->
+            <!-- A pane with nowhere to float has no Pop out: the fold mark
+                 ends the heading. The button that is not there has no name
+                 either (Views/Pane names it): a script reads the names of
+                 hidden things too. -->
             <Trigger Property="PopOutCommand" Value="{x:Null}">
               <Setter TargetName="PopOut" Property="Visibility" Value="Collapsed"/>
-              <Setter TargetName="PopOut" Property="AutomationProperties.Name" Value=""/>
               <Setter TargetName="Fold" Property="Margin" Value="0,0,9,0"/>
             </Trigger>
             <!-- Under the pointer the grip is brighter: this is the handle.
@@ -1309,37 +1447,37 @@
             <Trigger Property="Tools" Value="{x:Null}">
               <Setter TargetName="Tools" Property="Visibility" Value="Collapsed"/>
             </Trigger>
-            <!-- Tall: only while the pane is open, and never in a panel. -->
+            <!-- Nothing to put away: no ×. -->
+            <Trigger Property="CloseCommand" Value="{x:Null}">
+              <Setter TargetName="Close" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+            <!-- With no fuller text given, the note's tooltip is the note
+                 itself, for when it is cut short. -->
+            <Trigger Property="Hint" Value="{x:Null}">
+              <Setter TargetName="Note" Property="ToolTip" Value="{Binding Note, RelativeSource={RelativeSource TemplatedParent}}"/>
+            </Trigger>
+            <!-- The swatch: only while the pane is open, and never in a panel. -->
             <MultiTrigger>
               <MultiTrigger.Conditions>
-                <Condition Property="IsTall" Value="True"/>
+                <Condition Property="ShowsSwatch" Value="True"/>
                 <Condition Property="IsFolded" Value="False"/>
                 <Condition Property="v:SplitPanel.Folded" Value="False"/>
                 <Condition Property="v:Float.On" Value="False"/>
               </MultiTrigger.Conditions>
-              <Setter TargetName="Heading" Property="Height" Value="44"/>
-              <Setter TargetName="Edge" Property="Visibility" Value="Visible"/>
-              <Setter TargetName="Grip" Property="VerticalAlignment" Value="Top"/>
-              <Setter TargetName="Grip" Property="Margin" Value="6,6,0,0"/>
-              <Setter TargetName="Title" Property="FontSize" Value="14"/>
-              <Setter TargetName="Title" Property="Grid.ColumnSpan" Value="2"/>
-              <Setter TargetName="Title" Property="VerticalAlignment" Value="Bottom"/>
-              <Setter TargetName="NoteLine" Property="Grid.Row" Value="1"/>
-              <Setter TargetName="NoteLine" Property="Grid.Column" Value="0"/>
-              <Setter TargetName="NoteLine" Property="Grid.ColumnSpan" Value="2"/>
-              <Setter TargetName="NoteLine" Property="Margin" Value="0,0,0,4"/>
               <Setter TargetName="Swatch" Property="Visibility" Value="Visible"/>
             </MultiTrigger>
             <!-- Folded: by itself, or because what arranges it says so. -->
             <Trigger Property="IsFolded" Value="True">
               <Setter TargetName="Held" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="Tools" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="Close" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource Text2Brush}"/>
               <Setter TargetName="FoldMark" Property="Data" Value="M0.65,0.65 L4.15,4.15 L7.65,0.65"/>
             </Trigger>
             <Trigger Property="v:SplitPanel.Folded" Value="True">
               <Setter TargetName="Held" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="Tools" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="Close" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource Text2Brush}"/>
               <Setter TargetName="FoldMark" Property="Data" Value="M0.65,0.65 L4.15,4.15 L7.65,0.65"/>
             </Trigger>
@@ -1367,6 +1505,7 @@
               <Setter TargetName="Words" Property="Margin" Value="6,0,8,0"/>
               <Setter TargetName="NoteLine" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="PopOut" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="Close" Property="Visibility" Value="Collapsed"/>
             </Trigger>
             <Trigger Property="v:Float.On" Value="True">
               <Setter Property="Background" Value="Transparent"/>
@@ -1381,6 +1520,7 @@
               <Setter TargetName="Note" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="Fold" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="PopOut" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="Close" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="Tools" Property="Margin" Value="12,0,0,0"/>
               <Setter TargetName="Tools" Property="Visibility" Value="Visible"/>
               <Setter TargetName="Held" Property="Visibility" Value="Visible"/>

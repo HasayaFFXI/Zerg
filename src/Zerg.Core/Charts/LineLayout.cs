@@ -14,8 +14,39 @@ public interface ILineSeries
     bool Group { get; }
 }
 
+/// <summary>
+/// One lane of a Timeline: one stat in one unit, its lines against a value
+/// axis of its own, on the time axis every lane shares (RULES.md, "Plotting
+/// a stat over the Timeline").
+/// </summary>
+public interface ILineLane
+{
+    /// <summary>Its name over it, while more than one lane is shown.</summary>
+    string Title { get; }
+    IReadOnlyList<ILineSeries> Series { get; }
+    PlotUnit Unit { get; }
+    /// <summary>The value axis is fitted to the lines' spread (a ratio), not
+    /// run from zero (an amount).</summary>
+    bool Fit { get; }
+    /// <summary>A dot per value, no line between them (each one).</summary>
+    bool Dots { get; }
+}
+
+/// <summary>The lines of a chart with no lanes: one, untitled, of amounts.</summary>
+sealed record OneLane(IReadOnlyList<ILineSeries> Series) : ILineLane
+{
+    public string Title => "";
+    public PlotUnit Unit => PlotUnit.Amount;
+    public bool Fit => false;
+    public bool Dots => false;
+}
+
 /// <summary>The dot at a line's last sample.</summary>
-public sealed record EndMarker(int Series, double X, double Y);
+public sealed record EndMarker(int Series, double X, double Y)
+{
+    /// <summary>The lane the line is in.</summary>
+    public int Lane { get; init; }
+}
 
 /// <summary>
 /// The thin line from a marker to a label that was moved clear of its
@@ -43,7 +74,34 @@ public sealed record EndLabel(int Series, double X, double Y, string Text, bool 
     public bool Lead { get; init; }
     /// <summary>From the marker to the label, when the label is not level with it.</summary>
     public Elbow? Elbow { get; init; }
+    /// <summary>The lane the line is in.</summary>
+    public int Lane { get; init; }
 }
+
+/// <summary>One lane as laid out: its plot, its value axis and what is at its lines' ends.</summary>
+public sealed class LaneBox
+{
+    public int Index { get; init; }
+    public string Title { get; init; } = "";
+    /// <summary>The middle of the title's line; NaN while titles are not shown.</summary>
+    public double TitleY { get; init; } = double.NaN;
+    public Box Plot { get; init; }
+    public PlotUnit Unit { get; init; }
+    public bool Dots { get; init; }
+    /// <summary>The values at the plot's floor and top.</summary>
+    public double Bottom { get; init; }
+    public double Top { get; init; } = 1;
+    public List<AxisTick> YTicks { get; } = [];
+    /// <summary>The lane's floor, on a pixel centre.</summary>
+    public double Floor { get; init; }
+    /// <summary>The line drawn stronger than the pack; -1 for none.</summary>
+    public int Leader { get; set; } = -1;
+
+    public double Py(double v) => Plot.Y + Plot.H - (v - Bottom) / (Top - Bottom) * Plot.H;
+}
+
+/// <summary>One line of a hover card over several lanes: a name, a value in each lane (empty where it has none).</summary>
+public sealed record HoverLine(string Name, int Lane, int Series, IReadOnlyList<string> Values);
 
 /// <summary>What the crosshair reads at one grid time.</summary>
 public sealed class LineHover
@@ -55,29 +113,73 @@ public sealed class LineHover
     /// <summary>Where the card is anchored.</summary>
     public double AnchorX { get; init; }
     public string Head { get; init; } = "";
-    /// <summary>Every line with a value at this time, largest first.</summary>
+    /// <summary>Every line of the first lane with a value at this time, largest first.</summary>
     public List<HoverRow> Rows { get; init; } = [];
-    /// <summary>A dot per row, in series order.</summary>
+    /// <summary>A dot per line with a value, in every lane.</summary>
     public List<EndMarker> Dots { get; init; } = [];
+    /// <summary>The lane under the pointer.</summary>
+    public int Lane { get; init; }
+    /// <summary>With two lanes or more: the lanes' titles, a column each.</summary>
+    public IReadOnlyList<string>? Columns { get; init; }
+    /// <summary>With two lanes or more: a line per name, its value in each
+    /// lane, ordered by the lane under the pointer.</summary>
+    public List<HoverLine> Table { get; init; } = [];
+}
+
+/// <summary>How a lane's figures are printed, by its unit.</summary>
+public static class LaneFormat
+{
+    /// <summary>A gridline's label; <paramref name="step"/> is the gap between gridlines.</summary>
+    public static string Axis(PlotUnit unit, double v, double step) => unit switch
+    {
+        PlotUnit.Percent => Format.Num(v * 100, step * 100 < 1 ? 1 : 0) + "%",
+        PlotUnit.PerMp => Format.Num(v, step < 0.1 ? 2 : step < 1 ? 1 : 0),
+        PlotUnit.Rate => v < 1000 ? Format.Num(v, step < 1 ? 1 : 0) : Format.Axis(v),
+        _ => Format.Axis(v),
+    };
+
+    /// <summary>The figure the hover card prints.</summary>
+    public static string Value(PlotUnit unit, double v) => unit switch
+    {
+        PlotUnit.Percent => Format.Num(v * 100, 1) + "%",
+        PlotUnit.PerMp => Format.Num(v, 2),
+        PlotUnit.Rate => Format.Num(v, 1),
+        _ => Format.Int(v),
+    };
+
+    /// <summary>The figure after a name at a line's end.</summary>
+    public static string End(PlotUnit unit, double v) => unit switch
+    {
+        PlotUnit.Percent => Format.Num(v * 100, 1) + "%",
+        PlotUnit.PerMp => Format.Num(v, 2),
+        PlotUnit.Rate => v < 10_000 ? Format.Num(v, 1) : Format.Compact(v),
+        PlotUnit.Count => Format.Int(v),
+        _ => Format.Compact(v),
+    };
 }
 
 /// <summary>
-/// Where everything on a cumulative line chart goes: the plot, both axes'
+/// Where everything on a cumulative line chart goes: the lanes, both axes'
 /// labels, the end markers and end labels, and what the crosshair reads.
 /// No drawing here; the chart element paints what this says.
 ///
 /// <para>All series share one time grid, so the crosshair reads every line at
-/// the same instant.</para>
+/// the same instant. A Timeline of several stats stands them in lanes, one
+/// over the other, each with a value axis of its own and the one time axis
+/// under the last (RULES.md, "Plotting a stat over the Timeline"). Lanes the
+/// chart is too short for are put aside, never squeezed (<see cref="Fits"/>).</para>
 ///
 /// <para>Only the time axis depends on the grid's last time. A live chart
 /// steps that time many times a second (<see cref="Retime"/>), and the plot,
-/// the value axis, the markers and the labels are left as a count made
+/// the value axes, the markers and the labels are left as a count made
 /// them.</para>
 /// </summary>
 public sealed class LineLayout
 {
     /// <summary>The dot at a line's end, and on the crosshair.</summary>
     public const double MarkerRadius = 3;
+    /// <summary>A dot of an each-one lane.</summary>
+    public const double DotRadius = 2.5;
     /// <summary>From the plot's left edge to a value label, and from its floor
     /// to the top of a time label.</summary>
     public const double YLabelGap = 6, XLabelGap = 4;
@@ -100,38 +202,61 @@ public sealed class LineLayout
     public const double ElbowFrom = 2;
     /// <summary>From a marker's middle to a total printed beside it.</summary>
     public const double BesideMarker = 9;
+    /// <summary>The least plot a lane is read at (three gridlines, a handful
+    /// of names); the band its title stands in; the gap between two lanes.</summary>
+    public const double LaneLeast = 60, TitleBand = 15, LaneGap = 8;
+    /// <summary>The first lane's share of the height against each other's 1.</summary>
+    public const double FirstShare = 1.5;
 
     double[] times = [];
-    IReadOnlyList<ILineSeries> series = [];
+    IReadOnlyList<ILineLane> lanes = [];
 
     /// <summary>Nothing to draw: no grid, or no lines.</summary>
     public bool Empty { get; private set; }
     public double Width { get; private set; }
     public double Height { get; private set; }
+    /// <summary>Every lane's plot together: the span the crosshair and a range cover.</summary>
     public Box Plot { get; private set; }
+    /// <summary>The stretch of the clock across the plot: the grid's, or the view zoomed into.</summary>
     public double T0 { get; private set; }
     public double T1 { get; private set; }
-    /// <summary>The value at the top of the plot.</summary>
+    /// <summary>Zoomed into a view (<see cref="Zoom"/>): the lines run on
+    /// past the plot's edges and are cut there.</summary>
+    public bool Zoomed { get; private set; }
+    /// <summary>The first and last grid samples across the plot (inside the
+    /// view; the whole grid unzoomed). Last is under First when the view
+    /// falls between two samples.</summary>
+    public int First { get; private set; }
+    public int Last { get; private set; }
+    /// <summary>The value at the top of the first lane's plot.</summary>
     public double YTop { get; private set; }
+    /// <summary>Every lane's gridlines.</summary>
     public List<AxisTick> YTicks { get; private set; } = [];
     public List<AxisTick> XTicks { get; private set; } = [];
-    /// <summary>The baseline, on a pixel centre.</summary>
+    /// <summary>The time axis's baseline, under the last lane, on a pixel centre.</summary>
     public double AxisY { get; private set; }
     public List<EndMarker> Markers { get; } = [];
     public List<EndLabel> Labels { get; } = [];
-    /// <summary>The line that leads, drawn stronger than the pack: the
-    /// largest that is one character's. -1 on a chart with no named labels,
-    /// whose lines are equals (two runs compared).</summary>
-    public int Leader { get; private set; } = -1;
+    /// <summary>The lanes shown, top first.</summary>
+    public List<LaneBox> Lanes { get; } = [];
+    /// <summary>The first lane's leader: the largest line that is one
+    /// character's. -1 on a chart with no named labels, whose lines are
+    /// equals (two runs compared).</summary>
+    public int Leader => Lanes.Count > 0 ? Lanes[0].Leader : -1;
 
     public double Px(double t) => Plot.X + (t - T0) / (T1 - T0) * Plot.W;
-    public double Py(double v) => Plot.Y + Plot.H - v / YTop * Plot.H;
+    /// <summary>Where a value of the first lane stands.</summary>
+    public double Py(double v) => Lanes.Count > 0 ? Lanes[0].Py(v) : Plot.Bottom;
 
     /// <summary>Index of the last finite sample, or -1. Every live line ends at
     /// its last sample; only a compared run that ended early stops short.</summary>
-    public static int LastIndex(double[] values)
+    public static int LastIndex(double[] values) => LastIndex(values, 0, values.Length - 1);
+
+    /// <summary>Index of the last finite sample from <paramref name="first"/>
+    /// to <paramref name="last"/>, or -1: where a line leaves a zoomed view.</summary>
+    static int LastIndex(double[] values, int first, int last)
     {
-        for (int i = values.Length - 1; i >= 0; i--)
+        for (int i = Math.Min(last, values.Length - 1); i >= Math.Max(0, first); i--)
             if (double.IsFinite(values[i])) return i;
         return -1;
     }
@@ -142,101 +267,234 @@ public sealed class LineLayout
         return i < 0 ? 0 : values[i];
     }
 
+    /// <summary>A line's last value across the plot; 0 for none.</summary>
+    double EndValue(double[] values)
+    {
+        var i = LastIndex(values, First, Last);
+        return i < 0 ? 0 : values[i];
+    }
+
+    static (double Top, double Right, double Bottom, double Left) Pads(bool compact) =>
+        (compact ? 10 : 14, compact ? 12 : 60, 22, compact ? 40 : 42);
+
+    /// <summary>
+    /// How many of <paramref name="lanes"/> a chart <paramref name="height"/>
+    /// tall shows, first first: as many as keep <see cref="LaneLeast"/> of
+    /// plot each, with a title over each once there are two. Always one.
+    /// </summary>
+    public static int Fits(double height, int lanes, bool compact)
+    {
+        var p = Pads(compact);
+        double body = height - p.Top - p.Bottom;
+        int n = Math.Max(1, lanes);
+        while (n > 1 && n * (LaneLeast + TitleBand) + (n - 1) * LaneGap > body) n--;
+        return n;
+    }
+
+    /// <summary>One lane of lines, untitled: the chart as it was before lanes
+    /// (Compare's runs).</summary>
+    public static LineLayout Compute(double width, double height, double[] times,
+                                     IReadOnlyList<ILineSeries> series, bool compact, bool endLabels,
+                                     Func<string, bool, double> labelWidth, ClockRange? view = null) =>
+        Compute(width, height, times, [new OneLane(series)], compact, endLabels, labelWidth, view);
+
+    /// <param name="lanes">The lanes, top first; those the height has no
+    /// room for are left out (<see cref="Fits"/>).</param>
     /// <param name="compact">Tighter margins, for a chart floating over the game.</param>
     /// <param name="endLabels">Name every line at its end, in place of a
     /// legend. Without it, a chart of four lines or fewer gets its totals
     /// alone, and only when they don't collide.</param>
     /// <param name="labelWidth">The width of a string in the end labels' type;
     /// the second argument asks for the stronger weight the leader's is drawn in.</param>
+    /// <param name="view">The stretch of the clock to show, zoomed into a
+    /// range (<see cref="Zoom.View"/>); null for the whole grid. Zoomed, the
+    /// value axes are of the values in view, and a line's marker and label
+    /// are where it leaves the view.</param>
     public static LineLayout Compute(double width, double height, double[] times,
-                                     IReadOnlyList<ILineSeries> series, bool compact, bool endLabels,
-                                     Func<string, bool, double> labelWidth)
+                                     IReadOnlyList<ILineLane> lanes, bool compact, bool endLabels,
+                                     Func<string, bool, double> labelWidth, ClockRange? view = null)
     {
-        var l = new LineLayout { times = times, series = series, Width = width, Height = height };
+        int shown = lanes.Count == 0 ? 0 : Fits(height, lanes.Count, compact);
+        lanes = lanes.Take(shown).ToList();
+        var l = new LineLayout { times = times, lanes = lanes, Width = width, Height = height };
+        l.Span(view);
+        int inFirst = l.First, inLast = l.Last;
 
-        double padTop = compact ? 10 : 14, padRight = compact ? 12 : 60, padBottom = 22, padLeft = compact ? 40 : 42;
+        var (padTop, padRight, padBottom, padLeft) = Pads(compact);
         // Between a label's end and the chart's own edge. A panel's body has
         // a margin of its own outside the chart.
         double air = compact ? 4 : 10;
-        double plotH = Math.Max(10, height - padTop - padBottom);
+        double body = Math.Max(10, height - padTop - padBottom);
+        bool titled = lanes.Count > 1;
 
-        // Who is named, when the lines are: as many as the plot's height has
-        // room for at one pitch each, the largest first. An alliance in a
-        // short chart keeps its leaders' names; the rest are still lines,
-        // and the hover card still reads them all.
-        var named = new List<int>();
-        var names = new string[series.Count];
-        double nameW = 0, totalW = 0;
-        bool totals = false;
-        if (endLabels && series.Count > 0)
+        // Each lane's height: the first a share and a half, the rest one each.
+        var heights = new double[lanes.Count];
+        if (lanes.Count > 0)
         {
+            double room = body - (titled ? lanes.Count * TitleBand : 0) - (lanes.Count - 1) * LaneGap;
+            double shares = FirstShare + (lanes.Count - 1);
+            for (int i = 0; i < lanes.Count; i++) heights[i] = Math.Max(10, room * (i == 0 ? FirstShare : 1) / shares);
+        }
+
+        // Who is named in each lane, when the lines are: as many as the
+        // lane's height has room for at one pitch each, the largest first.
+        // An alliance in a short chart keeps its leaders' names; the rest
+        // are still lines, and the hover card still reads them all.
+        var named = new List<int>[lanes.Count];
+        var names = new string[lanes.Count][];
+        var leaders = new int[lanes.Count];
+        double nameW = 0, totalW = 0;
+        bool totals = false, anyNamed = false;
+        for (int k = 0; k < lanes.Count; k++)
+        {
+            var series = lanes[k].Series;
+            named[k] = [];
+            names[k] = new string[series.Count];
+            leaders[k] = -1;
+            if (!endLabels || series.Count == 0 || lanes[k].Dots) continue;
             for (int i = 0; i < series.Count; i++)
             {
-                if (LastIndex(series[i].Values) < 0) continue;
-                named.Add(i);
-                if (!series[i].Group && (l.Leader < 0 || LastValue(series[i].Values) >= LastValue(series[l.Leader].Values)))
-                    l.Leader = i;
+                if (LastIndex(series[i].Values, inFirst, inLast) < 0) continue;
+                named[k].Add(i);
+                if (!series[i].Group && (leaders[k] < 0 || l.EndValue(series[i].Values) >= l.EndValue(series[leaders[k]].Values)))
+                    leaders[k] = i;
             }
-            named.SortByDescending(i => LastValue(series[i].Values));
-            int room = (int)Math.Floor(plotH / LabelPitch) + 1;
-            if (named.Count > room) named.RemoveRange(room, named.Count - room);
+            named[k].SortByDescending(i => l.EndValue(series[i].Values));
+            int fit = (int)Math.Floor(heights[k] / LabelPitch) + 1;
+            if (named[k].Count > fit) named[k].RemoveRange(fit, named[k].Count - fit);
 
-            foreach (var i in named)
+            foreach (var i in named[k])
             {
-                bool lead = i == l.Leader;
-                names[i] = TextFit.Clip(series[i].Name, NameWidth, s => labelWidth(s, lead));
-                nameW = Math.Max(nameW, labelWidth(names[i], lead));
-                totalW = Math.Max(totalW, labelWidth(Format.Compact(LastValue(series[i].Values)), false));
+                bool lead = i == leaders[k];
+                names[k][i] = TextFit.Clip(series[i].Name, NameWidth, s => labelWidth(s, lead));
+                nameW = Math.Max(nameW, labelWidth(names[k][i], lead));
+                totalW = Math.Max(totalW, labelWidth(LaneFormat.End(lanes[k].Unit, l.EndValue(series[i].Values)), false));
             }
+            anyNamed |= named[k].Count > 0;
+        }
+        if (endLabels && lanes.Any(x => x.Series.Count > 0))
+        {
             nameW = Math.Ceiling(nameW);
             totalW = Math.Ceiling(totalW);
-
-            // The right margin is sized to the widest label, so a long name
-            // costs plot width instead of being cut off by the edge. The
-            // totals are printed too where the plot can spare their column.
+            // The right margin is sized to the widest label of any lane, so
+            // the lanes' plots line up, and a long name costs plot width
+            // instead of being cut off by the edge. The totals are printed
+            // too where the plot can spare their column.
             double withNames = LabelLead + nameW + air, withTotals = withNames + TotalGap + totalW;
-            totals = named.Count > 0 && width - padLeft - withTotals >= TotalsFrom;
+            totals = anyNamed && width - padLeft - withTotals >= TotalsFrom;
             padRight = totals ? withTotals : withNames;
         }
 
-        l.Plot = new Box(padLeft, padTop, Math.Max(10, width - padLeft - padRight), plotH);
-        var plot = l.Plot;
+        double plotW = Math.Max(10, width - padLeft - padRight);
+        l.Plot = new Box(padLeft, padTop, plotW, body);
 
-        if (times.Length == 0 || series.Count == 0)
+        if (times.Length == 0 || lanes.Count == 0 || lanes.All(x => x.Series.Count == 0))
         {
             l.Empty = true;
-            l.Leader = -1;
+            if (lanes.Count > 0) l.Lanes.Add(new LaneBox { Plot = l.Plot, Title = lanes[0].Title });
             return l;
         }
 
-        l.T0 = times[0];
-        l.T1 = times[^1];
-        if (l.T1 == l.T0) l.T1 = l.T0 + 1000;
+        double y = padTop;
+        for (int k = 0; k < lanes.Count; k++)
+        {
+            var lane = lanes[k];
+            double titleY = double.NaN;
+            if (titled)
+            {
+                titleY = y + TitleBand / 2;
+                y += TitleBand;
+            }
+            var plot = new Box(padLeft, y, plotW, heights[k]);
+            y += heights[k] + LaneGap;
+            var box = Scale(lane, plot, k, titleY, Math.Max(0, Math.Min(inFirst, inLast) - 1), Math.Max(inFirst, inLast) + 1);
+            box.Leader = leaders[k];
+            l.Lanes.Add(box);
+            l.YTicks.AddRange(box.YTicks);
+            Ends(l, box, lane, named[k], names[k], endLabels, totals, nameW, totalW);
+        }
+        var last = l.Lanes[^1].Plot;
+        l.Plot = new Box(padLeft, l.Lanes[0].Plot.Y, plotW, last.Bottom - l.Lanes[0].Plot.Y);
+        l.YTop = l.Lanes[0].Top;
+        l.XTicks = l.TimeTicks();
+        l.AxisY = Format.Round(last.Y + last.H) + 0.5;
+        return l;
+    }
 
-        // The largest value anywhere, not the last one: a line can end early,
-        // and a running total peaks wherever it stops.
-        double vmax = 0;
-        foreach (var s in series)
-            foreach (var v in s.Values)
-                if (v > vmax) vmax = v;
-        if (vmax <= 0) vmax = 1;
-
+    /// <summary>
+    /// A lane's value axis. An amount runs from zero to its largest value
+    /// anywhere (not its last: a line can end early, and a running total
+    /// peaks wherever it stops); a ratio is fitted to its spread, from a
+    /// round gridline under its least to one over its most, the lowest
+    /// labelled, so the fit is never hidden.
+    /// <para>Of the samples from <paramref name="from"/> to
+    /// <paramref name="to"/>: zoomed, those in view and the one either side,
+    /// whose lines run to the plot's edges.</para>
+    /// </summary>
+    static LaneBox Scale(ILineLane lane, Box plot, int index, double titleY, int from, int to)
+    {
+        double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+        foreach (var s in lane.Series)
+            for (int i = from; i <= to && i < s.Values.Length; i++)
+            {
+                var v = s.Values[i];
+                if (!double.IsFinite(v)) continue;
+                if (v < lo) lo = v;
+                if (v > hi) hi = v;
+            }
         // Three gridlines, not five, once the plot is short enough that five
         // would sit closer together than their labels are tall.
-        var yTicks = Ticks.Nice(0, vmax, plot.H < 200 ? 3 : 5);
-        l.YTop = Math.Max(vmax, yTicks[^1]);
-        foreach (var v in yTicks)
-            l.YTicks.Add(new AxisTick(v, Format.Round(l.Py(v)) + 0.5, Format.Compact(v)));
+        int want = plot.H < 200 ? 3 : 5;
+        double bottom, top;
+        List<double> ticks;
+        if (lane.Fit && double.IsFinite(lo))
+        {
+            if (hi - lo < 1e-9)
+            {
+                double pad = lane.Unit == PlotUnit.Percent ? 0.05 : Math.Max(1, Math.Abs(hi) * 0.1);
+                lo -= pad;
+                hi += pad;
+            }
+            if (lane.Unit == PlotUnit.Percent) lo = Math.Max(0, lo);
+            double step = Ticks.Step(lo, hi, want);
+            bottom = Math.Floor(lo / step + 1e-9) * step;
+            top = Math.Ceiling(hi / step - 1e-9) * step;
+            if (top <= bottom) top = bottom + step;
+            ticks = [];
+            for (var v = bottom; v <= top + step * 1e-9; v += step) ticks.Add(Format.Round(v / step) * step);
+        }
+        else
+        {
+            double vmax = double.IsFinite(hi) && hi > 0 ? hi : 1;
+            ticks = Ticks.Nice(0, vmax, want, least: lane.Unit == PlotUnit.Count ? 1 : 0);
+            bottom = 0;
+            top = Math.Max(vmax, ticks[^1]);
+        }
 
-        l.XTicks = l.TimeTicks();
+        var box = new LaneBox
+        {
+            Index = index, Title = lane.Title, TitleY = titleY, Plot = plot, Unit = lane.Unit, Dots = lane.Dots,
+            Bottom = bottom, Top = top, Floor = Format.Round(plot.Y + plot.H) + 0.5,
+        };
+        double gap = ticks.Count >= 2 ? ticks[1] - ticks[0] : top - bottom;
+        foreach (var v in ticks)
+            box.YTicks.Add(new AxisTick(v, Format.Round(box.Py(v)) + 0.5, LaneFormat.Axis(lane.Unit, v, gap)));
+        return box;
+    }
 
-        l.AxisY = Format.Round(plot.Y + plot.H) + 0.5;
-
+    /// <summary>A lane's end markers and end labels.</summary>
+    static void Ends(LineLayout l, LaneBox box, ILineLane lane, List<int> named, string[] names,
+                     bool endLabels, bool totals, double nameW, double totalW)
+    {
+        var series = lane.Series;
+        var plot = box.Plot;
+        var times = l.times;
+        if (lane.Dots) return;   // each one: the dots are the marks, the hover names them
         for (int i = 0; i < series.Count; i++)
         {
-            var li = LastIndex(series[i].Values);
+            var li = LastIndex(series[i].Values, l.First, l.Last);
             if (li < 0) continue;
-            l.Markers.Add(new EndMarker(i, l.Px(times[li]), l.Py(series[i].Values[li])));
+            l.Markers.Add(new EndMarker(i, l.Px(times[li]), box.Py(series[i].Values[li])) { Lane = box.Index });
         }
 
         if (endLabels)
@@ -246,7 +504,7 @@ public sealed class LineLayout
             // floor if that pushed the last one off the plot. There is room:
             // no more are named than the plot has pitches for.
             var floor = plot.Y + plot.H;
-            var tags = named.Select(i => (Series: i, Y: l.Py(LastValue(series[i].Values)))).ToList();
+            var tags = named.Select(i => (Series: i, Y: box.Py(l.EndValue(series[i].Values)))).ToList();
             tags.SortBy(t => t.Y);
             for (int i = 1; i < tags.Count; i++)
                 tags[i] = tags[i] with { Y = Math.Max(tags[i].Y, tags[i - 1].Y + LabelPitch) };
@@ -264,16 +522,17 @@ public sealed class LineLayout
                 // A line back to the marker for a label that was moved, but
                 // only from a marker at the plot's edge: a line that stopped
                 // early has its marker somewhere inside the plot.
-                double my = l.Py(LastValue(v));
-                bool atEdge = LastIndex(v) == times.Length - 1;
+                double my = box.Py(l.EndValue(v));
+                bool atEdge = LastIndex(v, l.First, l.Last) == l.Last;
                 l.Labels.Add(new EndLabel(t.Series, tx, t.Y, names[t.Series], Named: true)
                 {
-                    Total = totals ? Format.Compact(LastValue(v)) : "",
+                    Total = totals ? LaneFormat.End(lane.Unit, l.EndValue(v)) : "",
                     TotalRight = totals ? tx + nameW + TotalGap + totalW : 0,
-                    Lead = t.Series == l.Leader,
+                    Lead = t.Series == box.Leader,
                     Elbow = atEdge && Math.Abs(t.Y - my) > ElbowFrom
                         ? new Elbow(edge + MarkerRadius + 1, my, edge + 8, edge + LabelLead - 2, t.Y)
                         : null,
+                    Lane = box.Index,
                 });
             }
         }
@@ -285,36 +544,59 @@ public sealed class LineLayout
                 var v = series[i].Values;
                 // Beside its own end marker: the plot's right edge, unless the
                 // line stopped early.
-                labels.Add((i, l.Px(times[Math.Max(0, LastIndex(v))]), l.Py(LastValue(v)), Format.Compact(LastValue(v))));
+                int li = LastIndex(v, l.First, l.Last);
+                if (li < 0) continue;
+                labels.Add((i, l.Px(times[li]), box.Py(v[li]), LaneFormat.End(lane.Unit, v[li])));
             }
             labels.SortBy(t => t.Y);
             bool collide = false;
             for (int i = 1; i < labels.Count; i++)
                 if (labels[i].Y - labels[i - 1].Y < LabelPitch) { collide = true; break; }
             if (!collide)
-                foreach (var t in labels) l.Labels.Add(new EndLabel(t.Series, t.X + BesideMarker, t.Y, t.Text, Named: false));
+                foreach (var t in labels)
+                    l.Labels.Add(new EndLabel(t.Series, t.X + BesideMarker, t.Y, t.Text, Named: false) { Lane = box.Index });
         }
-
-        return l;
     }
 
     /// <summary>
     /// The grid's times have changed and nothing else has: a live chart's
     /// edge has stepped on. Only the time axis is worked out again (the
     /// span, and so <see cref="Px"/>, the time labels and what the crosshair
-    /// reads). The plot, the value axis, the markers and the labels stand,
+    /// reads). The plot, the value axes, the markers and the labels stand,
     /// which is right while every line runs to the grid's last time, as
     /// every line of a live chart does: its marker is at the plot's edge
-    /// whatever that time is.
+    /// whatever that time is. Zoomed, the view stands, and the lines move
+    /// under it.
     /// </summary>
     public void Retime(double[] times)
     {
         this.times = times;
-        if (Empty || times.Length == 0) return;
+        if (Empty || times.Length == 0 || Zoomed) return;
         T0 = times[0];
         T1 = times[^1];
         if (T1 == T0) T1 = T0 + 1000;
+        Last = times.Length - 1;
         XTicks = TimeTicks();
+    }
+
+    /// <summary>The stretch across the plot, and the samples in it: the
+    /// view, or the whole grid.</summary>
+    void Span(ClockRange? view)
+    {
+        if (times.Length == 0) return;
+        if (view is { Length: > 0 } v)
+        {
+            (T0, T1, Zoomed) = (v.From, v.To, true);
+            int i = Array.BinarySearch(times, v.From);
+            First = i >= 0 ? i : ~i;
+            int j = Array.BinarySearch(times, v.To);
+            Last = Math.Min(times.Length - 1, j >= 0 ? j : ~j - 1);
+            return;
+        }
+        T0 = times[0];
+        T1 = times[^1];
+        if (T1 == T0) T1 = T0 + 1000;
+        (First, Last) = (0, times.Length - 1);
     }
 
     List<AxisTick> TimeTicks()
@@ -334,7 +616,7 @@ public sealed class LineLayout
     /// <paramref name="my"/>), or null when the pointer is more than 8 px
     /// outside the plot. The crosshair sits on the nearest grid time, found
     /// by time: the grid is even but for a live chart's last sample, which is
-    /// the edge, however near the bin before it.
+    /// the edge, however near the bin before it. It runs through every lane.
     /// </summary>
     public LineHover? Hover(double mx, double my)
     {
@@ -343,19 +625,70 @@ public sealed class LineLayout
         if (mx < plot.X - 8 || mx > plot.X + plot.W + 8 || my < plot.Y - 8 || my > plot.Y + plot.H + 8) return null;
 
         int idx = Nearest(T0 + (mx - plot.X) / plot.W * (T1 - T0));
+        // Zoomed, never a sample past the plot's edges.
+        if (Zoomed && First <= Last) idx = Math.Clamp(idx, First, Last);
         var px = Px(times[idx]);
         var x = Format.Round(px) + 0.5;
 
-        var at = new List<int>();
-        var dots = new List<EndMarker>();
-        for (int i = 0; i < series.Count; i++)
+        // The lane under the pointer: the one whose plot (or title) holds
+        // it, or the nearest.
+        int under = 0;
+        double best = double.PositiveInfinity;
+        foreach (var b in Lanes)
         {
-            var v = series[i].Values[idx];
-            if (!double.IsFinite(v)) continue;   // a compared run past its own end
-            at.Add(i);
-            dots.Add(new EndMarker(i, x, Py(v)));
+            double top = double.IsNaN(b.TitleY) ? b.Plot.Y : b.TitleY - TitleBand / 2;
+            double d = my < top ? top - my : my > b.Plot.Bottom ? my - b.Plot.Bottom : 0;
+            if (d < best) (best, under) = (d, b.Index);
         }
-        at.SortByDescending(i => series[i].Values[idx]);
+
+        var dots = new List<EndMarker>();
+        var first = new List<int>();
+        for (int k = 0; k < Lanes.Count; k++)
+        {
+            var series = lanes[k].Series;
+            for (int i = 0; i < series.Count; i++)
+            {
+                var v = series[i].Values[idx];
+                if (!double.IsFinite(v)) continue;   // a compared run past its own end; a ratio lifted
+                if (k == 0) first.Add(i);
+                dots.Add(new EndMarker(i, x, Lanes[k].Py(v)) { Lane = k });
+            }
+        }
+        var lane0 = lanes[0].Series;
+        first.SortByDescending(i => lane0[i].Values[idx]);
+
+        List<HoverLine> table = [];
+        IReadOnlyList<string>? columns = null;
+        if (Lanes.Count > 1)
+        {
+            columns = Lanes.Select(b => b.Title).ToList();
+            // A name's value in each lane, by its name: the lanes are drawn
+            // from one list of characters, so a name is one line in each.
+            var by = new Dictionary<string, (int Lane, int Series, string[] Values, double Key)>(StringComparer.Ordinal);
+            var order = new List<string>();
+            for (int k = 0; k < Lanes.Count; k++)
+            {
+                var series = lanes[k].Series;
+                for (int i = 0; i < series.Count; i++)
+                {
+                    var v = series[i].Values[idx];
+                    if (!double.IsFinite(v)) continue;
+                    var name = series[i].Name;
+                    if (!by.TryGetValue(name, out var row))
+                    {
+                        // A lane with nothing for this name here (a ratio
+                        // lifted, no dot in this bin) says so with a dash.
+                        row = (k, i, Enumerable.Repeat("—", Lanes.Count).ToArray(), double.NegativeInfinity);
+                        order.Add(name);
+                    }
+                    row.Values[k] = LaneFormat.Value(Lanes[k].Unit, v);
+                    if (k == under) row.Key = v;
+                    by[name] = row;
+                }
+            }
+            table = order.OrderByDescending(n => by[n].Key)
+                         .Select(n => new HoverLine(n, by[n].Lane, by[n].Series, by[n].Values)).ToList();
+        }
 
         return new LineHover
         {
@@ -363,8 +696,11 @@ public sealed class LineLayout
             X = x,
             AnchorX = px,
             Head = Format.Elapsed(times[idx]),
-            Rows = at.Select(i => new HoverRow(series[i].Name, Format.Int(series[i].Values[idx]), i)).ToList(),
+            Rows = first.Select(i => new HoverRow(lane0[i].Name, LaneFormat.Value(lanes[0].Unit, lane0[i].Values[idx]), i)).ToList(),
             Dots = dots,
+            Lane = under,
+            Columns = columns,
+            Table = table,
         };
     }
 

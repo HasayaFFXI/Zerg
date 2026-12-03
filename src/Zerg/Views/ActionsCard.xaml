@@ -14,9 +14,12 @@
          scroll viewer below): the mark first, which is how the design
          draws the table floating over the game; then Miss, Acc and Min as
          well, when what is left without the mark (LessColumns) does not
-         fit either. -->
+         fit either (the mark there 0 wide: every column keeps its place,
+         as v:ColumnSet needs). The cells are written in this order; where
+         the player has dragged or hidden columns, each row stands them as
+         the table says (v:ColumnSet, on the scroll viewer below). -->
     <sys:String x:Key="Columns">278*150,50*40,50*40,60*52,76*60,60*48,56*48,60*52,160*112,60*52,32*0</sys:String>
-    <sys:String x:Key="LessColumns">278*150,50*40,50*40,60*52,76*60,60*48,56*48,60*52,60*52,32*0</sys:String>
+    <sys:String x:Key="LessColumns">278*150,50*40,50*40,60*52,76*60,60*48,56*48,60*52,0,60*52,32*0</sys:String>
 
     <!-- A character's heading: who, their uses under Hits and Miss, what
          they dealt in all under Total, and their share of the party under
@@ -57,7 +60,7 @@
                   </Style>
                 </Rectangle.Style>
               </Rectangle>
-              <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <!-- The last in the line: it has what is left, and is cut
                    short with an ellipsis when that is not enough. -->
               <TextBlock Text="{Binding Job}" Style="{StaticResource Badge}" Foreground="{DynamicResource Text2Brush}"
@@ -65,14 +68,16 @@
             </DockPanel>
             <TextBlock Text="{Binding Hits}" Style="{StaticResource Cell}"/>
             <TextBlock Text="{Binding Misses}" Style="{StaticResource SubFigQuietShedsLate}"/>
-            <!-- A heading has nothing under Acc, Avg, Min, Max or the mark.
-                 The blanks hold the columns' places, and the three that go
-                 in a narrow pane go here too. -->
-            <Border Style="{StaticResource ShedsLate}"/>
+            <!-- A heading's Acc, Avg, Min and Max are over every action of
+                 theirs; no cell is left blank. The mark has nothing to say
+                 of a character, and holds its place. -->
+            <v:LowMark Rate="{Binding AccuracyRate}" Raise="1" Style="{StaticResource ShedsLate}">
+              <TextBlock Text="{Binding Accuracy}" Style="{StaticResource Fig}"/>
+            </v:LowMark>
             <TextBlock Text="{Binding Total}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
-            <Border/>
-            <Border Style="{StaticResource ShedsLate}"/>
-            <Border/>
+            <TextBlock Text="{Binding Avg}" Style="{StaticResource Fig}"/>
+            <TextBlock Text="{Binding Min}" Style="{StaticResource SubFigQuietShedsLate}"/>
+            <TextBlock Text="{Binding Max}" Style="{StaticResource SubFigQuiet}"/>
             <Border Style="{StaticResource Sheds}"/>
             <TextBlock Text="{Binding Share}" Style="{StaticResource Cell}"/>
           </v:Cells>
@@ -87,7 +92,8 @@
          context is the view model, as the docked card's is. -->
     <DataTemplate x:Key="Nothing"/>
     <DataTemplate x:Key="Detail">
-      <v:DrillCard DataContext="{Binding DamageDrill}" Margin="40,0,0,12" Loaded="OnDetailLoaded"/>
+      <v:DrillCard DataContext="{Binding DamageDrill}" Margin="40,0,0,12" Loaded="OnDetailLoaded"
+                   v:ColumnSet.Layout="{x:Null}"/>
     </DataTemplate>
     <Style x:Key="Under" TargetType="ContentControl">
       <Setter Property="Focusable" Value="False"/>
@@ -97,6 +103,8 @@
           <MultiDataTrigger.Conditions>
             <Condition Binding="{Binding Selected}" Value="True"/>
             <Condition Binding="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}}" Value="True"/>
+            <!-- Not while the drill-down is out in a panel of its own. -->
+            <Condition Binding="{Binding Content.DamageDrill.Own.IsOut, RelativeSource={RelativeSource Self}}" Value="False"/>
           </MultiDataTrigger.Conditions>
           <Setter Property="ContentTemplate" Value="{StaticResource Detail}"/>
         </MultiDataTrigger>
@@ -126,7 +134,7 @@
                 Command="{Binding DataContext.DrillCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                 CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}" ToolTip="Show every hit. With Ctrl, set it beside the action open">
           <Grid>
-            <Rectangle Style="{StaticResource SubShade}" Margin="0,0,0,1" v:Grow.Share="{Binding ShareFraction}"/>
+            <Rectangle Style="{StaticResource NeutralShade}" Margin="0,0,0,1" v:Grow.Share="{Binding ShareFraction}"/>
             <Rectangle Style="{StaticResource ActionEdge}"/>
             <ContentControl Style="{StaticResource RowSideTag}"/>
             <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1">
@@ -175,16 +183,22 @@
        Under the least width the columns that are left can have, it
        scrolls sideways. -->
   <v:Pane Title="Actions"
-          Note="Every attack and weaponskill. Select a character to show theirs, and an action to drill down"
+          Note="Every attack and weaponskill · select a character to show theirs, and an action to drill down"
           PopOutCommand="{Binding Panels[actions].PopOutCommand}"
-          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Actions="{Binding ShadeActions}"
+          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Neutral="{Binding ShadeNeutral}"
           v:Shading.LowAccuracy="{Binding LowAccuracy}">
+    <v:Pane.Tools>
+      <v:ColumnsButton Table="{Binding ActionsColumns}"/>
+    </v:Pane.Tools>
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" Style="{StaticResource Label}" FontSize="12"
-                 Margin="0,18,0,8" HorizontalAlignment="Center"
-                 Visibility="{Binding HasActions, Converter={StaticResource Hidden}}"/>
+      <StackPanel Style="{StaticResource EmptyBlock}" DockPanel.Dock="Top"
+                  Visibility="{Binding HasActions, Converter={StaticResource Hidden}}">
+        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Every attack, weaponskill, ability and spell appears here, by character." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
       <ScrollViewer x:Name="Sideways" HorizontalScrollBarVisibility="Auto" v:Shed.Full="{StaticResource Columns}"
+                    v:ColumnSet.Table="{Binding ActionsColumns}"
                     v:Shed.Less="{StaticResource LessColumns}"
                     VerticalScrollBarVisibility="Disabled" v:WheelChain.On="True"
                     Visibility="{Binding HasActions, Converter={StaticResource Visible}}">
@@ -209,7 +223,8 @@
             <!-- Each heading but the spread's orders every character's
                  actions under them (v:SortHead); the characters stay
                  largest first. -->
-            <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1" v:SortHead.Sort="{Binding ActionsSort}">
+            <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1" v:SortHead.Sort="{Binding ActionsSort}"
+                     v:ColumnDrag.On="True">
               <v:SortHead Column="name" Words="True">
                 <TextBlock Text="Action" Style="{StaticResource HeadText}" Padding="12,0,8,0"/>
               </v:SortHead>
@@ -225,7 +240,7 @@
                            ToolTip="Uses that got through, out of all attempted: a swing into shadows got through, a weaponskill only if it dealt damage"/>
               </v:SortHead>
               <v:SortHead Column="total">
-                <TextBlock Text="Total" Style="{StaticResource Head}"/>
+                <TextBlock Text="Damage" Style="{StaticResource Head}"/>
               </v:SortHead>
               <v:SortHead Column="avg">
                 <TextBlock Text="Avg" Style="{StaticResource Head}"/>

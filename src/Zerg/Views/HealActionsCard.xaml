@@ -4,19 +4,27 @@
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              xmlns:v="clr-namespace:Zerg.Views">
   <UserControl.Resources>
-    <!-- Heal, Casts, Total, Avg, Min, Max, Share, and a blank column that
-         ends the row: the widths the design draws them at in a pane 940
-         wide, as shares, each with the least it may be. A narrower pane
+    <!-- Heal, Casts, Total, Avg, Min, Max, Share, MP Spent, HP/MP, Base,
+         Overcure, Overcure %, and a blank column that ends the row: the widths the design draws them at
+         in a pane 940 wide, as shares, each with the least it may be. A narrower pane
          takes the room from the name first; when even the leasts do not
          fit, the table drops Min (v:Shed, on the scroll viewer below).
 
          There is no "least, average, greatest" mark here, on purpose: Avg
          is per cast and Min and Max are per target, and one line would mix
          the two scales. -->
-    <sys:String x:Key="Columns">360*150,56*44,110*64,96*52,96*52,96*52,104*100,8*0</sys:String>
+    <sys:String x:Key="Columns">360*150,56*44,110*64,96*52,96*52,96*52,104*100,96*64,84*52,72*44,96*56,96*60,8*0</sys:String>
 
-    <!-- The small bar beside a heading's share, in the character's colour:
-         in a floating panel, in the colour they have there. -->
+    <!-- What MP Spent and HP/MP's headings tell the pointer. -->
+    <sys:String x:Key="MpTip">Each cast's list MP cost, charged once however many people it reached. On a person, an even part of each cast that reached them. A heal that costs the player none (Chakra, a waltz, a wyvern's breath, an automaton's Cure) is a dash</sys:String>
+    <sys:String x:Key="PerMpTip">HP healed per MP spent, over the heals that cost MP. A cure on someone at full health heals nothing and still costs its MP</sys:String>
+    <sys:String x:Key="BaseTip">What the caster's heal heals when nothing cuts it short: the amount its casts keep landing on. Overcure is measured against it. Under a heal, a person's own only where their gear makes it another</sys:String>
+    <sys:String x:Key="OvercureTip">What the cures would have healed past what their targets were missing, estimated from the cures alone: one that healed less than its caster's base for it was cut short by its target's HP, and is charged the rest of that base. One on a day or weather amount, or doubled by Divine Seal, healed whole</sys:String>
+    <sys:String x:Key="OvercurePctTip">Overcure out of what those cures would have healed whole. A heal with no base (cast once, or never the same twice) has no overcure, and what it healed is left out</sys:String>
+
+    <!-- The small bar beside a share, in the character's colour: in a
+         floating panel, in the colour they have there. A heal's line has
+         no swatch, and its bar is in the quieter ink (SmallBar.Neutral). -->
     <Style x:Key="HeadingBar" TargetType="v:SmallBar">
       <Setter Property="Fill" Value="{Binding Swatch}"/>
       <Style.Triggers>
@@ -67,25 +75,31 @@
                   </Style>
                 </Rectangle.Style>
               </Rectangle>
-              <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Name}" FontSize="{StaticResource BodySize}" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <TextBlock Text="{Binding Job}" Style="{StaticResource Badge}" Foreground="{DynamicResource Text2Brush}"/>
               <!-- The last in the line: it has what is left, and is cut
                    short with an ellipsis when that is not enough. -->
               <TextBlock Text="{Binding Pet}" Style="{StaticResource Badge}" Foreground="{DynamicResource Text2Brush}"
-                         FontSize="11" Margin="10,0,0,0" Typography.NumeralAlignment="Tabular"
+                         FontSize="{StaticResource SmallSize}" Margin="10,0,0,0" Typography.NumeralAlignment="Tabular"
                          TextTrimming="CharacterEllipsis"/>
             </DockPanel>
-            <!-- A heading has nothing under Casts, Avg, Min or Max. The
-                 blanks hold the columns' places, and the one that goes in a
-                 narrow pane goes here too. -->
-            <Border/>
+            <!-- A heading's Casts and Avg are over every heal of theirs; Min
+                 and Max a dash. No cell is left blank. -->
+            <TextBlock Text="{Binding Casts}" Style="{StaticResource Fig}"/>
             <TextBlock Text="{Binding Total}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
-            <Border/>
-            <Border Style="{StaticResource Sheds}"/>
-            <Border/>
-            <v:SmallBar For="Character" Length="42" Value="{Binding Fraction}" Style="{StaticResource HeadingBar}">
+            <TextBlock Text="{Binding Avg}" Style="{StaticResource Fig}"/>
+            <TextBlock Text="{Binding Min}" Style="{StaticResource FigSheds}"/>
+            <TextBlock Text="{Binding Max}" Style="{StaticResource Fig}"/>
+            <v:SmallBar Length="42" Value="{Binding Fraction}" Style="{StaticResource HeadingBar}">
               <TextBlock Text="{Binding Share}" Style="{StaticResource Fig}"/>
             </v:SmallBar>
+            <TextBlock Text="{Binding Mp}" Style="{StaticResource Fig}"/>
+            <!-- FigStrong, not Cell: a dash is in a dash's ink and weight, never the figure's. -->
+            <TextBlock Text="{Binding PerMp}" Style="{StaticResource FigStrong}"/>
+            <!-- A heading has no base: a dash. -->
+            <TextBlock Text="{Binding Base}" Style="{StaticResource Fig}"/>
+            <TextBlock Text="{Binding Overcure}" Style="{StaticResource Fig}"/>
+            <TextBlock Text="{Binding OvercurePct}" Style="{StaticResource FigStrong}"/>
           </v:Cells>
         </Grid>
       </Button>
@@ -96,7 +110,8 @@
          picked and thrown away when it is not. -->
     <DataTemplate x:Key="Nothing"/>
     <DataTemplate x:Key="Detail">
-      <v:DrillCard DataContext="{Binding HealingDrill}" Margin="40,0,0,12" Loaded="OnDetailLoaded"/>
+      <v:DrillCard DataContext="{Binding HealingDrill}" Margin="40,0,0,12" Loaded="OnDetailLoaded"
+                   v:ColumnSet.Layout="{x:Null}"/>
     </DataTemplate>
     <Style x:Key="Under" TargetType="ContentControl">
       <Setter Property="Focusable" Value="False"/>
@@ -106,6 +121,8 @@
           <MultiDataTrigger.Conditions>
             <Condition Binding="{Binding Selected}" Value="True"/>
             <Condition Binding="{Binding Path=(v:Float.On), RelativeSource={RelativeSource Self}}" Value="True"/>
+            <!-- Not while the drill-down is out in a panel of its own. -->
+            <Condition Binding="{Binding Content.HealingDrill.Own.IsOut, RelativeSource={RelativeSource Self}}" Value="False"/>
           </MultiDataTrigger.Conditions>
           <Setter Property="ContentTemplate" Value="{StaticResource Detail}"/>
         </MultiDataTrigger>
@@ -147,7 +164,7 @@
                 CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}"
                 ToolTip="Show every cast, and the line under it. With Ctrl, set it beside the one open">
           <Grid>
-            <Rectangle Style="{StaticResource SubShade}" Margin="0,0,0,1" v:Grow.Share="{Binding ShareFraction}"/>
+            <Rectangle Style="{StaticResource ShareShade}" Margin="0,0,0,1" v:Grow.Share="{Binding ShareFraction}"/>
             <Rectangle Style="{StaticResource ActionEdge}"/>
             <ContentControl Style="{StaticResource RowSideTag}"/>
             <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1">
@@ -164,9 +181,15 @@
               <TextBlock Text="{Binding Avg}" Style="{StaticResource Cell}"/>
               <TextBlock Text="{Binding Min}" Style="{StaticResource SubFigQuietSheds}"/>
               <TextBlock Text="{Binding Max}" Style="{StaticResource SubFigQuiet}"/>
-              <v:SmallBar For="Action" Length="42" Value="{Binding ShareFraction}" Fill="{DynamicResource Text3Brush}">
+              <v:SmallBar Neutral="{Binding Neutral}" Length="42" Value="{Binding ShareFraction}" Style="{StaticResource HeadingBar}">
                 <TextBlock Text="{Binding Share}" Style="{StaticResource Cell}"/>
               </v:SmallBar>
+              <TextBlock Text="{Binding Mp}" Style="{StaticResource SubFigQuiet}"/>
+              <TextBlock Text="{Binding PerMp}" Style="{StaticResource SubFig}"/>
+              <!-- The pointer is told the caster's other bases, if any. -->
+              <TextBlock Text="{Binding Base}" Style="{StaticResource SubFigQuiet}" ToolTip="{Binding BaseTip}"/>
+              <TextBlock Text="{Binding Overcure}" Style="{StaticResource SubFigQuiet}"/>
+              <TextBlock Text="{Binding OvercurePct}" Style="{StaticResource SubFig}"/>
             </v:Cells>
           </Grid>
         </Button>
@@ -194,7 +217,7 @@
                 CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}"
                 ToolTip="Show every cast of this heal on this person. With Ctrl, set it beside the one open">
           <Grid>
-            <Rectangle Style="{StaticResource SubShade}" Margin="0,0,0,1" v:Grow.Share="{Binding ShareFraction}"/>
+            <Rectangle Style="{StaticResource ShareShade}" Margin="0,0,0,1" v:Grow.Share="{Binding ShareFraction}"/>
             <Rectangle Style="{StaticResource ActionEdge}"/>
             <ContentControl Style="{StaticResource RowSideTag}"/>
             <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1">
@@ -209,9 +232,14 @@
               <TextBlock Text="{Binding Avg}" Style="{StaticResource SubFigQuiet}"/>
               <TextBlock Text="{Binding Min}" Style="{StaticResource SubFigQuietSheds}"/>
               <TextBlock Text="{Binding Max}" Style="{StaticResource SubFigQuiet}"/>
-              <v:SmallBar For="Action" Length="42" Value="{Binding ShareFraction}" Fill="{DynamicResource Text3Brush}">
+              <v:SmallBar Neutral="{Binding Neutral}" Length="42" Value="{Binding ShareFraction}" Style="{StaticResource HeadingBar}">
                 <TextBlock Text="{Binding Share}" Style="{StaticResource SubFigQuiet}"/>
               </v:SmallBar>
+              <TextBlock Text="{Binding Mp}" Style="{StaticResource SubFigQuiet}"/>
+              <TextBlock Text="{Binding PerMp}" Style="{StaticResource SubFigQuiet}"/>
+              <TextBlock Text="{Binding Base}" Style="{StaticResource SubFigQuiet}" ToolTip="{Binding BaseTip}"/>
+              <TextBlock Text="{Binding Overcure}" Style="{StaticResource SubFigQuiet}"/>
+              <TextBlock Text="{Binding OvercurePct}" Style="{StaticResource SubFigQuiet}"/>
             </v:Cells>
           </Grid>
         </Button>
@@ -246,13 +274,15 @@
        the columns that are left can have, it scrolls sideways. -->
   <v:Pane Title="Heals" Note="{Binding HealsNote}"
           PopOutCommand="{Binding Panels[hactions].PopOutCommand}"
-          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Actions="{Binding ShadeActions}">
+          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.Neutral="{Binding ShadeNeutral}">
     <!-- The three ways to list the heals: each character, their heals,
          the people each reached; each character, the people they healed,
          the heals on each; or each person healed, who healed them, with
-         what. Saved, and the same in a floating panel. -->
+         what. Saved, and the same in a floating panel. Then the table's
+         Columns menu, which is not. -->
     <v:Pane.Tools>
-      <Border>
+      <StackPanel Orientation="Horizontal">
+      <Border VerticalAlignment="Center">
         <Border.Style>
           <Style TargetType="Border" BasedOn="{StaticResource SegmentGroup}">
             <Style.Triggers>
@@ -277,17 +307,22 @@
                        AutomationProperties.Name="Heals by target"/>
         </StackPanel>
       </Border>
+      <v:ColumnsButton Table="{Binding HealsColumns}" Margin="8,0,0,0"/>
+      </StackPanel>
     </v:Pane.Tools>
 
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="{Binding HealEmptyText}" Style="{StaticResource Label}" FontSize="12"
-                 Margin="0,18,0,8" HorizontalAlignment="Center"
-                 Visibility="{Binding HasHeals, Converter={StaticResource Hidden}}"/>
+      <StackPanel Style="{StaticResource EmptyBlock}" DockPanel.Dock="Top"
+                  Visibility="{Binding HasHeals, Converter={StaticResource Hidden}}">
+        <TextBlock Text="{Binding HealEmptyText}" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Every cure, waltz and pet heal appears here, by caster." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
       <ScrollViewer x:Name="Sideways" HorizontalScrollBarVisibility="Auto" v:Shed.Full="{StaticResource Columns}"
+                    v:ColumnSet.Table="{Binding HealsColumns}"
                     VerticalScrollBarVisibility="Disabled" v:WheelChain.On="True"
                     Visibility="{Binding HasHeals, Converter={StaticResource Visible}}">
-        <Grid MinWidth="476" Width="{Binding ViewportWidth, ElementName=Sideways}">
+        <Grid MinWidth="752" Width="{Binding ViewportWidth, ElementName=Sideways}">
           <Grid.Style>
             <Style TargetType="Grid">
               <Style.Triggers>
@@ -307,7 +342,8 @@
           <Grid Height="{StaticResource ColumnHeadHeight}">
             <!-- Each heading orders every character's heals under them
                  (v:SortHead); the characters stay largest first. -->
-            <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1" v:SortHead.Sort="{Binding HealsSort}">
+            <v:Cells Widths="{StaticResource Columns}" Margin="0,0,14,1" v:SortHead.Sort="{Binding HealsSort}"
+                     v:ColumnDrag.On="True">
               <v:SortHead Column="name" Words="True">
                 <TextBlock Text="{Binding HealsNameHead}" Style="{StaticResource HeadText}" Padding="12,0,8,0"/>
               </v:SortHead>
@@ -316,7 +352,7 @@
                            ToolTip="One per cast, however many people it reached. On a person, the casts that reached them"/>
               </v:SortHead>
               <v:SortHead Column="total">
-                <TextBlock Text="Total" Style="{StaticResource Head}"/>
+                <TextBlock Text="Healing" Style="{StaticResource Head}"/>
               </v:SortHead>
               <v:SortHead Column="avg">
                 <TextBlock Text="Avg" Style="{StaticResource Head}" ToolTip="Total divided by casts: on a person, what one cast healed them"/>
@@ -331,6 +367,21 @@
               <v:SortHead Column="share">
                 <TextBlock Text="Share" Style="{StaticResource Head}"
                            ToolTip="A heading's: of the party's healing, or By target of everything healed, pets' heals included. A line's: out of everything under its heading, pets' heals included, or a step further in, out of the line it is under"/>
+              </v:SortHead>
+              <v:SortHead Column="mp">
+                <TextBlock Text="MP Spent" Style="{StaticResource Head}" ToolTip="{StaticResource MpTip}"/>
+              </v:SortHead>
+              <v:SortHead Column="perMp">
+                <TextBlock Text="HP/MP" Style="{StaticResource Head}" ToolTip="{StaticResource PerMpTip}"/>
+              </v:SortHead>
+              <v:SortHead Column="base">
+                <TextBlock Text="Base" Style="{StaticResource Head}" ToolTip="{StaticResource BaseTip}"/>
+              </v:SortHead>
+              <v:SortHead Column="overcure">
+                <TextBlock Text="Overcure" Style="{StaticResource Head}" ToolTip="{StaticResource OvercureTip}"/>
+              </v:SortHead>
+              <v:SortHead Column="overcurePct">
+                <TextBlock Text="Overcure %" Style="{StaticResource Head}" ToolTip="{StaticResource OvercurePctTip}"/>
               </v:SortHead>
             </v:Cells>
             <Rectangle Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>

@@ -45,53 +45,50 @@ public class SplitTreeTests
     }
 
     [Fact]
-    public void Damage_keeps_the_sheets_tables_and_has_four_panes_down_its_second_column()
+    public void Damage_has_the_chart_and_the_battle_log_across_the_top()
     {
         var a = SplitTree.Arrange(PaneLayouts.Damage, W, H, Limits);
 
-        // The left-hand column is sheet 01's, to the unit.
-        Assert.Equal(new Box(0, 0, 940, 334), a.Panes["bars"]);
-        Assert.Equal(new Box(0, 335, 940, 371), a.Panes["actions"]);
-        // The right: the chart, By damage type over By target, the
-        // drill-down. With the drill-down open that body is short for
-        // four: the two tables are at their least.
-        Assert.Equal(new Box(941, 0, 499, 254), a.Panes["line"]);
-        Assert.Equal(new Box(941, 255, 499, 132), a.Panes["types"]);
-        Assert.Equal(new Box(941, 388, 499, 132), a.Panes["targets"]);
-        Assert.Equal(new Box(941, 521, 499, 185), a.Panes["drill"]);
+        // A third of the body tall: the chart, the Battle Log beside it.
+        Assert.Equal(new Box(0, 0, 1050, 238), a.Panes["line"]);
+        Assert.Equal(new Box(1051, 0, 389, 238), a.Panes["fights"]);
+        // Under them, two columns whose rule is in line with the one above:
+        // the per-character table over Actions, Filters over the drill-down.
+        Assert.Equal(new Box(0, 239, 1050, 181), a.Panes["bars"]);
+        Assert.Equal(new Box(0, 421, 1050, 285), a.Panes["actions"]);
+        Assert.Equal(new Box(1051, 239, 389, 182), a.Panes["filters"]);
+        Assert.Equal(new Box(1051, 422, 389, 284), a.Panes["drill"]);
         Assert.Equal(6, a.Panes.Count);
         Assert.Equal(5, a.Dividers.Count);
     }
 
     [Fact]
-    public void Damages_side_tables_have_the_drill_downs_room_until_an_action_is_picked()
+    public void Damages_filters_have_the_drill_downs_room_until_an_action_is_picked()
     {
         // The drill-down is its heading until then, which is how the
         // section is nearly always seen.
         var a = SplitTree.Arrange(PaneLayouts.Damage, W, H, Limits, null, new HashSet<string> { "drill" });
 
-        Assert.Equal(new Box(941, 0, 499, 254), a.Panes["line"]);
-        Assert.Equal(new Box(941, 255, 499, 210), a.Panes["types"]);
-        Assert.Equal(new Box(941, 466, 499, 209), a.Panes["targets"]);
-        Assert.Equal(new Box(941, 676, 499, 30), a.Panes["drill"]);
-        // The rule between the two tables can be moved; the one over the
-        // folded drill-down cannot.
-        Assert.False(a.Dividers.Single(d => d.Path == "110").Held);
+        Assert.Equal(new Box(0, 0, 1050, 238), a.Panes["line"]);
+        Assert.Equal(new Box(1051, 239, 389, 436), a.Panes["filters"]);
+        Assert.Equal(new Box(1051, 676, 389, 30), a.Panes["drill"]);
+        // The rule over the folded drill-down cannot be moved.
         Assert.True(a.Dividers.Single(d => d.Path == "11").Held);
     }
 
     [Fact]
-    public void The_two_side_tables_are_the_damage_sections_alone()
+    public void The_filters_pane_is_the_damage_sections_alone()
     {
         // Healing is never isolated, and the Compare section has tables of
         // its own, under keys of its own: a key names one pane of one section.
-        Assert.Equal("types", PaneLayouts.Types);
-        Assert.Equal("targets", PaneLayouts.Targets);
-        Assert.DoesNotContain(SplitTree.Keys(PaneLayouts.Healing), k => k is PaneLayouts.Types or PaneLayouts.Targets);
+        Assert.Equal("filters", PaneLayouts.Filters);
+        Assert.DoesNotContain(PaneLayouts.Filters, SplitTree.Keys(PaneLayouts.Healing));
         var all = SplitTree.Keys(PaneLayouts.Damage).Concat(SplitTree.Keys(PaneLayouts.Healing))
                            .Concat(SplitTree.Keys(PaneLayouts.Compare)).ToList();
-        Assert.Equal(15, all.Count);
+        Assert.Equal(18, all.Count);
         Assert.Equal(all.Count, all.Distinct().Count());
+        // No pane of this build has a former key of another.
+        Assert.DoesNotContain(all, PaneLayouts.Former.ContainsKey);
     }
 
     [Fact]
@@ -124,7 +121,7 @@ public class SplitTreeTests
         // Sheet 03 is 1000 tall and its bands take 172: the panes have 728.
         // Rules at x 940.5, y 476.5 and y 783.5 in a window whose panes
         // begin at y 248.
-        var a = SplitTree.Arrange(PaneLayouts.Compare, W, 728, Limits);
+        var a = SplitTree.Arrange(Trees.OldCompare, W, 728, Limits);
 
         Assert.Equal(new Box(0, 0, 940, 728), a.Panes["cactors"]);
         Assert.Equal(new Box(941, 0, 499, 228), a.Panes["cpace"]);
@@ -137,16 +134,16 @@ public class SplitTreeTests
     [Fact]
     public void Compare_needs_three_least_panes_down_its_second_column()
     {
-        Assert.Equal((641.0, 398.0), SplitTree.Least(PaneLayouts.Compare, Limits));
-        Assert.Equal(new[] { "cactors", "cpace", "ckinds", "ctargets" }, SplitTree.Keys(PaneLayouts.Compare));
+        Assert.Equal((641.0, 398.0), SplitTree.Least(Trees.OldCompare, Limits));
+        Assert.Equal(new[] { "cactors", "cpace", "ckinds", "ctargets" }, SplitTree.Keys(Trees.OldCompare));
     }
 
     [Fact]
     public void Panes_are_listed_in_reading_order()
     {
-        // Down the left-hand column, then down the right: the order they
-        // stand in when a narrow window has one column.
-        Assert.Equal(new[] { "bars", "actions", "line", "types", "targets", "drill" }, SplitTree.Keys(PaneLayouts.Damage));
+        // Across the top, then down the left-hand column, then down the
+        // right: the order they stand in when a narrow window has one column.
+        Assert.Equal(new[] { "line", "fights", "bars", "actions", "filters", "drill" }, SplitTree.Keys(PaneLayouts.Damage));
         Assert.Equal(new[] { "hbars", "hactions", "hsupport", "hline", "hdrill" }, SplitTree.Keys(PaneLayouts.Healing));
         Assert.Equal(new[] { "only" }, SplitTree.Keys(Pane("only")));
     }
@@ -157,10 +154,10 @@ public class SplitTreeTests
         Assert.Equal((641.0, 265.0), SplitTree.Least(Four, Limits));
         // Healing: three down its second column.
         Assert.Equal((641.0, 398.0), SplitTree.Least(PaneLayouts.Healing, Limits));
-        // Damage: four down its second column, three of them and a heading
-        // while the drill-down has nothing picked.
-        Assert.Equal((641.0, 531.0), SplitTree.Least(PaneLayouts.Damage, Limits));
-        Assert.Equal((641.0, 429.0), SplitTree.Least(PaneLayouts.Damage, Limits, null, new HashSet<string> { "drill" }));
+        // Damage: the top row's one pane over the two under it, in either
+        // column; the drill-down folded to its heading needs no less.
+        Assert.Equal((641.0, 398.0), SplitTree.Least(PaneLayouts.Damage, Limits));
+        Assert.Equal((641.0, 398.0), SplitTree.Least(PaneLayouts.Damage, Limits, null, new HashSet<string> { "drill" }));
     }
 
     // ------------------------------------------------------------ the rules
@@ -439,13 +436,13 @@ public class SplitTreeTests
     public void Compares_table_of_characters_folds_to_a_rail()
     {
         // The one pane of the installed arrangements that is alone in its column.
-        var a = SplitTree.Arrange(SplitTree.Fold(PaneLayouts.Compare, "cactors", true), W, 728, Limits);
+        var a = SplitTree.Arrange(SplitTree.Fold(Trees.OldCompare, "cactors", true), W, 728, Limits);
 
         Assert.Equal(new Box(0, 0, 30, 728), a.Panes["cactors"]);
         Assert.Equal(new Box(31, 0, 1409, 228), a.Panes["cpace"]);
         Assert.Equal(new[] { "cactors" }, a.Rails);
         // And in a column it shares, a pane folds to its heading as before.
-        var b = SplitTree.Arrange(SplitTree.Fold(PaneLayouts.Compare, "cpace", true), W, 728, Limits);
+        var b = SplitTree.Arrange(SplitTree.Fold(Trees.OldCompare, "cpace", true), W, 728, Limits);
         Assert.Equal(new Box(941, 0, 499, 30), b.Panes["cpace"]);
         Assert.Empty(b.Rails);
     }
@@ -538,4 +535,52 @@ public class SplitTreeTests
         // Within a pixel of where the shares put them.
         Assert.InRange(a.Panes["bars"].Width, 939, 941);
     }
+
+    // ------------------------------------------------------- a pane not there
+
+    [Fact]
+    public void A_pane_not_there_gives_its_room_and_its_rule_to_its_neighbour()
+    {
+        var absent = new HashSet<string> { "ckinds" };
+        var a = SplitTree.Arrange(Trees.OldCompare, W, 728, Limits, null, null, absent);
+
+        Assert.Equal(new Box(0, 0, 940, 728), a.Panes["cactors"]);
+        Assert.Equal(new Box(941, 0, 499, 228), a.Panes["cpace"]);
+        // Where ckinds and ctargets stood, and the rule between them.
+        Assert.Equal(new Box(941, 229, 499, 499), a.Panes["ctargets"]);
+        Assert.Equal(3, a.Panes.Count);
+        // The rules keep their paths in the tree, which is not changed.
+        Assert.Equal(["", "1"], a.Dividers.Select(d => d.Path));
+        Assert.Equal((641.0, 265.0), SplitTree.Least(Trees.OldCompare, Limits, null, null, absent));
+    }
+
+    [Fact]
+    public void A_split_whose_one_half_is_not_there_is_its_other_half()
+    {
+        // The folded pane is alone in its column once its neighbour is gone: a rail.
+        var tree = Columns(0.5, Rows(0.5, Pane("a", folded: true), Pane("gone")), Pane("b"));
+        var a = SplitTree.Arrange(tree, 1001, 400, Limits, null, null, new HashSet<string> { "gone" });
+        Assert.Equal(new Box(0, 0, 30, 400), a.Panes["a"]);
+        Assert.Equal(new[] { "a" }, a.Rails);
+        Assert.Equal([""], a.Dividers.Select(d => d.Path));
+
+        // A whole half gone, and nothing at all.
+        var half = SplitTree.Arrange(Columns(0.5, Rows(0.5, Pane("x"), Pane("y")), Pane("b")), 1001, 400, Limits, null, null,
+                                     new HashSet<string> { "x", "y" });
+        Assert.Equal(new Box(0, 0, 1001, 400), half.Panes["b"]);
+        Assert.Empty(half.Dividers);
+        Assert.Empty(SplitTree.Arrange(Pane("x"), 800, 500, Limits, null, null, new HashSet<string> { "x" }).Panes);
+        Assert.Equal((0.0, 0.0), SplitTree.Least(Pane("x"), Limits, null, null, new HashSet<string> { "x" }));
+    }
+}
+
+/// <summary>Compare's arrangement before its redesign (2026-11-17): the
+/// tests of how a tree is arranged, edited and written were made on it.</summary>
+static class Trees
+{
+    public static readonly SplitNode OldCompare =
+        new PaneSplit(SplitWay.Columns, 0.653,
+            new PaneLeaf("cactors"),
+            new PaneSplit(SplitWay.Rows, 0.3136, new PaneLeaf("cpace"),
+                new PaneSplit(SplitWay.Rows, 0.6145, new PaneLeaf("ckinds"), new PaneLeaf("ctargets"))));
 }

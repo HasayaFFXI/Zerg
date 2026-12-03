@@ -37,7 +37,44 @@ public class SplitEditsTests
     static readonly SplitNode Four =
         Columns(0.653, Rows(0.474, Pane("bars"), Pane("actions")), Rows(0.42, Pane("line"), Pane("drill")));
 
+    /// <summary>
+    /// Six: the Damage section as installed from the side tables until it
+    /// gained Fights (2026-11-02). The side tables' repairs are tested
+    /// against it, as they were made.
+    /// </summary>
+    static readonly SplitNode Six =
+        Columns(0.653, Rows(0.474, Pane("bars"), Pane("actions")),
+            Rows(0.36, Pane("line"), Rows(0.5, Rows(0.5, Pane("types"), Pane("targets")), Pane("drill"))));
+
+    /// <summary>
+    /// The Damage section as installed from Fights until the owner's own
+    /// arrangement was installed (both 2026-11-02): Fights between the two
+    /// tables of the left column, Filters under the chart. The repairs of
+    /// arrangements saved before Fights are tested against it, as they
+    /// were made.
+    /// </summary>
+    static readonly SplitNode Stacked =
+        Columns(0.653, Rows(0.42, Pane("bars"), Rows(0.38, Pane("fights"), Pane("actions"))),
+            Rows(0.36, Pane("line"), Rows(0.5, Pane("filters"), Pane("drill"))));
+
     // ------------------------------------------------------------- finding
+
+    [Fact]
+    public void Stacked_gives_the_panes_over_and_under_a_pane_in_its_column()
+    {
+        var c = PaneLayouts.Compare;
+        Assert.Equal([PaneLayouts.CompareDeltas, PaneLayouts.ComparePace, PaneLayouts.CompareFights, PaneLayouts.CompareSupport],
+                     SplitTree.Stacked(c, PaneLayouts.CompareDrill));
+        Assert.Equal([PaneLayouts.CompareActions], SplitTree.Stacked(c, PaneLayouts.CompareBars));
+
+        // Beside another only, in a column of its own, or not there at all: none.
+        var pair = Columns(0.5, Pane("a"), Rows(0.5, Pane("b"), Columns(0.5, Pane("c"), Pane("d"))));
+        Assert.Empty(SplitTree.Stacked(pair, "a"));
+        Assert.Empty(SplitTree.Stacked(pair, "c"));
+        Assert.Equal(["c", "d"], SplitTree.Stacked(pair, "b"));
+        Assert.Empty(SplitTree.Stacked(pair, "e"));
+        Assert.Empty(SplitTree.Stacked(Pane("a"), "a"));
+    }
 
     [Fact]
     public void A_pane_is_found_by_its_key_and_by_its_path()
@@ -46,7 +83,7 @@ public class SplitEditsTests
         Assert.Null(SplitTree.Leaf(Four, "hline"));
         Assert.Equal("00", SplitTree.PathTo(Four, "bars"));
         Assert.Equal("11", SplitTree.PathTo(Four, "drill"));
-        Assert.Equal("111", SplitTree.PathTo(PaneLayouts.Compare, "ctargets"));
+        Assert.Equal("111", SplitTree.PathTo(Trees.OldCompare, "ctargets"));
         Assert.Equal("", SplitTree.PathTo(Pane("only"), "only"));
         Assert.Null(SplitTree.PathTo(Four, "nobody"));
     }
@@ -318,7 +355,7 @@ public class SplitEditsTests
     [InlineData("cpace", PaneSide.Above, null)]
     public void And_so_it_is_in_Compares_three_in_a_column(string key, PaneSide side, string? neighbour)
     {
-        Assert.Equal(neighbour, SplitTree.Neighbour(PaneLayouts.Compare, key, side));
+        Assert.Equal(neighbour, SplitTree.Neighbour(Trees.OldCompare, key, side));
     }
 
     [Fact]
@@ -470,7 +507,7 @@ public class SplitEditsTests
             Columns(0.5, Pane("bars"),
                 Rows(0.5, Rows(0.36, Pane("line"), Rows(0.5, Rows(0.5, Pane("types"), Pane("targets")), Pane("drill"))),
                      Pane("actions"))),
-            SplitTree.Repair(saved, PaneLayouts.Damage));
+            SplitTree.Repair(saved, Six));
     }
 
     // ------------------------------- a tree from before the two side tables
@@ -482,17 +519,16 @@ public class SplitEditsTests
         // had set: the new installed shape, and those shares still theirs.
         var saved = SplitTree.SetRatio(SplitTree.SetRatio(Four, "", 0.6), "1", 0.3);
 
-        var tree = SplitTree.Repair(saved, PaneLayouts.Damage);
+        var tree = SplitTree.Repair(saved, Six);
 
         Assert.Equal(
             Columns(0.6, Rows(0.474, Pane("bars"), Pane("actions")),
                 Rows(0.3, Pane("line"), Rows(0.5, Rows(0.5, Pane("types"), Pane("targets")), Pane("drill")))),
             tree);
         // Arranged as installed but for the shares, it has the installed order.
-        Assert.Equal(SplitTree.Keys(PaneLayouts.Damage), SplitTree.Keys(tree));
+        Assert.Equal(SplitTree.Keys(Six), SplitTree.Keys(tree));
         // And the installed four, said outright, is the installed six.
-        Assert.Same(PaneLayouts.Damage,
-                    SplitTree.Repair(SplitTree.SetRatio(Four, "1", 0.36), PaneLayouts.Damage));
+        Assert.Same(Six, SplitTree.Repair(SplitTree.SetRatio(Four, "1", 0.36), Six));
     }
 
     [Fact]
@@ -503,7 +539,7 @@ public class SplitEditsTests
         // had it on 2026-10-09, before the build with the side tables ran.
         var saved = Columns(0.652, Rows(0.474, Pane("line"), Pane("bars")), Rows(0.42, Pane("actions"), Pane("drill")));
 
-        var tree = SplitTree.Repair(saved, PaneLayouts.Damage);
+        var tree = SplitTree.Repair(saved, Six);
 
         Assert.Equal(
             Columns(0.652, Rows(0.474, Pane("line"), Pane("bars")),
@@ -530,7 +566,23 @@ public class SplitEditsTests
         Assert.Equal(SplitTree.Arrange(saved, 1700, 870, Limits, null, folded).Panes["drill"],
                      SplitTree.Arrange(tree, 1700, 870, Limits, null, folded).Panes["drill"]);
         // Repaired again, it is the same tree: a repair is made once.
-        Assert.Same(tree, SplitTree.Repair(tree, PaneLayouts.Damage));
+        Assert.Same(tree, SplitTree.Repair(tree, Six));
+    }
+
+    [Fact]
+    public void An_arrangement_saved_before_fights_gains_it_over_actions()
+    {
+        // The six as installed, with a share a player had set.
+        var saved = SplitTree.SetRatio(Six, "", 0.6);
+
+        var tree = SplitTree.Repair(saved, Stacked, PaneLayouts.Former);
+
+        Assert.Equal(Rows(0.474, Pane("bars"), Rows(0.38, Pane("fights"), Pane("actions"))), SplitTree.At(tree, "0"));
+        Assert.Equal(0.6, SplitTree.At(tree, "")!.Ratio);
+        Assert.Equal(SplitTree.Keys(Stacked), SplitTree.Keys(tree));
+        // And the installed six, said outright, is the installed arrangement.
+        Assert.Same(Stacked,
+                    SplitTree.Repair(SplitTree.SetRatio(Six, "0", 0.42), Stacked, PaneLayouts.Former));
     }
 
     [Fact]
@@ -541,7 +593,8 @@ public class SplitEditsTests
 
         var tree = PaneLayouts.Read(layouts, "Damage");
 
-        Assert.Equal(new[] { "line", "bars", "actions", "types", "targets", "drill" }, SplitTree.Keys(tree));
+        // The Battle Log beside the chart, as it is installed.
+        Assert.Equal(new[] { "line", "fights", "bars", "actions", "filters", "drill" }, SplitTree.Keys(tree));
         Assert.Equal(0.652, SplitTree.At(tree, "")!.Ratio);
         Assert.Equal(0.42, SplitTree.At(tree, "1")!.Ratio);
         // Written again it has all six, and reads back as it is.
@@ -550,16 +603,30 @@ public class SplitEditsTests
     }
 
     [Fact]
-    public void One_side_table_left_out_goes_beside_the_other()
+    public void The_two_side_tables_saved_as_panes_are_read_as_the_filters_pane_where_the_first_stood()
     {
-        // By target dragged to the left edge, and By damage type missing
-        // (a file edited by hand): the one goes over the other, as installed.
-        var saved = SplitTree.Remove(SplitTree.MoveToEdge(PaneLayouts.Damage, "targets", PaneSide.Left), "types")!;
+        // As a settings file had it on 2026-11-02: both tables folded, over
+        // Fights, under the chart. Filters takes By damage type's place,
+        // folded as it was; By target's place goes to its neighbour.
+        var layouts = Json(
+            """{"Damage":{"split":"columns","share":0.4793,"first":{"split":"rows","share":0.2896,"first":{"pane":"bars"},"second":{"split":"rows","share":0.4606,"first":{"pane":"actions"},"second":{"pane":"drill"}}},"second":{"split":"rows","share":0.3158,"first":{"pane":"line"},"second":{"split":"rows","share":0.5,"first":{"pane":"types","folded":true},"second":{"split":"rows","share":0.5,"first":{"pane":"targets","folded":true},"second":{"pane":"fights"}}}}}}""");
 
-        var tree = SplitTree.Repair(saved, PaneLayouts.Damage);
+        var tree = PaneLayouts.Read(layouts, "Damage");
 
-        Assert.Equal(Rows(0.5, Pane("types"), Pane("targets")), SplitTree.At(tree, "0"));
-        Assert.Equal(6, SplitTree.Keys(tree).Count);
+        Assert.Equal(
+            Columns(0.4793, Rows(0.2896, Pane("bars"), Rows(0.4606, Pane("actions"), Pane("drill"))),
+                Rows(0.3158, Pane("line"), Rows(0.5, Pane("filters", folded: true), Pane("fights")))),
+            tree);
+        // By target dragged to the left edge, By damage type left where it
+        // was: Filters stands at the left edge, where By target is met first.
+        var moved = SplitTree.MoveToEdge(Six, "targets", PaneSide.Left);
+        var repaired = SplitTree.Repair(moved, Stacked, PaneLayouts.Former);
+        Assert.Equal("0", SplitTree.PathTo(repaired, "filters"));
+        Assert.Equal(SplitTree.Keys(Stacked).Order(), SplitTree.Keys(repaired).Order());
+        // Without the former keys the two are panes this build has not got,
+        // and Filters is put back as installed, beside the drill-down.
+        Assert.Equal(Rows(0.36, Pane("line"), Rows(0.5, Pane("filters"), Pane("drill"))),
+                     SplitTree.At(SplitTree.Repair(Six, Stacked), "1"));
     }
 
     [Fact]
@@ -608,7 +675,7 @@ public class SplitEditsTests
     [Fact]
     public void A_tree_is_written_as_shares_of_the_room()
     {
-        var tree = SplitTree.Fold(PaneLayouts.Compare, "ckinds", true);
+        var tree = SplitTree.Fold(Trees.OldCompare, "ckinds", true);
 
         Assert.Equal(
             """{"split":"columns","share":0.653,"first":{"pane":"cactors"},"second":{"split":"rows","share":0.3136,"first":""" +
@@ -841,5 +908,28 @@ public class SplitEditsTests
         // Put down on its own place, or let go outside: the same tree, the same object.
         Assert.Same(tree, Dropped(1200, 150));
         Assert.Same(tree, Dropped(-20, 300));
+    }
+
+    [Fact]
+    public void A_pane_opened_again_is_no_taller_than_it_needs_and_never_shorter_than_its_share()
+    {
+        // Everything over Filters, which was folded with a share that gave
+        // the rest only a quarter: opened as it was, it would take three.
+        var tree = Rows(0.2531, Columns(0.76, Pane("line"), Pane("bars")), Pane("filters", folded: true));
+        var dividers = SplitTree.Arrange(tree, W, H, Limits).Dividers;
+        var opened = SplitTree.Open(tree, "filters", dividers, 250);
+        Assert.False(SplitTree.Leaf(opened, "filters")!.Folded);
+        var placed = SplitTree.Arrange(opened, W, H, Limits).Panes;
+        Assert.InRange(placed["filters"].Height, 249, 251);
+        Assert.InRange(placed["line"].Height, H - 252, H - 248);
+
+        // Wanting more than its share: it keeps the share, and is not grown.
+        var big = SplitTree.Open(tree, "filters", dividers, 650);
+        Assert.Equal(0.2531, ((PaneSplit)big).Ratio);
+
+        // Over and under the other way round: the first half.
+        var top = Rows(0.8, Pane("filters", folded: true), Pane("bars"));
+        var t = SplitTree.Open(top, "filters", SplitTree.Arrange(top, W, H, Limits).Dividers, 200);
+        Assert.InRange(SplitTree.Arrange(t, W, H, Limits).Panes["filters"].Height, 199, 201);
     }
 }

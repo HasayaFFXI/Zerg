@@ -89,6 +89,20 @@ public class FormatTests
     }
 
     [Fact]
+    public void An_axis_reads_in_thousands_from_a_thousand_with_no_empty_decimal()
+    {
+        Assert.Equal("0", Format.Axis(0));
+        Assert.Equal("500", Format.Axis(500));
+        Assert.Equal("5K", Format.Axis(5000));        // a healing axis reads as a damage axis does
+        Assert.Equal("2.5K", Format.Axis(2500));
+        Assert.Equal("20K", Format.Axis(20000));
+        Assert.Equal("500K", Format.Axis(500000));
+        Assert.Equal("1M", Format.Axis(1e6));
+        Assert.Equal("1.5M", Format.Axis(1.5e6));
+        Assert.Equal("-20K", Format.Axis(-20000));
+    }
+
+    [Fact]
     public void Clocks()
     {
         Assert.Equal("0:00", Format.Elapsed(999));
@@ -98,7 +112,9 @@ public class FormatTests
         Assert.Equal("00:59", Format.Stopwatch(59_999));
         Assert.Equal("01:00", Format.Stopwatch(60_000));
         Assert.Equal("1:02:03", Format.Stopwatch(3_723_000));
-        Assert.Equal("42s", Format.Duration(42.4));
+        Assert.Equal("42.4s", Format.Duration(42.4));
+        Assert.Equal("0.0s", Format.Duration(0.04));
+        Assert.Equal("1m 00s", Format.Duration(59.96));
         Assert.Equal("4m 07s", Format.Duration(247));
         Assert.Equal("1h 5m", Format.Duration(3_930));
         // Under a second either side of zero is no time, and has no sign.
@@ -106,6 +122,25 @@ public class FormatTests
         Assert.Equal("—", Format.Elapsed(double.NaN));
         Assert.Equal("—", Format.Stopwatch(double.PositiveInfinity));
         Assert.Equal("—", Format.Duration(double.NaN));
+    }
+
+    [Fact]
+    public void ClocksToTheTenth()
+    {
+        // Cut, never rounded up: 23.99 s has not reached 24.
+        Assert.Equal("0:23.9", Format.Elapsed(23_999, tenths: true));
+        Assert.Equal("3:07.4", Format.Elapsed(187_400, tenths: true));
+        Assert.Equal("1:00:00.0", Format.Elapsed(3_600_000, tenths: true));
+        Assert.Equal("00:59.9", Format.Stopwatch(59_999, tenths: true));
+        Assert.Equal("01:00.0", Format.Stopwatch(60_000, tenths: true));
+        Assert.Equal("1:02:03.5", Format.Stopwatch(3_723_500, tenths: true));
+        Assert.Equal(".9", Format.Tenths(23_917));
+        Assert.Equal(".0", Format.Tenths(24_000));
+        // A sign once there is a tenth to print, none before.
+        Assert.Equal("-0:00.5", Format.Elapsed(-500, tenths: true));
+        Assert.Equal("0:00.0", Format.Elapsed(-99, tenths: true));
+        Assert.Equal("—", Format.Elapsed(double.NaN, tenths: true));
+        Assert.Equal("", Format.Tenths(double.NaN));
     }
 
     [Fact]
@@ -118,5 +153,37 @@ public class FormatTests
         Assert.Equal("—", Format.Day(-1e15));
         Assert.False(Format.TryLocal(3e14, out _));
         Assert.True(Format.TryLocal(1_791_600_808_000, out _));
+    }
+
+    static double Local(int y, int mo, int d, int h, int mi, int s, int ms = 0)
+    {
+        var at = new DateTime(y, mo, d, h, mi, s, ms);
+        return new DateTimeOffset(at, TimeZoneInfo.Local.GetUtcOffset(at)).ToUnixTimeMilliseconds();
+    }
+
+    [Fact]
+    public void A_span_on_disk_is_written_to_the_second()
+    {
+        Assert.Equal("Nov 18, 21:35:04 – 22:37:15",
+                     Format.Span(Local(2026, 11, 18, 21, 35, 4, 900), Local(2026, 11, 18, 22, 37, 15)));
+        // The end is a time of day alone, past midnight too.
+        Assert.Equal("Nov 8, 23:40:00 – 00:20:15", Format.Span(Local(2026, 11, 8, 23, 40, 0), Local(2026, 11, 9, 0, 20, 15)));
+        Assert.Equal("", Format.Span(double.NaN, Local(2026, 11, 9, 0, 20, 15)));
+        Assert.Equal("", Format.Span(Local(2026, 11, 9, 0, 20, 15), 3e14));
+        // Still going on.
+        Assert.Equal("Nov 24, 21:35:04 – now", Format.Since(Local(2026, 11, 24, 21, 35, 4, 500)));
+        Assert.Equal("", Format.Since(double.NaN));
+    }
+
+    [Fact]
+    public void A_files_size_is_whole_kilobytes_rounded_up_then_megabytes_to_the_tenth()
+    {
+        Assert.Equal("empty", Format.Size(0));
+        Assert.Equal("1 KB", Format.Size(176));
+        Assert.Equal("1 KB", Format.Size(1024));
+        Assert.Equal("2 KB", Format.Size(1025));
+        Assert.Equal("1,024 KB", Format.Size(1024 * 1024 - 1));
+        Assert.Equal("1.0 MB", Format.Size(1024 * 1024));
+        Assert.Equal("2.7 MB", Format.Size(2_856_749));
     }
 }

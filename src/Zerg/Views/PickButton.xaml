@@ -13,7 +13,7 @@
 
        Its data context is a PickFilter, which says which word it is. The menu
        is a context menu of this control, made of the picker's rows each
-       time it opens (PickButton.xaml.cs), alphabetical, and it stays open
+       time it opens (PickButton.xaml.cs), largest first, and it stays open
        while lines are ticked. -->
   <UserControl.Resources>
 
@@ -22,7 +22,7 @@
     <Style x:Key="Part" TargetType="Button">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource Text2Brush}"/>
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource ZFocus}"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -42,20 +42,20 @@
 
     <!-- A figure in a line of the menu. -->
     <Style x:Key="Amount" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="TextAlignment" Value="Right"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
     </Style>
     <Style x:Key="Named" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="{StaticResource BodySize}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
       <Setter Property="Margin" Value="0,0,8,0"/>
     </Style>
     <Style x:Key="Heading" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
@@ -131,7 +131,7 @@
                         <ColumnDefinition Width="46"/>
                       </Grid.ColumnDefinitions>
                       <TextBlock Text="{Binding Word}" Style="{StaticResource Heading}"/>
-                      <TextBlock Grid.Column="1" Text="Damage" Style="{StaticResource Heading}" TextAlignment="Right"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource Heading}" TextAlignment="Right"/>
                       <TextBlock Grid.Column="2" Text="Share" Style="{StaticResource Heading}" TextAlignment="Right"/>
                     </Grid>
                     <Grid Visibility="{Binding Paired, Converter={StaticResource Visible}}">
@@ -207,8 +207,7 @@
               </Style>
             </TextBlock.Style>
           </TextBlock>
-          <Path Data="M0,0 l3.5,3.5 l3.5,-3.5" StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round"
-                StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="8,2,0,0"
+          <Path Style="{StaticResource MenuChevron}"
                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
         </StackPanel>
       </Button>

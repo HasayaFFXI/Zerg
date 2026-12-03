@@ -18,8 +18,12 @@ namespace Zerg.Views;
 /// pane is moved by; the grip itself opens the menu of the heading),
 /// <see cref="Title"/>, <see cref="Note"/>, and at its right-hand end
 /// <see cref="Tools"/> (a switch that belongs to this pane and nothing
-/// else), the mark that folds the pane to its heading, and Pop out, where
-/// the card can float (<see cref="PopOutCommand"/>). The pane does not
+/// else: a view switch first, then toggles, then Columns), the mark that
+/// folds the pane to its heading, Pop out, where the card can float
+/// (<see cref="PopOutCommand"/>), and last an × where what the pane shows
+/// can be put away (<see cref="CloseCommand"/>). One line, whatever the
+/// pane: the note is a short phrase, parts parted by "·", no full stop,
+/// and the first thing cut short; its whole text is its tooltip. The pane does not
 /// move or fold itself: whatever arranges it (<see cref="SplitPanel"/>)
 /// hears the press on its heading and the clicks of its grip and its fold
 /// mark, and does it.</para>
@@ -73,7 +77,13 @@ public class Pane : HeaderedContentControl
     public static readonly DependencyProperty IsFoldedProperty = DependencyProperty.Register(nameof(IsFolded), typeof(bool),
         typeof(Pane), new FrameworkPropertyMetadata(false));
 
-    public static readonly DependencyProperty IsTallProperty = DependencyProperty.Register(nameof(IsTall), typeof(bool),
+    public static readonly DependencyProperty CloseCommandProperty = DependencyProperty.Register(nameof(CloseCommand),
+        typeof(ICommand), typeof(Pane), new FrameworkPropertyMetadata(null));
+    public static readonly DependencyProperty CloseNameProperty = DependencyProperty.Register(nameof(CloseName), typeof(string),
+        typeof(Pane), new FrameworkPropertyMetadata("Close"));
+    public static readonly DependencyProperty CloseTipProperty = DependencyProperty.Register(nameof(CloseTip), typeof(string),
+        typeof(Pane), new FrameworkPropertyMetadata(null));
+    public static readonly DependencyProperty ShowsSwatchProperty = DependencyProperty.Register(nameof(ShowsSwatch), typeof(bool),
         typeof(Pane), new FrameworkPropertyMetadata(false));
 
     public static readonly DependencyProperty SwatchProperty = DependencyProperty.Register(nameof(Swatch), typeof(System.Windows.Media.Brush),
@@ -104,22 +114,29 @@ public class Pane : HeaderedContentControl
     public object? Tools { get => GetValue(ToolsProperty); set => SetValue(ToolsProperty, value); }
 
     /// <summary>Sends the card out to float over the game. Without one, the
-    /// heading has no Pop out: a drill-down goes where its table goes.</summary>
+    /// heading has no Pop out.</summary>
     public ICommand? PopOutCommand { get => (ICommand?)GetValue(PopOutCommandProperty); set => SetValue(PopOutCommandProperty, value); }
 
     /// <summary>Folded to its heading. A pane also folds when whatever
     /// arranges it says so (<see cref="SplitPanel.FoldedProperty"/>).</summary>
     public bool IsFolded { get => (bool)GetValue(IsFoldedProperty); set => SetValue(IsFoldedProperty, value); }
 
-    /// <summary>The heading is a tall one, 44 units: the title larger, the
-    /// note on a line of its own under it, and an accent edge down the
-    /// heading's left. A drill-down's, while it is open: its title is the
-    /// action it is about, and its note says whose and how much. Folded,
-    /// or in a floating panel, the heading is as any other pane's.</summary>
-    public bool IsTall { get => (bool)GetValue(IsTallProperty); set => SetValue(IsTallProperty, value); }
+    /// <summary>Puts away what the pane shows (a drill-down's action): the
+    /// × that ends the heading. Without one, the heading has none. Not
+    /// while the pane is folded, nor in a floating panel, whose bar has
+    /// its own.</summary>
+    public ICommand? CloseCommand { get => (ICommand?)GetValue(CloseCommandProperty); set => SetValue(CloseCommandProperty, value); }
+    /// <summary>What the × is called, to UI Automation ("Close drill-down").</summary>
+    public string CloseName { get => (string)GetValue(CloseNameProperty); set => SetValue(CloseNameProperty, value); }
+    /// <summary>What the × says it does, on hover.</summary>
+    public string? CloseTip { get => (string?)GetValue(CloseTipProperty); set => SetValue(CloseTipProperty, value); }
 
-    /// <summary>A colour to go before the note in a tall heading: whose
-    /// action a drill-down is about.</summary>
+    /// <summary><see cref="Swatch"/> goes before the note: a drill-down's,
+    /// while it is open. Folded, or in a floating panel, it does not.</summary>
+    public bool ShowsSwatch { get => (bool)GetValue(ShowsSwatchProperty); set => SetValue(ShowsSwatchProperty, value); }
+
+    /// <summary>A colour to go before the note (<see cref="ShowsSwatch"/>):
+    /// whose action a drill-down is about.</summary>
     public System.Windows.Media.Brush? Swatch
     {
         get => (System.Windows.Media.Brush?)GetValue(SwatchProperty);
@@ -139,13 +156,14 @@ public class Pane : HeaderedContentControl
     // and the two have no name: a script reads the names of hidden things
     // too.
 
-    ButtonBase? fold;
+    ButtonBase? fold, popOut;
     PaneGrip? grip;
 
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
         fold = GetTemplateChild("Fold") as ButtonBase;
+        popOut = GetTemplateChild("PopOut") as ButtonBase;
         grip = GetTemplateChild("Grip") as PaneGrip;
         Call();
     }
@@ -154,13 +172,13 @@ public class Pane : HeaderedContentControl
     {
         base.OnPropertyChanged(e);
         if (e.Property == TitleProperty || e.Property == IsFoldedProperty || e.Property == SplitPanel.FoldedProperty ||
-            e.Property == SplitPanel.TitleProperty || e.Property == Float.OnProperty)
+            e.Property == SplitPanel.TitleProperty || e.Property == Float.OnProperty || e.Property == PopOutCommandProperty)
             Call();
     }
 
     void Call()
     {
-        if (fold is null && grip is null) return;
+        if (fold is null && grip is null && popOut is null) return;
         string name = SplitPanel.GetTitle(this) is { Length: > 0 } given ? given : Title ?? "";
         // Nameless too while the pane has no title (Compare's, until both
         // slots hold a parse): "Fold " is no name.
@@ -174,6 +192,9 @@ public class Pane : HeaderedContentControl
             fold.IsEnabled = folded || !IsFolded;
         }
         if (grip != null) Say(grip, floating ? "" : "Move " + name);
+        // By the name that does not change, as the other two: "Pop out
+        // Drill-down" whatever action it is open on.
+        if (popOut != null) Say(popOut, floating || PopOutCommand is null ? "" : "Pop out " + name);
 
         static void Say(UIElement part, string name)
         {

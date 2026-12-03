@@ -157,20 +157,21 @@ public static partial class SplitTree
     /// </summary>
     public static (double Width, double Height) Least(SplitNode tree, PaneLimits limits,
                                                       IReadOnlyDictionary<string, double>? fixedHeights = null,
-                                                      IReadOnlySet<string>? folded = null)
+                                                      IReadOnlySet<string>? folded = null,
+                                                      IReadOnlySet<string>? absent = null)
     {
-        switch (tree)
+        switch (Present(tree, absent))
         {
             case PaneLeaf leaf:
                 return (limits.MinWidth, Fixed(leaf, limits, fixedHeights, folded) ?? limits.MinHeight);
             case PaneSplit split:
-                var (w1, h1) = Least(split.First, limits, fixedHeights, folded);
-                var (w2, h2) = Least(split.Second, limits, fixedHeights, folded);
+                var (w1, h1) = Least(split.First, limits, fixedHeights, folded, absent);
+                var (w2, h2) = Least(split.Second, limits, fixedHeights, folded, absent);
                 if (split.Way == SplitWay.Rows) return (Math.Max(w1, w2), h1 + limits.Rule + h2);
                 // A rail is a heading wide, and as tall as any pane has to
                 // be: its title reads down it.
-                if (IsRail(split.First, fixedHeights, folded)) (w1, h1) = (limits.Heading, limits.MinHeight);
-                if (IsRail(split.Second, fixedHeights, folded)) (w2, h2) = (limits.Heading, limits.MinHeight);
+                if (IsRail(split.First, fixedHeights, folded, absent)) (w1, h1) = (limits.Heading, limits.MinHeight);
+                if (IsRail(split.Second, fixedHeights, folded, absent)) (w2, h2) = (limits.Heading, limits.MinHeight);
                 return (w1 + limits.Rule + w2, Math.Max(h1, h2));
             default:
                 return (0, 0);
@@ -188,9 +189,15 @@ public static partial class SplitTree
     /// their own just now, by key (a drill-down with nothing picked). They
     /// are arranged as the panes the tree says are folded are, which need
     /// no entry here.</param>
+    /// <param name="absent">The panes that are not there just now (one a
+    /// section has in one of its modes only). Each is given no room and no
+    /// rule: its split is its other half, which has the room the two had.
+    /// The tree is not changed, so every rule keeps its path in it and the
+    /// pane comes back where it stood.</param>
     public static Arrangement Arrange(SplitNode tree, double width, double height, PaneLimits limits,
                                       IReadOnlyDictionary<string, double>? fixedHeights = null,
-                                      IReadOnlySet<string>? folded = null)
+                                      IReadOnlySet<string>? folded = null,
+                                      IReadOnlySet<string>? absent = null)
     {
         var panes = new Dictionary<string, Box>();
         var dividers = new List<Divider>();
@@ -198,8 +205,9 @@ public static partial class SplitTree
         Place(tree, new Box(0, 0, Whole(width), Whole(height)), "");
         return new Arrangement(panes, dividers, rails);
 
-        void Place(SplitNode node, Box box, string path)
+        void Place(SplitNode whole, Box box, string path)
         {
+            var node = Present(whole, absent, ref path);
             if (node is PaneLeaf leaf)
             {
                 panes[leaf.Key] = box;
@@ -211,8 +219,8 @@ public static partial class SplitTree
             double rule = Math.Min(limits.Rule, columns ? box.Width : box.Height);
             double room = (columns ? box.Width : box.Height) - rule;
 
-            var (w1, h1) = Least(split.First, limits, fixedHeights, folded);
-            var (w2, h2) = Least(split.Second, limits, fixedHeights, folded);
+            var (w1, h1) = Least(split.First, limits, fixedHeights, folded, absent);
+            var (w2, h2) = Least(split.Second, limits, fixedHeights, folded, absent);
             // A height of its own counts only where the halves are one over
             // the other: side by side, a short pane is still as tall as the
             // room. What a folded pane has side by side is a width of its
@@ -220,23 +228,23 @@ public static partial class SplitTree
             double? own1, own2;
             if (columns)
             {
-                own1 = IsRail(split.First, fixedHeights, folded) ? limits.Heading : null;
-                own2 = IsRail(split.Second, fixedHeights, folded) ? limits.Heading : null;
+                own1 = IsRail(split.First, fixedHeights, folded, absent) ? limits.Heading : null;
+                own2 = IsRail(split.Second, fixedHeights, folded, absent) ? limits.Heading : null;
                 if (own1 != null)
                 {
                     w1 = limits.Heading;
-                    rails.Add(((PaneLeaf)split.First).Key);
+                    rails.Add(((PaneLeaf)Present(split.First, absent)!).Key);
                 }
                 if (own2 != null)
                 {
                     w2 = limits.Heading;
-                    rails.Add(((PaneLeaf)split.Second).Key);
+                    rails.Add(((PaneLeaf)Present(split.Second, absent)!).Key);
                 }
             }
             else
             {
-                own1 = FixedHeight(split.First, limits, fixedHeights, folded);
-                own2 = FixedHeight(split.Second, limits, fixedHeights, folded);
+                own1 = FixedHeight(split.First, limits, fixedHeights, folded, absent);
+                own2 = FixedHeight(split.Second, limits, fixedHeights, folded, absent);
             }
             double least1 = columns ? w1 : h1, least2 = columns ? w2 : h2;
 
@@ -328,30 +336,64 @@ public static partial class SplitTree
 
     /// <summary>A half of a split side by side that is a folded pane, and
     /// so a rail. Not a stand-in: that needs its width.</summary>
-    static bool IsRail(SplitNode half, IReadOnlyDictionary<string, double>? fixedHeights, IReadOnlySet<string>? folded) =>
-        half is PaneLeaf leaf && IsFolded(leaf, folded) && !Given(leaf, fixedHeights, out _);
+    static bool IsRail(SplitNode half, IReadOnlyDictionary<string, double>? fixedHeights, IReadOnlySet<string>? folded,
+                       IReadOnlySet<string>? absent) =>
+        Present(half, absent) is PaneLeaf leaf && IsFolded(leaf, folded) && !Given(leaf, fixedHeights, out _);
 
     /// <summary>A node's own height: a pane's, or a split's whose every
     /// pane has one (two such panes over each other are as tall as both and
     /// their rule; side by side, as tall as the taller, unless one of them
     /// is a rail, which is as tall as its room).</summary>
     static double? FixedHeight(SplitNode node, PaneLimits limits, IReadOnlyDictionary<string, double>? fixedHeights,
-                               IReadOnlySet<string>? folded)
+                               IReadOnlySet<string>? folded, IReadOnlySet<string>? absent)
     {
-        switch (node)
+        switch (Present(node, absent))
         {
             case PaneLeaf leaf:
                 return Fixed(leaf, limits, fixedHeights, folded);
             case PaneSplit split:
                 if (split.Way == SplitWay.Columns &&
-                    (IsRail(split.First, fixedHeights, folded) || IsRail(split.Second, fixedHeights, folded))) return null;
-                if (FixedHeight(split.First, limits, fixedHeights, folded) is not { } a ||
-                    FixedHeight(split.Second, limits, fixedHeights, folded) is not { } b) return null;
+                    (IsRail(split.First, fixedHeights, folded, absent) || IsRail(split.Second, fixedHeights, folded, absent))) return null;
+                if (FixedHeight(split.First, limits, fixedHeights, folded, absent) is not { } a ||
+                    FixedHeight(split.Second, limits, fixedHeights, folded, absent) is not { } b) return null;
                 return split.Way == SplitWay.Rows ? a + limits.Rule + b : Math.Max(a, b);
             default:
                 return null;
         }
     }
+
+    /// <summary>What of a node is arranged while the panes in
+    /// <paramref name="absent"/> are not there: a split one of whose halves
+    /// has no pane that is there is its other half, and
+    /// <paramref name="path"/> goes on down to it. Null when no pane under
+    /// the node is there.</summary>
+    static SplitNode? Present(SplitNode node, IReadOnlySet<string>? absent, ref string path)
+    {
+        if (absent is not { Count: > 0 }) return node;
+        while (node is PaneSplit split)
+        {
+            bool first = Gone(split.First, absent), second = Gone(split.Second, absent);
+            if (first && second) return null;
+            if (!first && !second) return split;
+            node = first ? split.Second : split.First;
+            path += first ? "1" : "0";
+        }
+        return node is PaneLeaf leaf && !absent.Contains(leaf.Key) ? leaf : null;
+    }
+
+    static SplitNode? Present(SplitNode node, IReadOnlySet<string>? absent)
+    {
+        string path = "";
+        return Present(node, absent, ref path);
+    }
+
+    /// <summary>No pane under the node is there.</summary>
+    static bool Gone(SplitNode node, IReadOnlySet<string> absent) => node switch
+    {
+        PaneLeaf leaf => absent.Contains(leaf.Key),
+        PaneSplit split => Gone(split.First, absent) && Gone(split.Second, absent),
+        _ => true,
+    };
 }
 
 /// <summary>
@@ -364,15 +406,36 @@ public static partial class SplitTree
 /// </summary>
 public static partial class PaneLayouts
 {
-    // The Damage section's six. All but the drill-down are also the keys of
+    // The Damage section's seven. All but the drill-down are also the keys of
     // the cards that can float (PanelSet); a drill-down cannot, and goes
     // where its table goes.
     public const string Bars = "bars", Actions = "actions", Line = "line", Drill = "drill";
-    /// <summary>The Damage section's two side tables: what kind of damage
-    /// (by damage type) and at whom (by target). Each row of either
-    /// isolates what it names, as the Type and Target buttons do. The
-    /// Healing section has no such panes: healing is never isolated.</summary>
-    public const string Types = "types", Targets = "targets";
+    /// <summary>The Damage section's Filters pane: its two side tables as
+    /// tabs, at whom (by target) and what kind of damage (by damage type).
+    /// Each row of either isolates what it names, as the Target and Type
+    /// buttons do. The Healing section has no such pane: healing is never
+    /// isolated.</summary>
+    public const string Filters = "filters";
+    /// <summary>The Damage section's Battle Log pane: every kill, newest
+    /// first, with the party's deaths between them; a kill isolates its
+    /// fight. Its key is the name it had first.</summary>
+    public const string Fights = "fights";
+
+    /// <summary>Panes that are now another: the two side tables, which were
+    /// panes of their own before they were the Filters pane's tabs.
+    /// A saved arrangement's pane under one of these keys is read as the
+    /// pane it became, where the first of them stood.</summary>
+    public static IReadOnlyDictionary<string, string> Former { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["types"] = Filters,
+        ["targets"] = Filters,
+        // Compare's before its redesign (2026-11-17): the characters are
+        // Overview, By damage type and By target were Filters, whose place
+        // Support has.
+        ["cactors"] = "cbars",
+        ["ckinds"] = CompareSupport,
+        ["ctargets"] = CompareSupport,
+    };
     /// <summary>The Healing section's four, each the twin of a Damage pane.</summary>
     public const string HealBars = "hbars", HealActions = "hactions", HealLine = "hline", HealDrill = "hdrill";
     /// <summary>The Healing section's fifth, with no twin: how often each
@@ -388,15 +451,24 @@ public static partial class PaneLayouts
     /// over the drill-down alone; the two tables came later (2026-10-09)
     /// and took their room from both. The drill-down is its heading until
     /// an action is picked, and the two tables have what it leaves: 210
-    /// and 209 in that body, under a chart 254 tall.
+    /// and 209 in that body, under a chart 254 tall. Fights came later
+    /// (2026-11-02) and stands between the two tables of the left column:
+    /// the per-character table 296 tall, Fights 156 (the headings, five
+    /// kills and the line under them), Actions the 254 left. Fights is
+    /// now the Battle Log, and the two tables are one pane, Filters, with a
+    /// tab for each (2026-11-02): it has the room the two had.
+    /// The owner then laid the section out afresh and made that the
+    /// installed one (2026-11-02): the chart across the top, the Battle Log
+    /// beside it, a third of the body tall; under them the per-character
+    /// table over Actions in a column 73% wide, Filters over the
+    /// drill-down beside it. The two column rules stand in one line.
     /// </summary>
     public static SplitNode Damage { get; } =
-        new PaneSplit(SplitWay.Columns, 0.653,
-            new PaneSplit(SplitWay.Rows, 0.474, new PaneLeaf(Bars), new PaneLeaf(Actions)),
-            new PaneSplit(SplitWay.Rows, 0.36, new PaneLeaf(Line),
-                new PaneSplit(SplitWay.Rows, 0.5,
-                    new PaneSplit(SplitWay.Rows, 0.5, new PaneLeaf(Types), new PaneLeaf(Targets)),
-                    new PaneLeaf(Drill))));
+        new PaneSplit(SplitWay.Rows, 0.337,
+            new PaneSplit(SplitWay.Columns, 0.73, new PaneLeaf(Line), new PaneLeaf(Fights)),
+            new PaneSplit(SplitWay.Columns, 0.73,
+                new PaneSplit(SplitWay.Rows, 0.388, new PaneLeaf(Bars), new PaneLeaf(Actions)),
+                new PaneSplit(SplitWay.Rows, 0.39, new PaneLeaf(Filters), new PaneLeaf(Drill))));
 
     /// <summary>
     /// Healing, as sheet 02 draws it: the tables in a column 940 wide and
@@ -413,21 +485,32 @@ public static partial class PaneLayouts
             new PaneSplit(SplitWay.Rows, 0.42, new PaneLeaf(HealSupport),
                 new PaneSplit(SplitWay.Rows, 0.5, new PaneLeaf(HealLine), new PaneLeaf(HealDrill))));
 
-    /// <summary>The Compare section's four: who (by character or by job;
-    /// comparing healing, by healer), both runs on one clock, what kind (by
-    /// damage type; by heal), and at whom (by target). None can float.</summary>
-    public const string CompareActors = "cactors", ComparePace = "cpace", CompareKinds = "ckinds",
-                        CompareTargets = "ctargets";
+    /// <summary>The Compare section's seven: Overview (Healing by
+    /// character), Actions (Heals), Deltas, the cumulative chart, the
+    /// Battle Log and the drill-down, each serving its Damage and its
+    /// Healing mode; and Support, there in the Healing mode only (in the
+    /// Damage mode it gives its room to the pane beside it). Support keeps
+    /// the key of the Filters pane it was the Healing side of until
+    /// Filters was taken out (2026-11-25), so saved arrangements keep its
+    /// place. None floats: a live run has a panel of its own.</summary>
+    public const string CompareBars = "cbars", CompareActions = "cactions", CompareDeltas = "cdeltas",
+                        ComparePace = "cpace", CompareFights = "cfights", CompareSupport = "cfilters",
+                        CompareDrill = "cdrill";
 
     /// <summary>
-    /// Compare, as sheet 03 draws it under its bands, in a body 1440 by
-    /// 728: the table of characters alone in a column 940 wide; in the 499
-    /// that are left, the chart 228 tall, then By damage type 306 tall over
-    /// By target. One arrangement serves its Damage and its Healing mode.
+    /// Compare, as the owner's round-three mockup draws it in 1600 by 950:
+    /// Overview over Actions in a column 64% wide; beside them Deltas,
+    /// the cumulative chart and the Battle Log, with Support (then
+    /// Filters) and the drill-down folded under them. Opening a drill-down folds Deltas and
+    /// the chart (opened from Deltas, the panes stacked with it but Deltas),
+    /// and closing it gives them back.
     /// </summary>
     public static SplitNode Compare { get; } =
-        new PaneSplit(SplitWay.Columns, 0.653,
-            new PaneLeaf(CompareActors),
-            new PaneSplit(SplitWay.Rows, 0.3136, new PaneLeaf(ComparePace),
-                new PaneSplit(SplitWay.Rows, 0.6145, new PaneLeaf(CompareKinds), new PaneLeaf(CompareTargets))));
+        new PaneSplit(SplitWay.Columns, 0.64,
+            new PaneSplit(SplitWay.Rows, 0.38, new PaneLeaf(CompareBars), new PaneLeaf(CompareActions)),
+            new PaneSplit(SplitWay.Rows, 0.44, new PaneLeaf(CompareDeltas),
+                new PaneSplit(SplitWay.Rows, 0.375, new PaneLeaf(ComparePace),
+                    new PaneSplit(SplitWay.Rows, 0.771, new PaneLeaf(CompareFights),
+                        new PaneSplit(SplitWay.Rows, 0.5, new PaneLeaf(CompareSupport, Folded: true),
+                            new PaneLeaf(CompareDrill, Folded: true))))));
 }

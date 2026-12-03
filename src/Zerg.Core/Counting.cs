@@ -9,9 +9,9 @@ public sealed class FilterOptions
     public Session? Session { get; init; }
     /// <summary>Drops every row whose actor is a monster. Null: no such drop.</summary>
     public Roster? Roster { get; init; }
-    /// <summary>Per-character switches, keyed by name: <c>false</c> excludes.
-    /// A name that is absent is included.</summary>
-    public IReadOnlyDictionary<string, bool>? Actors { get; init; }
+    /// <summary>Only rows of one of these characters, by the credited name
+    /// (<see cref="Counting.Counts"/>). Null or empty: every character.</summary>
+    public IReadOnlySet<string>? Characters { get; init; }
     /// <summary>False drops skillchain rows entirely.</summary>
     public bool Skillchains { get; init; } = true;
     /// <summary>Only rows at one of these targets, by name
@@ -20,6 +20,13 @@ public sealed class FilterOptions
     /// <summary>Only rows of one of these damage types
     /// (<see cref="DamageTypes.Of"/>). Null or empty: every type.</summary>
     public IReadOnlySet<string>? Types { get; init; }
+    /// <summary>Heals only: only heals of one of these spells, by
+    /// <see cref="HealEvent.Spell"/>. Null or empty: every spell. (A heal's
+    /// <see cref="Targets"/> is who it healed.)</summary>
+    public IReadOnlySet<string>? Spells { get; init; }
+    /// <summary>Only the rows of this one fight (<see cref="Fight.Holds"/>).
+    /// Null: every fight.</summary>
+    public Fight? Fight { get; init; }
 }
 
 /// <summary>
@@ -84,21 +91,35 @@ public static class Counting
     /// counted. Asked of the row as the file has it, so a pet's row is the
     /// one type "pet" whoever it is credited to. No clock is asked with
     /// this either.</param>
+    /// <param name="fight">One fight isolated: a row of any other is not
+    /// counted. Asked of the row as the file has it, as a target is. With
+    /// targets isolated too, a row of either counts: the fight is one more
+    /// thing isolated beside them, as one more name would be.</param>
+    /// <param name="characters">Isolated characters: a row of anyone else's
+    /// is not counted. Asked of the credited name, so isolating an owner
+    /// takes their pet too. No clock is asked with this either.</param>
     public static CombatEvent? Counted(CombatEvent e, Roster? roster,
-                                       IReadOnlyDictionary<string, bool>? actors, bool skillchains,
-                                       IReadOnlySet<string>? targets = null, IReadOnlySet<string>? types = null)
+                                       IReadOnlySet<string>? characters, bool skillchains,
+                                       IReadOnlySet<string>? targets = null, IReadOnlySet<string>? types = null,
+                                       Fight? fight = null)
     {
         if (!IsCombat(e)) return null;
         if (!skillchains && e.Kind == "skillchain") return null;
-        if (targets is { Count: > 0 } && !targets.Contains(e.Target)) return null;
+        bool named = targets is { Count: > 0 };
+        if ((named || fight != null) && !(named && targets!.Contains(e.Target) || fight != null && fight.Holds(e)))
+            return null;
         if (types is { Count: > 0 } && !types.Contains(DamageTypes.Of(e))) return null;
         // Asked of the row's own actor, so a pet is judged as the pet it is.
         if (roster != null && roster.IsMob(e.Actor)) return null;
         e = Credit(e);
-        // Keyed on the credited name, so excluding an owner takes their pet too.
-        if (actors != null && actors.TryGetValue(e.Actor, out var on) && !on) return null;
+        if (!Counts(characters, e.Actor)) return null;
         return e;
     }
+
+    /// <summary>The character counts with these isolated: any of them, or
+    /// anyone while none is. Damage, heals, support and deaths ask it alike.</summary>
+    public static bool Counts(IReadOnlySet<string>? characters, string name) =>
+        characters is not { Count: > 0 } || characters.Contains(name);
 
     /// <summary>
     /// The rows that count, credited, and (with a session) on its clock.
@@ -113,8 +134,29 @@ public static class Counting
     {
         opts ??= new FilterOptions();
         var sn = opts.Session;
-        var output = new List<CombatEvent>();
-        if (sn != null && sn.StartedAt == null) return output;
+        // With nothing isolated nearly every row from the zero on is kept:
+        // room for them all at once, not a list doubled a dozen times over.
+        // The rows before the zero are the file's first (a session started
+        // late in it), and the rows after an end its last (a replay cropped
+        // to a range of a long file, at each step of a drag): counted off
+        // from the back, those past the end passed over. A row a little out
+        // of order only makes the guess a little off.
+        bool most = opts.Characters is not { Count: > 0 } && opts.Targets is not { Count: > 0 }
+                    && opts.Types is not { Count: > 0 } && opts.Fight == null;
+        if (sn != null && sn.StartedAt == null) return [];
+        int room = 0;
+        if (most)
+        {
+            room = events.Count;
+            if (sn?.StartedAt is double zero)
+            {
+                room = 0;
+                double end = sn.EndedAt ?? double.PositiveInfinity;
+                for (int i = events.Count - 1; i >= 0 && events[i].T >= zero; i--)
+                    if (events[i].T <= end) room++;
+            }
+        }
+        var output = new List<CombatEvent>(room);
 
         foreach (var row in events)
         {
@@ -124,7 +166,7 @@ public static class Counting
                 el = sn.At(row.T);
                 if (el == null) continue;   // before the zero, or in a pause
             }
-            var e = Counted(row, opts.Roster, opts.Actors, opts.Skillchains, opts.Targets, opts.Types);
+            var e = Counted(row, opts.Roster, opts.Characters, opts.Skillchains, opts.Targets, opts.Types, opts.Fight);
             if (e == null) continue;
             if (el is double t) e = e with { T = t };
             output.Add(e);
@@ -138,10 +180,9 @@ public static class Counting
     ///
     /// <para>"Would be counted" is the whole rule, the same test
     /// <see cref="Filter"/> applies: a monster's swing does not start the clock,
-    /// nor does a skillchain with skillchains off, nor an excluded character's
-    /// attack. With everyone excluded nothing qualifies and the clock never
-    /// starts, which is consistent (nothing would be drawn) but is the one way
-    /// arming can look stuck.</para>
+    /// nor does a skillchain with skillchains off. Asked without the
+    /// characters, targets and types isolated: a clock belongs to the
+    /// session, not to what the viewer is looking at in it.</para>
     ///
     /// <para>A miss starts the clock like any other swing. Waiting for damage to
     /// land would put every miss before it outside the session and drop them
@@ -154,10 +195,42 @@ public static class Counting
         foreach (var e in events)
         {
             if (e.T < armed) continue;
-            if (Counted(e, opts.Roster, opts.Actors, opts.Skillchains) != null) return e.T;
+            if (Counted(e, opts.Roster, null, opts.Skillchains) != null) return e.T;
         }
         return null;
     }
+
+    /// <summary>
+    /// Where a rate to date on the damage Timeline starts while targets or a
+    /// fight are isolated: the party's first damage at any of them (whoever
+    /// dealt it, of any type), or their first row when none did damage; null
+    /// with nothing isolated, or nothing at them. One fight isolated is that
+    /// monster's first hit; a name, the first hit at the first of its name.
+    /// Asked of <paramref name="rows"/> on the session clock, every one
+    /// counted, before the characters and types isolated cut them.
+    /// </summary>
+    public static double? FirstHit(IReadOnlyList<CombatEvent> rows, IReadOnlySet<string>? targets, Fight? fight)
+    {
+        bool named = targets is { Count: > 0 };
+        if (!named && fight == null) return null;
+        double hit = double.PositiveInfinity, any = double.PositiveInfinity;
+        foreach (var e in rows)
+        {
+            if (!(named && targets!.Contains(e.Target) || fight != null && fight.Holds(e))) continue;
+            if (e.T < any) any = e.T;
+            if (e.Hit && e.Dmg > 0 && e.T < hit) hit = e.T;
+        }
+        return !double.IsPositiveInfinity(hit) ? hit : !double.IsPositiveInfinity(any) ? any : null;
+    }
+
+    /// <summary>
+    /// An amount per second of <paramref name="seconds"/>; null for an amount
+    /// over no time at all, which has no rate. A session runs from its first
+    /// row to its last, so a pull of one swing is no time (Session.Snap).
+    /// Nothing over no time is a rate of nothing.
+    /// </summary>
+    public static double? PerSecond(double total, double seconds) =>
+        seconds > 0 ? total / seconds : total == 0 ? 0 : null;
 
     /// <summary>
     /// What a paused session's clock is snapped back to
@@ -168,7 +241,7 @@ public static class Counting
     /// swing does not hold the clock open, and a miss does. A heal does not
     /// either, as it does not start one. Asked without the viewer's switches,
     /// though: the zero is latched once and stays, but an end worked out from
-    /// the exclusions would move with every chip, and the file an export
+    /// the skillchain switch would move with it, and the file an export
     /// writes carries no filters to work it out from again.</para>
     /// </summary>
     public static double? LastCounted(IReadOnlyList<CombatEvent> events, Session sn, FilterOptions? opts = null)
@@ -179,7 +252,7 @@ public static class Counting
         {
             if (last is double t && e.T <= t) continue;
             if (sn.At(e.T) == null) continue;
-            if (Counted(e, opts.Roster, opts.Actors, opts.Skillchains) != null) last = e.T;
+            if (Counted(e, opts.Roster, null, opts.Skillchains) != null) last = e.T;
         }
         return last;
     }
@@ -245,18 +318,40 @@ public static class Counting
     /// <see cref="Collapse"/> without the copies: each use's figures, in the
     /// order its first row came, each beside that first row.
     /// </summary>
-    static List<Use> Fold(IReadOnlyList<CombatEvent> events)
+    internal static List<Use> Fold(IReadOnlyList<CombatEvent> events)
     {
         var output = new List<Use>(events.Count);
-        var byUse = new Dictionary<double, int>();   // use → index in output
+        // A use's rows come together, and uses are numbered in the order
+        // they are made, so a row is nearly always of the last use or of one
+        // newer than any yet: the map of every use to its place is made only
+        // once a row is neither, and from then on asked for every row.
+        Dictionary<double, int>? byUse = null;   // use → index in output
+        double newest = double.NegativeInfinity;
+        int last = -1;                           // the newest use's index
         foreach (var e in events)
         {
             if (e.Use is not double use) output.Add(new Use(e));
-            else if (byUse.TryGetValue(use, out var i)) output[i] = output[i].With(e);
+            else if (byUse == null && last >= 0 && use == newest) output[last] = output[last].With(e);
+            else if (byUse == null && use > newest)
+            {
+                newest = use;
+                last = output.Count;
+                output.Add(new Use(e));
+            }
             else
             {
-                byUse[use] = output.Count;
-                output.Add(new Use(e));
+                if (byUse == null)
+                {
+                    byUse = new Dictionary<double, int>(events.Count);
+                    for (int k = 0; k < output.Count; k++)
+                        if (output[k].Row.Use is double u) byUse[u] = k;
+                }
+                if (byUse.TryGetValue(use, out var i)) output[i] = output[i].With(e);
+                else
+                {
+                    byUse[use] = output.Count;
+                    output.Add(new Use(e));
+                }
             }
         }
         return output;
@@ -430,30 +525,9 @@ public static class Counting
     public static Cumulative Cumulative(IReadOnlyList<CombatEvent> events, IReadOnlyList<string> names,
                                         double? from = null, double? now = null, int maxPoints = 0)
     {
-        if (maxPoints == 0) maxPoints = 400;
-        if (events.Count == 0 || names.Count == 0) return new Cumulative();
-
-        double t0 = double.PositiveInfinity, t1 = double.NegativeInfinity;
-        foreach (var e in events)
-        {
-            if (e.T < t0) t0 = e.T;
-            if (e.T > t1) t1 = e.T;
-        }
-        if (from is double f && f < t0) t0 = f;
-        var tEvent = t1;
-        bool live = now is double n0 && n0 > t1;
-        if (live) t1 = now!.Value;
-        if (t1 <= t0) t1 = t0 + 1000;
-
-        var step = Math.Max(1000, Math.Ceiling((t1 - t0) / maxPoints / 1000) * 1000);
-        int nb = (int)Math.Floor((t1 - t0) / step) + 1;
-        // The live sample always gets its slot, even when the last bin lands on
-        // now: an animating caller needs it to exist before it can move it.
-        int count = nb + (live ? 1 : 0);
-
-        var times = new double[count];
-        for (int i = 0; i < nb; i++) times[i] = t0 + i * step;
-        if (live) times[nb] = t1;
+        if (names.Count == 0 || Grid(events, from, now, maxPoints) is not { } grid) return new Cumulative();
+        var times = grid.Times;
+        int count = grid.Count;
 
         var idx = new Dictionary<string, int>(StringComparer.Ordinal);
         var series = new List<Series>();
@@ -467,8 +541,7 @@ public static class Counting
         {
             if (!e.Hit || e.Dmg == 0 || double.IsNaN(e.Dmg)) continue;
             if (!idx.TryGetValue(e.Actor, out var si)) continue;
-            var bin = (int)Math.Max(0, Math.Min(nb - 1, Math.Floor((e.T - t0) / step)));
-            series[si].Values[bin] += e.Dmg;
+            series[si].Values[grid.Bin(e.T)] += e.Dmg;
         }
 
         // Bin totals → running totals. The live sample holds no damage of its
@@ -481,9 +554,18 @@ public static class Counting
 
         return new Cumulative
         {
-            Times = times, Series = series, Step = step, T0 = t0, T1 = t1, Live = live, TEvent = tEvent,
+            Times = times, Series = series, Step = grid.Step, T0 = grid.T0, T1 = grid.T1, Live = grid.Live,
+            TEvent = grid.TEvent, Grid = grid,
         };
     }
+
+    /// <summary>The grid <see cref="Cumulative"/> draws these rows on, the
+    /// one every lane of a Timeline shares (<see cref="TimeGrid"/>); null
+    /// with no rows; finer with <paramref name="zoom"/>, the range the
+    /// chart is zoomed into.</summary>
+    public static TimeGrid? Grid(IReadOnlyList<CombatEvent> events, double? from = null, double? now = null, int maxPoints = 0,
+                                 ClockRange? zoom = null) =>
+        events.Count == 0 ? null : TimeGrid.Of(events.Select(e => e.T), from, now, maxPoints == 0 ? 400 : maxPoints, zoom);
 
     /// <summary>Linear interpolation between the two nearest ranks; 0 when empty.</summary>
     public static double Quantile(IReadOnlyList<double> sorted, double q)
@@ -504,13 +586,12 @@ public static class Counting
     /// Every hit of one character's action (<paramref name="action"/> null: all
     /// of them), with summary figures and a histogram. Folded first, so an AoE
     /// is one figure, what the action hit for, not one point per target.
-    /// The bin count follows Freedman–Diaconis, clamped to 6..maxBins: a fixed
-    /// count either flattens a tight weaponskill or shatters a wide one.
+    /// The columns follow <paramref name="rule"/> (<see cref="Cut.Of"/>): a
+    /// fixed count either flattens a tight weaponskill or shatters a wide one.
     /// </summary>
     public static Distribution Distribution(IReadOnlyList<CombatEvent> events, string actor, string? action,
-                                            int maxBins = 0)
+                                            Binning rule = Binning.Even)
     {
-        if (maxBins == 0) maxBins = 28;
         var picked = new List<CombatEvent>();
         int misses = 0, crits = 0, bursts = 0, tries = 0, lands = 0;
 
@@ -548,18 +629,9 @@ public static class Counting
         var bins = new List<Bin>();
         if (n > 0 && max > min)
         {
-            var width = BinWidth(q1, q3, n);
-            var raw = width > 0 ? Math.Ceiling((max - min) / width) : Math.Ceiling(Math.Sqrt(n));
-            // A NaN or zero count means "the default", 6.
-            var count = (int)Math.Max(6, Math.Min(maxBins, raw is 0 || double.IsNaN(raw) ? 6 : raw));
-
-            var bw = (max - min) / count;
-            for (int i = 0; i < count; i++) bins.Add(new Bin(min + i * bw, min + (i + 1) * bw));
-            for (int i = 0; i < n; i++)
-            {
-                var b = (int)Math.Min(count - 1, Math.Floor((sorted[i] - min) / bw));
-                bins[b].Count++;
-            }
+            var cut = Cut.Of(rule, min, max, BinWidth(q1, q3, n), n, Cut.Most(rule));
+            for (int i = 0; i < cut.Count; i++) bins.Add(new Bin(cut.LoOf(i), cut.HiOf(i)) { Whole = cut.Whole });
+            for (int i = 0; i < n; i++) bins[cut.At(sorted[i])].Count++;
         }
         else if (n > 0)
         {

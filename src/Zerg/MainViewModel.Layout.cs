@@ -22,17 +22,17 @@ namespace Zerg;
 // rearranging them there rearranges that section.
 public sealed partial class MainViewModel
 {
-    /// <summary>The Damage section's panes: bars, actions, line, types,
-    /// targets, drill. A tree saved by a build that had only four of them
-    /// is given the other two where they are installed (SplitTree.Repair).</summary>
+    /// <summary>The Damage section's panes: bars, fights, actions, line,
+    /// types, targets, drill. A tree saved by a build that had fewer of them
+    /// is given the others where they are installed (SplitTree.Repair).</summary>
     [ObservableProperty] private SplitNode damageLayout = PaneLayouts.Damage;
 
     /// <summary>The Healing section's panes: hbars, hactions, hsupport, hline, hdrill.</summary>
     [ObservableProperty] private SplitNode healingLayout = PaneLayouts.Healing;
 
-    /// <summary>The Compare section's panes, under its bands: cactors, cpace,
-    /// ckinds, ctargets. One arrangement for its Damage and its Healing
-    /// mode. The section's view model hands it on (CompareViewModel.Layout),
+    /// <summary>The Compare section's panes, under its bands: cbars, cactions,
+    /// cdeltas, cpace, cfights, cfilters (Support, there in the Healing mode only), cdrill. One
+    /// arrangement for its Damage and its Healing mode. The section's view model hands it on (CompareViewModel.Layout),
     /// since the section's data context is that and not this.</summary>
     [ObservableProperty] private SplitNode compareLayout = PaneLayouts.Compare;
 

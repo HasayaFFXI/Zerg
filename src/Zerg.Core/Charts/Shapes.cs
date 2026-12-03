@@ -44,6 +44,18 @@ public readonly record struct CardRowPlace(double SwatchX, double LabelX, double
 public sealed record CardLayout(double Width, double Height, double HeadSwatchX, double HeadX, double HeadMid,
                                 double? RuleY, double RowHeight, IReadOnlyList<CardRowPlace> Rows);
 
+/// <summary>
+/// A hover card that is a table, arranged (<see cref="HoverCard.Table"/>):
+/// the heading's start and middle, the rule under it, the column headings'
+/// line's top, the row height, where a row's swatch and label start, each
+/// column's right edge, and each line's top: the rows shown
+/// (<see cref="Shown"/>), a line saying how many more there are when
+/// <see cref="Left"/> is not 0, then the notes.
+/// </summary>
+public sealed record CardTable(double Width, double Height, double HeadX, double HeadMid, double RuleY, double HeadsTop,
+                               double RowHeight, double SwatchX, double LabelX, IReadOnlyList<double> Rights,
+                               IReadOnlyList<double> Tops, int Shown, int Left);
+
 /// <summary>Where a hover card goes, and where everything in it goes.</summary>
 public static class HoverCard
 {
@@ -108,6 +120,55 @@ public static class HoverCard
             x += lead + labelW[c] + ValueGap + valueW[c] + ColumnGap;
         }
         return new CardLayout(w, h, padX, padX + headLead, headBand / 2, count > 0 ? headBand : null, rowH, places);
+    }
+
+    /// <summary>
+    /// Arranges a card that is a small table (a Timeline of several lanes):
+    /// the heading, a line of column headings, then a row per name with a
+    /// figure in each column, right-aligned; then <paramref name="notes"/>,
+    /// a label and a value each, as a plain card's rows (kills and deaths).
+    /// Rows the chart is too short for are left off the end; the card says
+    /// how many in <see cref="CardTable.Left"/>.
+    /// </summary>
+    /// <param name="heads">Each column heading's width.</param>
+    /// <param name="rows">Each row's label width, and each of its figures' widths.</param>
+    public static CardTable Table(double headWidth, IReadOnlyList<double> heads,
+                                  IReadOnlyList<(double Label, IReadOnlyList<double> Values)> rows,
+                                  IReadOnlyList<(double Label, double Value)> notes,
+                                  double chartHeight, bool compact, Func<double, double>? snap = null)
+    {
+        snap ??= v => v;
+        double padX = compact ? 8 : 10, headBand = compact ? 20 : 23, rowH = compact ? 13 : 15;
+        const double afterRule = 3, foot = 2, Between = 12;
+        double lead = Swatch + SwatchGap;
+        double top = headBand + afterRule;
+        // The column headings' line, then the rows.
+        double first = top + rowH;
+        int room = Math.Max(1, (int)Math.Floor((chartHeight - 8 - first - foot) / rowH));
+        int shown = Math.Min(rows.Count, Math.Max(1, room - notes.Count - (rows.Count > room - notes.Count ? 1 : 0)));
+        int left = rows.Count - shown;
+
+        double labelW = 0;
+        for (int i = 0; i < shown; i++) labelW = Math.Max(labelW, rows[i].Label);
+        var colW = heads.ToArray();
+        for (int i = 0; i < shown; i++)
+            for (int c = 0; c < colW.Length && c < rows[i].Values.Count; c++) colW[c] = Math.Max(colW[c], rows[i].Values[c]);
+        double tableW = lead + labelW + colW.Sum() + colW.Length * Between + (ValueGap - Between);
+        double noteW = 0;
+        foreach (var (l, v) in notes) noteW = Math.Max(noteW, l + ValueGap + v);
+        double w = snap(Math.Max(Math.Max(tableW, Math.Max(noteW, headWidth)) + padX * 2, compact ? 96 : 118));
+
+        var rights = new double[colW.Length];
+        double x = w - padX;
+        for (int c = colW.Length - 1; c >= 0; c--)
+        {
+            rights[c] = x;
+            x -= colW[c] + Between;
+        }
+        var tops = new double[shown + (left > 0 ? 1 : 0) + notes.Count];
+        for (int i = 0; i < tops.Length; i++) tops[i] = first + i * rowH;
+        double h = snap(first + tops.Length * rowH + foot);
+        return new CardTable(w, h, padX, headBand / 2, headBand, top, rowH, padX, padX + lead, rights, tops, shown, left);
     }
 
     /// <summary>

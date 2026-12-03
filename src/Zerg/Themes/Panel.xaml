@@ -18,7 +18,9 @@
        table row asks for since phase 6). Bg0Brush is not here: a panel has
        no window surface of its own. Nor are the tags or the other
        overlays: nothing in a panel asks for them yet, and what does will
-       get the application's until they are added here. -->
+       get the application's until they are added here. The runs' brushes
+       (RunABrush and the rest) are made from the colours set, for the dark
+       surface, and merged over this by PanelWindow (AppTheme.PanelRuns). -->
 
   <!-- The pane surface is the tint itself, so it is nothing: what a control
        fills "in the surface's colour" (the inside of a slider's ring) lets
@@ -47,11 +49,13 @@
   <SolidColorBrush x:Key="ShadedDashBrush" Color="#A9B2C3"/>
 
   <!-- What a table's rows are laid over with (the dark theme's values:
-       Text1 at 5% under the pointer, at 10% behind a shaded action). The
-       application's are dark ink under the light theme, which on a panel
-       would darken where these lighten. -->
+       Text1 at 5% under the pointer; the dark theme's slate behind a row
+       that is not a character, which takes RowShade's 30% over the panel's
+       backdrop and raised surface too). The application's are dark ink
+       under the light theme, which on a panel would darken where these
+       lighten. -->
   <SolidColorBrush x:Key="RowHoverBrush" Color="#E9ECF2" Opacity="0.05"/>
-  <SolidColorBrush x:Key="ActionShadeBrush" Color="#E9ECF2" Opacity="0.10"/>
+  <SolidColorBrush x:Key="NeutralShadeBrush" Color="#8C9BB5" Opacity="0.30"/>
 
   <!-- The band behind a histogram's columns, where the middle half of the
        hits fell (the dark theme's: Text1 at 4%), for the drill-down under
@@ -65,11 +69,21 @@
   <SolidColorBrush x:Key="OnLiveBrush" Color="#051306"/>
   <SolidColorBrush x:Key="CritBrush" Color="#FF5063"/>
   <SolidColorBrush x:Key="OnCritBrush" Color="#190405"/>
+  <SolidColorBrush x:Key="DamageBrush" Color="#FF7A61"/>
+  <SolidColorBrush x:Key="HealingBrush" Color="#4CC9E6"/>
+  <!-- A tinted button's wash lies over the game here, which may be bright:
+       a dark base under it, so the colour reads as it does in the window. -->
+  <SolidColorBrush x:Key="TintBaseBrush" Color="#99141414"/>
 
   <!-- A chart's hover card stays solid here (the dark theme's Bg4). Bg4Brush
        above is see-through, and a card that lets the lines and labels under
        it show through reads as noise. -->
   <SolidColorBrush x:Key="HoverCardBrush" Color="#262D3A"/>
+
+  <!-- A menu opened from a panel (the drill-down's pick button) is its own
+       window with no tint behind it: Bg2Brush above would be a pale film
+       over the game. Solid, and as near black as the panel's tint. -->
+  <SolidColorBrush x:Key="MenuBrush" Color="#141414"/>
 
   <!-- The ring round a chart marker is the colour of what the chart sits
        on. Here that is the tint, whatever is behind it. -->

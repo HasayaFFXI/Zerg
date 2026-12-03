@@ -6,8 +6,8 @@ namespace Zerg.Views;
 /// <summary>
 /// How a table's rows are drawn, said once on the card and inherited by
 /// every row in it: whether a character's row is shaded in their colour,
-/// whether the rows under a character are shaded, and the threshold of the
-/// low accuracy mark.
+/// whether every other row (a target, an action, a heal) is shaded in the
+/// neutral slate, and the threshold of the low accuracy mark.
 ///
 /// <para>A card binds the three to the view model
 /// (<c>v:Shading.Characters="{Binding ShadeCharacters}"</c>); a row's parts
@@ -23,9 +23,12 @@ public static class Shading
     public static readonly DependencyProperty CharactersProperty = DependencyProperty.RegisterAttached("Characters", typeof(bool),
         typeof(Shading), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.Inherits));
 
-    /// <summary>The rows under a character (an action, a heal) are shaded to their share.</summary>
-    public static readonly DependencyProperty ActionsProperty = DependencyProperty.RegisterAttached("Actions", typeof(bool),
-        typeof(Shading), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+    /// <summary>A row that is not a character's (a target, an action, a
+    /// heal, a fight, a damage type) is shaded to its share in the neutral
+    /// slate (<c>NeutralShadeBrush</c>). Off, the row is plain and a small
+    /// bar stands beside the share's figure.</summary>
+    public static readonly DependencyProperty NeutralProperty = DependencyProperty.RegisterAttached("Neutral", typeof(bool),
+        typeof(Shading), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.Inherits));
 
     /// <summary>The low accuracy mark's threshold, in percent.</summary>
     public static readonly DependencyProperty LowAccuracyProperty = DependencyProperty.RegisterAttached("LowAccuracy", typeof(int),
@@ -33,8 +36,8 @@ public static class Shading
 
     public static bool GetCharacters(DependencyObject d) => (bool)d.GetValue(CharactersProperty);
     public static void SetCharacters(DependencyObject d, bool value) => d.SetValue(CharactersProperty, value);
-    public static bool GetActions(DependencyObject d) => (bool)d.GetValue(ActionsProperty);
-    public static void SetActions(DependencyObject d, bool value) => d.SetValue(ActionsProperty, value);
+    public static bool GetNeutral(DependencyObject d) => (bool)d.GetValue(NeutralProperty);
+    public static void SetNeutral(DependencyObject d, bool value) => d.SetValue(NeutralProperty, value);
     public static int GetLowAccuracy(DependencyObject d) => (int)d.GetValue(LowAccuracyProperty);
     public static void SetLowAccuracy(DependencyObject d, int value) => d.SetValue(LowAccuracyProperty, value);
 }
@@ -103,12 +106,15 @@ public static class Shed
         if (e.WidthChanged) Decide((FrameworkElement)sender);
     }
 
-    static void Decide(FrameworkElement el)
+    internal static void Decide(FrameworkElement el)
     {
         // Said outright each time, not only when it differs from what is
         // inherited: a table inside another (a drill-down under a row of a
         // floating table) must not take the outer one's answer for its own.
-        SetNarrow(el, Columns.Sheds(GetFull(el), el.ActualWidth, Margin));
-        SetTight(el, GetLess(el) is { } less && Columns.Sheds(less, el.ActualWidth, Margin));
+        // A column the player has hidden needs no room (ColumnSet).
+        var layout = ColumnSet.GetLayout(el);
+        string? Needs(string? widths) => layout is null || widths is null ? widths : layout.Needs(widths);
+        SetNarrow(el, Columns.Sheds(Needs(GetFull(el)), el.ActualWidth, Margin));
+        SetTight(el, GetLess(el) is { } less && Columns.Sheds(Needs(less), el.ActualWidth, Margin));
     }
 }

@@ -11,12 +11,13 @@ public enum SecondLook { Off, Cancel, Live, Held }
 public enum SessionLight { Idle, Armed, Live, Held }
 
 /// <summary>
-/// The word in the state tag beside the clock: the session's state, or
-/// Saved over a parse that is only being looked at, Replay over an event
-/// file replayed. A saved parse's light is Held (its clock is stopped for
-/// good), which is not what the tag says of it: nobody is holding it.
+/// The word in the state tag beside the clock, drawn as it is named: the
+/// session's state, or Saved over a parse that is only being looked at,
+/// Replay over an event file replayed. A held session is Paused, the word
+/// on the button that held it. A saved parse's light is Held (its clock is
+/// stopped for good), which is not what the tag says of it: nobody paused it.
 /// </summary>
-public enum SessionTag { Idle, Armed, Live, Held, Saved, Replay }
+public enum SessionTag { Idle, Armed, Live, Paused, Saved, Replay }
 
 /// <summary>
 /// The two session buttons and the status dot, as plain data: what each says,
@@ -67,7 +68,7 @@ public sealed record SessionView(
     {
         SessionLight.Armed => SessionTag.Armed,
         SessionLight.Live => SessionTag.Live,
-        SessionLight.Held => SessionTag.Held,
+        SessionLight.Held => SessionTag.Paused,
         _ => SessionTag.Idle,
     };
 
@@ -82,7 +83,7 @@ public sealed record SessionView(
         if (imported)
         {
             string why = (replay ? "Viewing a replayed event file; its clock is the range picked over it."
-                                 : "Viewing a saved parse.") + " Switch to Damage or Healing to measure your own.";
+                                 : "Viewing a saved parse.") + " Switch to the Parse tab to measure your own.";
             return new SessionView("Start", why, StartLook.Locked, false, false,
                                    "Pause", why, SecondLook.Off, false, SessionLight.Held)
             {
@@ -102,19 +103,21 @@ public sealed record SessionView(
                 SecondLook.Cancel, true,
                 paused ? SessionLight.Held : SessionLight.Live)
             {
-                Tag = paused ? SessionTag.Held : SessionTag.Live,
+                Tag = paused ? SessionTag.Paused : SessionTag.Live,
             };
 
         var light = armed ? SessionLight.Armed : !started ? SessionLight.Idle : paused ? SessionLight.Held : SessionLight.Live;
         return new SessionView(
             StartText: armed || started ? "Restart" : "Start",
-            StartTip: armed ? "Armed" + Dash + "the clock starts on the first counted hit. Press again to re-arm."
+            StartTip: armed ? "Armed" + Dash + "the clock starts on the first counted hit. Cancel to call it off."
                     : started ? "Zero the clock and measure a fresh pull from here. Asks first: this pull is dropped."
                     : "Arm the session. The clock starts on the first hit, so pressing early costs nothing.",
             // A state, not a hover: "Restart" alone cannot say whether the clock
             // is running or still waiting, and that is the one thing being watched.
             StartLook: armed ? StartLook.Armed : started ? StartLook.Running : StartLook.Idle,
-            StartEnabled: true,
+            // Armed, a second press would only arm again: nothing has been
+            // counted, so there is nothing to start afresh. Cancel calls it off.
+            StartEnabled: !armed,
             StartAsks: started,
 
             SecondText: armed ? "Cancel" : paused ? "Resume" : "Pause",
@@ -135,23 +138,27 @@ public sealed record SessionView(
 
 /// <summary>
 /// What Zerg says about the session in words: under the total, under the
-/// clock, in an empty chart, and on the status line.
+/// clock, in an empty chart, and on the status line. A held session is
+/// "paused" in every one of them, as the button that held it says.
 /// </summary>
 public static class SessionText
 {
     const string Dash = " — ", Dot = " · ";
 
     /// <summary>
-    /// What an empty chart says. The overwhelmingly common reason a chart is
-    /// empty is that nobody has pressed Start, so it says that first. While
-    /// armed it says so loudly: with every character excluded nothing can
-    /// start the clock, and that is the one way arming can look stuck.
+    /// What an empty chart or table says. The overwhelmingly common reason
+    /// one is empty is that nobody has pressed Start, so it says that first.
+    /// While armed it says so loudly: the clock waits for the party's first
+    /// hit, and that is the one way arming can look stuck. Once started it
+    /// says what is missing, not what the session is doing: a pane can be
+    /// empty in a paused session that counted plenty, and the band already
+    /// says it is paused.
     /// </summary>
     public static string Empty(Session s, bool imported = false, string what = "damage") =>
         imported ? "Nothing to show in this parse"
         : s.Armed ? "Armed" + Dash + "the clock starts on the first hit, or Cancel to call it off"
         : s.StartedAt == null ? "Press Start to begin measuring"
-        : s.PausedAt != null ? "Paused" + Dash + "nothing is being counted"
+        : s.PausedAt != null ? "No " + what + " before the pause"
         : "No " + what + " yet";
 
     /// <summary>
@@ -166,17 +173,18 @@ public static class SessionText
         : s.Armed ? "armed" + Dash + "starts on the first hit"
         : s.StartedAt == null ? "not started" + Dash + "press Start"
         : !anyone ? "no " + what + " yet"
-        : s.PausedAt != null ? "held" + Dash + "nothing counting"
+        : s.PausedAt != null ? "paused" + Dash + "not counting"
         : "counting";
 
     /// <summary>
     /// Under the clock: when the pull began, as a time of day. It is the one
-    /// fact an elapsed clock cannot state.
+    /// fact an elapsed clock cannot state. A paused session says so; a saved
+    /// parse does not, as its clock is stopped for good and nobody paused it.
     /// </summary>
-    public static string ClockNote(Session s) =>
+    public static string ClockNote(Session s, bool imported = false) =>
         s.Armed ? "waiting for the first hit"
         : s.StartedAt is not double start ? "—"
-        : "started " + Format.Clock(start) + (s.PausedAt != null ? Dot + "held" : "");
+        : "started " + Format.Clock(start) + (s.PausedAt != null && !imported ? Dot + "paused" : "");
 
     /// <summary>The session's part of the status line. An import can be
     /// from any day, so it carries the date as well.</summary>
@@ -188,4 +196,9 @@ public static class SessionText
     /// <summary>The clock as it is watched: fixed width, and zero before a start.</summary>
     public static string Stopwatch(Session s, double? now = null) =>
         s.StartedAt != null ? Format.Stopwatch(s.Elapsed(now)) : "00:00";
+
+    /// <summary>The clock's tenths, drawn smaller after <see cref="Stopwatch"/>
+    /// where there is room (the band, a panel's bar; not the tray).</summary>
+    public static string Tenths(Session s, double? now = null) =>
+        s.StartedAt != null ? Format.Tenths(s.Elapsed(now)) : ".0";
 }

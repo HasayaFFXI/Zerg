@@ -58,11 +58,29 @@ public class ColumnsTests
     [Fact]
     public void Wider_or_narrower_every_share_keeps_its_proportion()
     {
-        var w = Widths(Damage, 1860);
-        Assert.Equal(268, w[0], 6);
-        Assert.Equal(116, w[13], 6);
-        Assert.Equal(1860, w.Sum(), 6);
+        var w = Widths(Damage, 1395);
+        Assert.Equal(201, w[0], 6);
+        Assert.Equal(87, w[13], 6);
+        Assert.Equal(1395, w.Sum(), 6);
         Assert.Equal(900, Widths(Damage, 900).Sum(), 6);
+    }
+
+    [Fact]
+    public void Past_most_growth_the_shares_stop_and_the_rest_of_the_row_is_left_empty()
+    {
+        // Twice the sheet: every share stands at 1.6 times its drawn width,
+        // so the figures stay beside the names, and the row's last 372
+        // units are empty.
+        var w = Widths(Damage, 1860);
+        Assert.Equal(134 * Columns.MostGrowth, w[0], 6);
+        Assert.Equal(58 * Columns.MostGrowth, w[13], 6);
+        Assert.Equal(930 * Columns.MostGrowth, w.Sum(), 6);
+        // A share held at its cap leaves its room to those still under theirs.
+        var held = Widths("100*,20*200", 600);
+        Assert.Equal([160, 200], held);
+        Assert.Equal([160, 200, 240], Widths("100*,20*200,*", 600));
+        // A share written as a plain ratio takes whatever it is given.
+        Assert.Equal([1000, 72], Widths("1*110,72", 1072));
     }
 
     [Fact]

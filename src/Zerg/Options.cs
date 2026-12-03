@@ -36,7 +36,7 @@ sealed record Options(string? EventsDir, IReadOnlyList<string> Open)
                 case "--events-dir": eventsDir = Path.GetFullPath(Next()); break;
                 // Whatever Windows hands over is a file, and any file is
                 // taken: one that is not a parse is said so in the View
-                // section, as one picked with Import would be.
+                // section, as one opened on the View page would be.
                 case var a when !a.StartsWith("--"): parses.Add(Path.GetFullPath(a)); break;
                 default: throw new ArgumentException($"Unknown option {args[i]}.");
             }

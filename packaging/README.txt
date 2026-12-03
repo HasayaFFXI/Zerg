@@ -39,7 +39,7 @@ Pop out any card to float it over the game. Ctrl+Alt+Z switches the
 floating panels to click-through, so the game can be clicked through them;
 the key can be changed on the Settings page (the gear).
 
-Export saves a paused parse as a .zerg file; Import opens one in a tab of
+Export saves a paused parse as a .zerg file; the View tab opens one in a tab of
 its own, and Compare sets two side by side. To open a .zerg file with a
 double-click, and give such files Zerg's icon, tick that choice in setup,
 or press "Open .zerg files with Zerg" on the Settings page. If you move

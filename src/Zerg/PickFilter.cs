@@ -70,6 +70,9 @@ public sealed partial class TallyRow(string key, Action<string> flip) : Row(key)
     [ObservableProperty] private double? accuracyRate;
     [ObservableProperty] private string wsAvg = "";
     [ObservableProperty] private string wsShare = "";
+    /// <summary>By target only: how long the party took to kill one of this
+    /// name, on average; a dash where none was killed.</summary>
+    [ObservableProperty] private string killTime = "";
     /// <summary>Damage is isolated to this one, alone or among others.</summary>
     [ObservableProperty] private bool isolated;
     /// <summary>Damage is isolated to others and not this one.</summary>
@@ -94,9 +97,11 @@ public sealed partial class TallyRow(string key, Action<string> flip) : Row(key)
 /// and the Compare section one of each of its own, over its two runs.
 ///
 /// <para><b>Several can be picked.</b> None picked is everything. The list
-/// is alphabetical by what each is called (<see cref="Targets.SortedBy"/>)
+/// is largest first (<see cref="Targets.Menu"/>; over two runs, by run B's)
 /// and names every one whatever is picked, each with its own total, so one
-/// is seen among the rest and the next is picked from the same place. The
+/// is seen among the rest. It is ranked as the menu opens and holds that
+/// order while it is open (<see cref="Held"/>), so the next is picked from
+/// the same place while a session counts under it. The
 /// table lists the same ones as the Compare section's tables do: targets
 /// largest first (<see cref="Targets.Ranked"/>), damage types in that
 /// table's own order (<see cref="DamageTypes.Listed"/>).</para>
@@ -107,7 +112,7 @@ public sealed partial class TallyRow(string key, Action<string> flip) : Row(key)
 /// event file, another parse.</para>
 ///
 /// <para>One that is picked stays on the list while nothing that counts
-/// was dealt to it (its character excluded, skillchains switched off), with
+/// was dealt to it (its character not isolated, skillchains switched off), with
 /// dashes: a filter that could not be seen could not be taken off.</para>
 /// </summary>
 public sealed partial class PickFilter : ObservableObject
@@ -133,13 +138,15 @@ public sealed partial class PickFilter : ObservableObject
     /// <param name="Note">What a table's pane says after its title while nothing is isolated.</param>
     /// <param name="Order">The lines of a table in the order it lists them,
     /// those picked that came to nothing among them (with no total).</param>
-    sealed record Words(string Title, string Clear, string ShareTip, Func<string, string> Pick, string Rest, string Note,
+    sealed record Words(string Clear, string ShareTip, Func<string, string> Pick, string Rest, string Note,
                         Func<IReadOnlyList<TargetTotal>, IReadOnlyCollection<string>, List<TargetTotal>> Order);
 
     PickFilter(bool paired, string word, string allRow, string clearName, string clearTip, string idle,
-           Func<string, string> busy, Words words, Func<string, string>? called = null, bool hasFigures = false)
+           Func<string, string> busy, Words words, Func<string, string>? called = null, bool hasFigures = false,
+           string amount = "Damage")
     {
         (Paired, Word, AllRow, ClearName, ClearTip, HasFigures) = (paired, word, allRow, clearName, clearTip, hasFigures);
+        Amount = amount;
         (this.idle, this.busy, this.called, this.words) = (idle, busy, called ?? (k => k), words);
         tip = idle;
         tableNote = words.Note;
@@ -152,25 +159,86 @@ public sealed partial class PickFilter : ObservableObject
         "Count only the damage dealt to the targets you pick. Every target counts now.",
         names => "Counting only the damage dealt to " + names + ". No DPS is given meanwhile: the clock is the " +
                  (paired ? "whole run’s" : "session’s") + ", not the time a target was fought.",
-        new Words("By target", "Clear the isolated targets", "Out of the damage dealt to every target",
+        new Words("Clear the isolated targets", "Out of the damage dealt to every target",
                   name => "Count only the damage dealt to " + name, "Damage that named no target",
-                  "Party damage dealt to each target name. Select one to isolate it",
+                  "Party damage by target · select one to isolate it",
                   (list, picked) => Targets.Ranked(list, picked)),
         hasFigures: true);
 
     /// <summary>By damage type. A key is a type as a row has it ("ws"); it
-    /// is called what its line of Compare's By damage type table is
+    /// is called what its line of the By damage type table is
     /// ("Weaponskills").</summary>
     /// <param name="paired">Over the Compare section's two runs, and not one parse.</param>
     public static PickFilter OfTypes(bool paired) => new(paired, "Type", "All types",
         "Clear the type filter", "Count every type of damage again",
         "Count only the damage of the types you pick. Every type counts now.",
         names => "Counting only " + names + " damage.",
-        new Words("By damage type", "Clear the isolated types", "Out of the damage of every type",
+        new Words("Clear the isolated types", "Out of the damage of every type",
                   name => "Count only " + name + " damage", "Damage that named no type",
-                  "Where the party’s damage came from. Select a type to isolate it",
+                  "Where the party’s damage came from · select a type to isolate it",
                   (list, picked) => DamageTypes.Listed(list, picked)),
         DamageTypes.Label);
+
+    /// <summary>By character: the Character button and the
+    /// Overview table's rows. A key is a character's real name;
+    /// it is called what <paramref name="called"/> draws it as (their job,
+    /// while names are hidden). Its table is that card's, not this one's.</summary>
+    /// <param name="paired">Over the Compare section's two runs, and not one
+    /// parse: so for this and the three healing filters below, as for
+    /// <see cref="OfTargets"/>. A paired filter is drawn by
+    /// <see cref="Draw(IReadOnlyList{PairTotal}, double, double)"/>.</param>
+    public static PickFilter OfCharacters(Func<string, string> called, bool paired = false) => new(paired, "Character", "All characters",
+        "Clear the character filter", "Count every character again",
+        "Count only the damage of the characters you pick. Every character counts now.",
+        names => "Counting only the damage dealt by " + names + ".",
+        new Words("Clear the isolated characters", "Out of the damage of every character",
+                  name => "Count only the damage dealt by " + name, "",
+                  "Total dealt this session · select a character to isolate them",
+                  (list, _) => [.. list]),
+        called);
+
+    /// <summary>By caster: the Healing section's (or Compare's) Caster
+    /// button and its Overview's boxes. The Healing section's own: it cuts
+    /// the healing and the support, and no damage.</summary>
+    public static PickFilter OfHealers(Func<string, string> called, bool paired = false) => new(paired, "Caster", "All casters",
+        "Clear the caster filter", "Count every caster again",
+        "Count only the healing of the casters you pick. Every caster counts now.",
+        names => "Counting only the healing done by " + names + ".",
+        new Words("Clear the isolated casters", "Out of the healing of every caster",
+                  name => "Count only the healing done by " + name, "",
+                  "Total healed this session · select a caster to isolate them",
+                  (list, _) => [.. list]),
+        called, amount: "Healing");
+
+    /// <summary>By target of a heal: who was healed. The
+    /// Healing section's Target button and its Overview's boxes. It cuts
+    /// the heals alone. A key is a character's real name.</summary>
+    public static PickFilter OfHealTargets(Func<string, string> called, bool paired = false) => new(paired, "Target", "All targets",
+        "Clear the healed target filter", "Count the healing on every target again",
+        "Count only the healing done to the targets you pick. Every target counts now.",
+        names => "Counting only the healing done to " + names + ".",
+        new Words("Clear the isolated targets", "Out of the healing on every target",
+                  name => "Count only the healing done to " + name, "",
+                  "Everyone healed · select one to isolate them",
+                  (list, _) => [.. list]),
+        called, amount: "Healing");
+
+    /// <summary>By spell: the Healing section's (or Compare's) Spell
+    /// button. A key is a heal as its line names it (<see cref="HealEvent.Spell"/>).
+    /// It cuts the heals alone.</summary>
+    public static PickFilter OfSpells(bool paired = false) => new(paired, "Spell", "All spells",
+        "Clear the spell filter", "Count every spell again",
+        "Count only the healing of the spells you pick. Every spell counts now.",
+        names => "Counting only the healing of " + names + ".",
+        new Words("Clear the isolated spells", "Out of the healing of every spell",
+                  name => "Count only the healing of " + name, "",
+                  "Every heal by name · select one to isolate it",
+                  (list, _) => [.. list]),
+        amount: "Healing");
+
+    /// <summary>What a menu's figures are: "Damage", or "Healing" for the
+    /// Healing section's.</summary>
+    public string Amount { get; }
 
     /// <summary>The list is of two runs, a column each; otherwise of one
     /// parse, with each one's share.</summary>
@@ -186,8 +254,6 @@ public sealed partial class PickFilter : ObservableObject
     public string ClearName { get; }
     public string ClearTip { get; }
 
-    /// <summary>What the table that lists these is called: "By target", "By damage type".</summary>
-    public string Title => words.Title;
     /// <summary>What the link that clears is called in that table's
     /// heading, where the button's own mark has another name: both can be
     /// on screen, and a script presses each by its name.</summary>
@@ -218,7 +284,7 @@ public sealed partial class PickFilter : ObservableObject
     /// is and that its rows pick, or how many of them are isolated.</summary>
     /// <param name="listed">How many lines the table has that can be picked.</param>
     public string NoteOf(int listed) =>
-        picked.Count > 0 ? picked.Count + " of " + listed + " isolated. Select another to add it" : words.Note;
+        picked.Count > 0 ? picked.Count + " of " + listed + " isolated · select another to add it" : words.Note;
 
     /// <summary>What is picked changed, by a press here.</summary>
     public event Action? Changed;
@@ -231,6 +297,8 @@ public sealed partial class PickFilter : ObservableObject
     public ObservableCollection<TallyRow> Table { get; } = [];
     /// <summary>The table's order, as its headings set it; null over two runs, which have no table.</summary>
     public ColumnSort? Sort { get; set; }
+    /// <summary>The table's columns, where the player has moved or hidden them; null over two runs.</summary>
+    public TableColumns? Columns { get; set; }
     /// <summary>The table has a line: something was dealt, or something is picked.</summary>
     [ObservableProperty] private bool hasTable;
     /// <summary>What the table's pane says after its title (<see cref="NoteOf"/>).</summary>
@@ -270,12 +338,6 @@ public sealed partial class PickFilter : ObservableObject
     [RelayCommand]
     void Clear() => Flip(All);
 
-    /// <summary>A row somewhere else that picks: a line of Compare's By
-    /// target or By damage type table.</summary>
-    public void Toggle(string key)
-    {
-        if (key != All) Flip(key);
-    }
 
     /// <summary>
     /// Empties what is picked without saying so: for the owner, which is
@@ -310,7 +372,19 @@ public sealed partial class PickFilter : ObservableObject
         Tip = IsOn ? busy(Names) : idle;
         foreach (var row in Rows) Tick(row);
         foreach (var row in Table) Mark(row);
-        TableNote = NoteOf(Table.Count(r => r.CanPick));
+        TableNote = NoteOf(pickable);
+    }
+
+    /// <summary>How many lines the table, or the menu where the table is
+    /// another card's, has that can be picked, as last drawn.</summary>
+    int pickable;
+
+    /// <summary>What a row of another card's table that picks is told, as
+    /// what is picked leaves it: the Damage and Healing by character tables'.</summary>
+    public (bool Isolated, bool Dimmed, string Tip) Marks(string key, string name)
+    {
+        bool isolated = picked.Contains(key), dimmed = picked.Count > 0 && !isolated;
+        return (isolated, dimmed, TipOf(name, isolated, dimmed, PickTip(name)));
     }
 
     void Tick(PickRow row)
@@ -328,10 +402,35 @@ public sealed partial class PickFilter : ObservableObject
         row.Tip = RowTip(row.Name, row.Isolated, row.Dimmed, row.CanPick ? PickTip(row.Name) : null);
     }
 
-    /// <summary>Every key on the list: those that have damage, and those
-    /// picked, alphabetically by what they are called.</summary>
+    /// <summary>The menu is open: its lines keep their order (<see cref="Targets.Menu"/>'s
+    /// <c>held</c>). Set by the pick button as it opens and shuts it.</summary>
+    public bool Held
+    {
+        get => held;
+        set
+        {
+            if (held == value) return;
+            held = value;
+            // Shut, it is ranked again now, and not at the next count: a
+            // paused session may not count again before it is next opened.
+            // Only the lines it has are moved: none is made or dropped.
+            if (!held && Rows.Count > 0)
+                Zerg.Rows.Sync(Rows, [All, .. Targets.Menu(Rows.Where(r => !r.IsAll).Select(r => r.Key), menuBy, called)],
+                               k => k, k => new PickRow(k, Flip), (_, _) => { });
+        }
+    }
+    bool held;
+
+    /// <summary>What each line of the menu came to as last drawn (run B's,
+    /// over two runs): what the menu is ranked by.</summary>
+    Dictionary<string, double> menuBy = new(StringComparer.Ordinal);
+
+    /// <summary>Every key on the menu: those that have an amount, and those
+    /// picked, largest first (<see cref="Targets.Menu"/>), in the order they
+    /// stand while it is open.</summary>
     List<string> Listed(IEnumerable<string> hit) =>
-        [All, .. Targets.SortedBy(hit.Concat(picked).Where(k => k.Length > 0), called)];
+        [All, .. Targets.Menu(hit.Concat(picked), menuBy, called,
+                              held ? Rows.Where(r => !r.IsAll).Select(r => r.Key).ToList() : null)];
 
     /// <summary>
     /// The list over one parse: each one's damage, and its share of the
@@ -341,11 +440,22 @@ public sealed partial class PickFilter : ObservableObject
     /// <param name="draw">A name as it is drawn (a player's, while names are hidden).</param>
     /// <param name="figures">Each one's Accuracy and weaponskill figures, by
     /// key (<see cref="Counting.ByTarget"/>), for a table that has them.</param>
+    /// <param name="kills">The session's kills, for a list of targets: each
+    /// name with how many of it were killed, "Tiger (10)", and their average
+    /// kill time.</param>
+    /// <param name="table">Whether the table is drawn as well as the menu:
+    /// not while it cannot be seen. Its rows would be measured and drawn
+    /// all the same, hidden (WPF lays out what changes under a collapsed
+    /// element), and it is drawn from the last count when it comes on screen.</param>
     public void Draw(IReadOnlyList<TargetTotal> list, double whole, Func<string, string> draw,
-                     IReadOnlyDictionary<string, SplitFigures>? figures = null)
+                     IReadOnlyDictionary<string, SplitFigures>? figures = null, KillTotals? kills = null,
+                     bool table = true)
     {
+        string Named(string k) => Kills.Counted(draw(called(k)), kills?.KillsOf(k) ?? 0);
+        double? KillTime(string k) => kills is null ? null : KillTotals.AverageLength(kills.Fights.Where(f => f.Target == k));
         var by = list.ToDictionary(t => t.Name, t => t.Total, StringComparer.Ordinal);
         double most = RowMarks.Largest(by.Values);
+        menuBy = by;
         Zerg.Rows.Sync(Rows, Listed(by.Keys), k => k, k => new PickRow(k, Flip), (row, k) =>
         {
             Tick(row);
@@ -357,12 +467,13 @@ public sealed partial class PickFilter : ObservableObject
                 row.Bar = 0;
                 return;
             }
-            row.Name = draw(called(k));
+            row.Name = Named(k);
             bool hit = by.TryGetValue(k, out var v);
             row.Damage = hit ? Format.Int(v) : None;
             row.Share = hit && whole > 0 ? Format.Num(v / whole * 100, 1) + "%" : None;
             row.Bar = hit ? PickRow.BarLength * RowMarks.Fraction(v, most) : 0;
         });
+        if (!table) return;
 
         // The same as a table, in the table's order (a target's by what it
         // took, a type's its own), whatever is picked that came to nothing
@@ -370,13 +481,13 @@ public sealed partial class PickFilter : ObservableObject
         // one count to the next and moved when its place changes. Ordered
         // by a heading, the line that names nothing stays last.
         var lines = words.Order(list, picked);
-        if (Sort != null) lines = Sort.Order(lines, column => KeyOf(column, draw, figures));
+        if (Sort != null) lines = Sort.Order(lines, column => KeyOf(column, draw, figures, KillTime));
         double rest = Targets.Unnamed(list, whole);
         if (rest > 0) lines.Add(new TargetTotal(Rest, rest));
         Zerg.Rows.Sync(Table, lines, t => t.Name, t => new TallyRow(t.Name, Flip), (row, t) =>
         {
             bool hit = !double.IsNaN(t.Total);
-            row.Name = row.CanPick ? draw(called(t.Name)) : None;
+            row.Name = row.CanPick ? Named(t.Name) : None;
             row.Damage = hit ? Format.Int(t.Total) : None;
             row.Share = hit && whole > 0 ? Format.Num(t.Total / whole * 100, 1) + "%" : None;
             row.Fraction = hit ? RowMarks.Fraction(t.Total, most) : 0;
@@ -385,10 +496,43 @@ public sealed partial class PickFilter : ObservableObject
             row.AccuracyRate = f?.AutoAcc;
             row.WsAvg = f?.WsAvg is double avg ? Format.Int(avg) : None;
             row.WsShare = Percent(f?.WsShare);
+            row.KillTime = row.CanPick && KillTime(t.Name) is double ms ? Format.Elapsed(ms, tenths: true) : None;
             Mark(row);
         });
         HasTable = Table.Count > 0;
-        TableNote = NoteOf(Table.Count(r => r.CanPick));
+        pickable = Table.Count(r => r.CanPick);
+        TableNote = NoteOf(pickable);
+    }
+
+    /// <summary>
+    /// The menu alone, for a filter whose table is another card's (by
+    /// character, by healer): each one's damage, or healing, and its share
+    /// of <paramref name="whole"/>. What it is called is asked again each
+    /// time, so the button and the menu follow names being hidden.
+    /// </summary>
+    public void DrawMenu(IReadOnlyList<TargetTotal> list, double whole)
+    {
+        var by = list.ToDictionary(t => t.Name, t => t.Total, StringComparer.Ordinal);
+        double most = RowMarks.Largest(by.Values);
+        menuBy = by;
+        Zerg.Rows.Sync(Rows, Listed(by.Keys), k => k, k => new PickRow(k, Flip), (row, k) =>
+        {
+            if (row.IsAll)
+            {
+                row.Name = AllRow;
+                row.Damage = Format.Int(whole);
+                row.Share = whole > 0 ? "100%" : None;
+                row.Bar = 0;
+                return;
+            }
+            row.Name = called(k);
+            bool hit = by.TryGetValue(k, out var v);
+            row.Damage = hit ? Format.Int(v) : None;
+            row.Share = hit && whole > 0 ? Format.Num(v / whole * 100, 1) + "%" : None;
+            row.Bar = hit ? PickRow.BarLength * RowMarks.Fraction(v, most) : 0;
+        });
+        pickable = Rows.Count - 1;
+        Said();
     }
 
     static string Percent(double? x) => x is double v ? Format.Num(v * 100, 1) + "%" : None;
@@ -396,7 +540,8 @@ public sealed partial class PickFilter : ObservableObject
     /// <summary>What each column of the table is ordered by: what it
     /// prints, a dash (a pick that came to nothing) being nothing. Share is
     /// the damage over one whole, so it goes as Damage does.</summary>
-    SortKey<TargetTotal>? KeyOf(string column, Func<string, string> draw, IReadOnlyDictionary<string, SplitFigures>? figures)
+    SortKey<TargetTotal>? KeyOf(string column, Func<string, string> draw, IReadOnlyDictionary<string, SplitFigures>? figures,
+                                Func<string, double?> killTime)
     {
         SplitFigures? Of(TargetTotal t) => figures != null && figures.TryGetValue(t.Name, out var f) ? f : null;
         return column switch
@@ -406,6 +551,7 @@ public sealed partial class PickFilter : ObservableObject
             "accuracy" => SortKey<TargetTotal>.Of(t => Of(t)?.AutoAcc),
             "wsAvg" => SortKey<TargetTotal>.Of(t => Of(t)?.WsAvg),
             "wsShare" => SortKey<TargetTotal>.Of(t => Of(t)?.WsShare),
+            "killTime" => SortKey<TargetTotal>.Of(t => killTime(t.Name)),
             _ => null,
         };
     }
@@ -415,6 +561,8 @@ public sealed partial class PickFilter : ObservableObject
     public void Draw(IReadOnlyList<PairTotal> list, double wholeA, double wholeB)
     {
         var by = list.ToDictionary(t => t.Key, StringComparer.Ordinal);
+        // Ranked by run B's, the run measured against A.
+        menuBy = list.ToDictionary(t => t.Key, t => t.B, StringComparer.Ordinal);
         Zerg.Rows.Sync(Rows, Listed(by.Keys), k => k, k => new PickRow(k, Flip), (row, k) =>
         {
             Tick(row);

@@ -23,7 +23,8 @@ namespace Zerg;
 /// the main window collapses its own copy and shows a stand-in.</para>
 ///
 /// <para><b>The bar is figures at rest</b>: the pair, the clock, the total
-/// and, quiet at the right, the card's name. The opacity slider and Dock are
+/// and, quiet at the right, the card's name. Columns (on a panel with a
+/// table), the opacity slider and Dock are
 /// there only while the pointer is over the panel (<see cref="Chrome"/>).</para>
 /// </summary>
 public partial class PanelWindow : Window
@@ -34,13 +35,20 @@ public partial class PanelWindow : Window
     /// a press on the top of Start is a press on Start.</summary>
     const double Grip = 6, TopGrip = 5, Corner = 16;
 
-    /// <summary>The tools at their full length (the slider, what it stands
-    /// at, Dock), and what is kept clear between them and whatever is left
-    /// of them on the bar.</summary>
-    const double ToolsWidth = 125, ToolsGap = 12;
+    /// <summary>The tools at their full length (Columns on a panel with a
+    /// table, the slider, what it stands at, Dock), and what is kept clear
+    /// between them and whatever is left of them on the bar.</summary>
+    readonly double ToolsWidth = 125;
+    const double ToolsGap = 12;
 
-    /// <summary>The tools with no slider at all: what it stands at, and Dock.</summary>
-    const double ToolsLeast = 61;
+    /// <summary>The tools with no slider at all: Columns, what the slider stands at, and Dock.</summary>
+    readonly double ToolsLeast = 61;
+
+    /// <summary>What Columns takes on the bar: its glyph and the gap after it.</summary>
+    const double ColumnsRoom = 29;
+
+    /// <summary>The Columns menu is open: the tools stay while the pointer is on it.</summary>
+    bool menuOpen;
 
     /// <summary>Where the title ends while clicks pass through: left of the lock.</summary>
     const double LockRoom = 22;
@@ -76,19 +84,32 @@ public partial class PanelWindow : Window
         Title = info.Title + " · " + AppInfo.Name;
 
         // The bar shows the card's heading, since the card's own is not drawn
-        // here; and after it, on a damage card, the targets and the damage
-        // types its figures are isolated to (" · Kirin", " · Melee"), in the
+        // here; and after it, on a damage card, the characters, the targets
+        // and the damage types its figures are isolated to (" · Hasaya",
+        // " · Kirin", " · Melee"), and on a healing card the healers, in the
         // accent: a panel is read over the game, where the main window's
-        // Target and Type buttons cannot be seen.
-        BarTitle.Inlines.Add(new Run(info.Title));
-        if (!PanelSet.IsHealing(info.Key))
-            foreach (var filter in new[] { nameof(MainViewModel.TargetFilter), nameof(MainViewModel.TypeFilter) })
-            {
-                var scope = new Run();
-                scope.SetBinding(Run.TextProperty, new Binding(filter + "." + nameof(PickFilter.Scope)) { Mode = BindingMode.OneWay });
-                scope.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush");
-                BarTitle.Inlines.Add(scope);
-            }
+        // buttons and tables cannot be seen.
+        // A drill-down's is the action it is open on.
+        var drill = info.Key switch { PanelSet.Drill => model.DamageDrill, PanelSet.HealDrill => model.HealingDrill, _ => null };
+        if (drill != null)
+        {
+            var name = new Run();
+            name.SetBinding(Run.TextProperty, new Binding(nameof(DrillView.BarTitle)) { Source = drill, Mode = BindingMode.OneWay });
+            BarTitle.Inlines.Add(name);
+        }
+        else BarTitle.Inlines.Add(new Run(info.Title));
+        // Compare's live panel says what it compares in its own heading.
+        string[] filters = info.Key == PanelSet.CompareLive ? []
+            : PanelSet.IsHealing(info.Key)
+                ? [nameof(MainViewModel.HealerFilter), nameof(MainViewModel.HealTargetFilter), nameof(MainViewModel.SpellFilter)]
+            : [nameof(MainViewModel.CharacterFilter), nameof(MainViewModel.TargetFilter), nameof(MainViewModel.TypeFilter)];
+        foreach (var filter in filters)
+        {
+            var scope = new Run();
+            scope.SetBinding(Run.TextProperty, new Binding(filter + "." + nameof(PickFilter.Scope)) { Mode = BindingMode.OneWay });
+            scope.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush");
+            BarTitle.Inlines.Add(scope);
+        }
 
         // The cumulative chart and the actions list take whatever height the
         // panel has; the strip is as tall as it is, and scrolls when the
@@ -98,16 +119,75 @@ public partial class PanelWindow : Window
             PanelSet.Line => new LineCard(),
             PanelSet.Actions => new ActionsCard(),
             PanelSet.Bars => Scrolling(new BarsCard()),
-            // The two side tables are one card, told which filter it lists.
-            PanelSet.Types => new TallyCard { Filter = model.TypeFilter, Info = info },
-            PanelSet.Targets => new TallyCard { Filter = model.TargetFilter, Info = info },
+            PanelSet.Filters => new FiltersCard(),
             PanelSet.HealLine => new HealLineCard(),
             PanelSet.HealActions => new HealActionsCard(),
             PanelSet.HealSupport => new SupportCard(),
+            PanelSet.Fights => new FightsCard(),
+            PanelSet.Drill or PanelSet.HealDrill => new DrillCard { DataContext = drill, Alone = true },
+            PanelSet.CompareLive => Scrolling(new CompareLive { DataContext = model.Compare }),
             _ => Scrolling(new HealBarsCard()),
         };
         Body.Margin = Margins();
         Halo();
+
+        // Columns: the panel's own (TableColumns.Floating), of the table
+        // the card shows; the Filters pane's, of the tab shown.
+        string? columns = info.Key switch
+        {
+            PanelSet.Actions => nameof(MainViewModel.ActionsColumns),
+            PanelSet.Bars => nameof(MainViewModel.BarsColumns),
+            PanelSet.Filters => nameof(MainViewModel.FiltersShown) + "." + nameof(PickFilter.Columns),
+            PanelSet.Fights => nameof(MainViewModel.FightsColumns),
+            PanelSet.HealBars => nameof(MainViewModel.HealersColumns),
+            PanelSet.HealActions => nameof(MainViewModel.HealsColumns),
+            PanelSet.HealSupport => nameof(MainViewModel.SupportColumns),
+            PanelSet.Drill => nameof(MainViewModel.DamageDrill) + "." + nameof(DrillView.HitColumns),
+            PanelSet.HealDrill => nameof(MainViewModel.HealingDrill) + "." + nameof(DrillView.HitColumns),
+            PanelSet.CompareLive => nameof(MainViewModel.Compare) + "." + nameof(CompareViewModel.LiveColumns),
+            _ => null,
+        };
+        if (columns != null)
+        {
+            ColumnsTool.SetBinding(ColumnsButton.TableProperty,
+                new Binding(columns + "." + nameof(TableColumns.Floating)) { Source = model, Mode = BindingMode.OneWay });
+            ColumnsTool.Visibility = Visibility.Visible;
+            ColumnsTool.MenuOpen += open =>
+            {
+                menuOpen = open;
+                Chrome();
+            };
+            ToolsWidth += ColumnsRoom;
+            ToolsLeast += ColumnsRoom;
+            Tools.Width = ToolsWidth;
+        }
+        // A Timeline's Plot: the panel's own lanes, at most two.
+        string? plot = info.Key switch
+        {
+            PanelSet.Line => nameof(MainViewModel.DamagePlot),
+            PanelSet.HealLine => nameof(MainViewModel.HealPlot),
+            _ => null,
+        };
+        if (plot != null)
+        {
+            PlotTool.SetBinding(PlotButton.PlotProperty,
+                new Binding(plot + "." + nameof(TimelinePlot.Floating)) { Source = model, Mode = BindingMode.OneWay });
+            PlotTool.Visibility = Visibility.Visible;
+            PlotTool.MenuOpen += open =>
+            {
+                menuOpen = open;
+                Chrome();
+            };
+            ToolsWidth += ColumnsRoom;
+            ToolsLeast += ColumnsRoom;
+            Tools.Width = ToolsWidth;
+        }
+        // The runs' brushes, made for a dark panel from the colours set.
+        if (info.Key == PanelSet.CompareLive)
+        {
+            PutRuns();
+            AppTheme.RunsChanged += PutRuns;
+        }
 
         // The bar's total is the total of the side of the fight the card
         // shows. Beside a heals table, the party's damage would be a figure
@@ -133,12 +213,13 @@ public partial class PanelWindow : Window
             // The first time, near the main window's corner, each panel a
             // step further in so several opened at once do not stack exactly.
             // A heal panel starts a little right of its damage twin's place,
-            // and the two side tables a little right of those.
+            // and the side tables a little right of those.
             else if (WindowPlacement.CaptureFrame(main) is { } at)
             {
                 int i = Array.IndexOf([PanelSet.Line, PanelSet.Bars, PanelSet.Actions,
                                        PanelSet.HealLine, PanelSet.HealBars, PanelSet.HealActions,
-                                       PanelSet.Types, PanelSet.Targets, PanelSet.HealSupport], info.Key);
+                                       PanelSet.Filters, PanelSet.Fights, PanelSet.HealSupport, PanelSet.CompareLive,
+                                       PanelSet.Drill, PanelSet.HealDrill], info.Key);
                 int step = 36 * (i % 3), across = 48 * (i / 3);
                 WindowPlacement.MoveFrame(this, at.X + 60 + step + across, at.Y + 140 + step);
             }
@@ -216,7 +297,9 @@ public partial class PanelWindow : Window
     /// </summary>
     void Halo()
     {
-        if (!IsChart) Body.Effect = (Effect)FindResource("PanelHalo");
+        // The live compare's clock and rates move each second: its halo is
+        // on its still text alone (Views/CompareLive).
+        if (!IsChart && info.Key != PanelSet.CompareLive) Body.Effect = (Effect)FindResource("PanelHalo");
     }
 
     // ------------------------------------------------------ move and resize
@@ -334,8 +417,17 @@ public partial class PanelWindow : Window
             PanelSet.Bars => (440, PanelFit.StripHeight(model.Strip.Count, scale)),
             PanelSet.HealBars => (440, PanelFit.StripHeight(model.HealStrip.Count, scale)),
             // A side table (Support among them): a few columns, and room
-            // for eight rows under the bar and the headings.
-            PanelSet.Types or PanelSet.Targets or PanelSet.HealSupport => (360, 250),
+            // for eight rows under the bar and the headings. Filters is
+            // wider, for its tabs beside the Clear link.
+            PanelSet.HealSupport => (360, 250),
+            PanelSet.Filters => (400, 260),
+            // The kills: five columns, and room for eight lines.
+            PanelSet.Fights => (420, 270),
+            // Compare's live run: four columns, a heading line and seven rows.
+            PanelSet.CompareLive => (480, 250),
+            // A drill-down: the six figures on one line, the chart, and a
+            // few of the hits under it.
+            PanelSet.Drill or PanelSet.HealDrill => (460, 470),
             // Room for a few rows and the drill-down that opens under one.
             _ => (660, 520),
         };
@@ -352,8 +444,8 @@ public partial class PanelWindow : Window
     /// <summary>
     /// What the bar shows beside its figures, which depends on where the
     /// pointer is. At rest: the card's name at the right, and nothing to
-    /// press but the pair. With the pointer over the panel: the opacity
-    /// slider and Dock at the right, the frame's edge a step stronger, and
+    /// press but the pair. With the pointer over the panel, or on the
+    /// Columns menu: Columns, the opacity slider and Dock at the right, the frame's edge a step stronger, and
     /// the name moved left of the tools and a step brighter while the panel
     /// is wide enough for both (<see cref="PanelFit.TitleStays"/>). In a
     /// panel too narrow for the tools beside the clock and the total, those
@@ -368,7 +460,7 @@ public partial class PanelWindow : Window
     /// </summary>
     void Chrome()
     {
-        bool through = model.Panels.ClickThrough, show = over && !through;
+        bool through = model.Panels.ClickThrough, show = (over || menuOpen) && !through;
         if (show != shown)
         {
             shown = show;
@@ -444,6 +536,20 @@ public partial class PanelWindow : Window
         // The view model outlives the panel and would keep it alive.
         info.PropertyChanged -= OnPanelChanged;
         model.Panels.PropertyChanged -= OnSetChanged;
+        AppTheme.RunsChanged -= PutRuns;
         base.OnClosed(e);
+    }
+
+    ResourceDictionary? runs;
+
+    /// <summary>The live compare's run brushes, replaced in one step.</summary>
+    void PutRuns()
+    {
+        var next = AppTheme.PanelRuns();
+        var merged = Resources.MergedDictionaries;
+        int at = runs is null ? -1 : merged.IndexOf(runs);
+        if (at >= 0) merged[at] = next;
+        else merged.Add(next);
+        runs = next;
     }
 }

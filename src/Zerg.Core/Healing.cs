@@ -13,8 +13,28 @@ public sealed class HealAction
     public double? Min { get; set; }
     public double Max { get; set; }
     public double Avg { get; set; }
+    /// <summary>MP spent on it: each cast's list cost, once however many it
+    /// reached (<see cref="ManaCost"/>); 0 for a heal that costs none.</summary>
+    public double Mp { get; set; }
+    /// <summary>What the casts that cost MP healed.</summary>
+    public double CostedHp { get; set; }
+    /// <summary>HP healed per MP spent, or null with none spent.</summary>
+    public double? PerMp { get; set; }
     /// <summary>Everyone this heal reached, largest first.</summary>
     public List<HealPart> Targets { get; set; } = [];
+    /// <summary>What it overcured (<see cref="Zerg.Core.Overcure"/>): what its
+    /// cures would have healed past what their targets were missing.</summary>
+    public double Overcure { get; set; }
+    /// <summary>What the heals Overcure could be measured on healed.</summary>
+    public double CuredHp { get; set; }
+    /// <summary>Overcure out of what those heals would have healed whole,
+    /// 0..1; null when none could be measured.</summary>
+    public double? OvercurePct { get; set; }
+    /// <summary>The amount its overcure is measured against (the caster's
+    /// base for the spell), or null with none.</summary>
+    public double? Base { get; set; }
+    /// <summary>The caster's other bases for it ("Also 196"), or null.</summary>
+    public string? Also { get; set; }
 
     internal readonly HashSet<double> Uses = [];
     internal readonly OrderedDictionary<string, HealPart> ByTarget = new(StringComparer.Ordinal);
@@ -37,19 +57,55 @@ public sealed class HealPart
     public double? Min { get; set; }
     public double Max { get; set; }
     public double Avg { get; set; }
+    /// <summary>MP spent on this person: each cast that reached them charged
+    /// its cost shared evenly among everyone it reached, so a Curaga II on
+    /// five is 24 MP on each.</summary>
+    public double Mp { get; set; }
+    /// <summary>What the casts that cost MP healed this person.</summary>
+    public double CostedHp { get; set; }
+    /// <summary>HP healed per MP spent, or null with none spent.</summary>
+    public double? PerMp { get; set; }
     /// <summary>On a person a character healed: the heals on them; on a person
     /// healed, who healed them. Largest first.</summary>
     public List<HealPart> Parts { get; set; } = [];
+    /// <summary>What it overcured (<see cref="Zerg.Core.Overcure"/>): what its
+    /// cures would have healed past what their targets were missing.</summary>
+    public double Overcure { get; set; }
+    /// <summary>What the heals Overcure could be measured on healed.</summary>
+    public double CuredHp { get; set; }
+    /// <summary>Overcure out of what those heals would have healed whole,
+    /// 0..1; null when none could be measured.</summary>
+    public double? OvercurePct { get; set; }
+    /// <summary>On one heal on one person: the amount its overcure is
+    /// measured against, their gear in it. Under a heal (a person it
+    /// reached) only when that differs from the heal's own. Else null.</summary>
+    public double? Base { get; set; }
+    /// <summary>With <see cref="Base"/>, the caster's other bases, or null.</summary>
+    public string? Also { get; set; }
 
     internal readonly HashSet<double> Uses = [];
     internal readonly OrderedDictionary<string, HealPart> ByName = new(StringComparer.Ordinal);
 
-    internal void Add(double v, double? use)
+    /// <param name="v">What it healed this person.</param>
+    /// <param name="use">The cast it belongs to.</param>
+    /// <param name="mp">This person's part of the cast's MP, or null for a heal that costs none.</param>
+    /// <param name="oc">What it overcured, or null when that cannot be measured.</param>
+    internal void Add(double v, double? use, double? mp, double? oc)
     {
+        if (oc is double o)
+        {
+            Overcure += o;
+            CuredHp += v;
+        }
         if (v > Max) Max = v;
         if (v > 0 && (Min == null || v < Min)) Min = v;
         Total += v;
-        if (use is not double u || Uses.Add(u)) Casts++;
+        bool cast = use is not double u || Uses.Add(u);
+        if (cast) Casts++;
+        if (mp is not double m) return;
+        CostedHp += v;
+        // Once a cast, as Casts: a second result on the same person is not charged again.
+        if (cast) Mp += m;
     }
 
     internal static HealPart Of(OrderedDictionary<string, HealPart> by, string name) =>
@@ -63,6 +119,8 @@ public sealed class HealPart
         foreach (var p in list)
         {
             p.Avg = p.Casts != 0 ? p.Total / p.Casts : 0;
+            p.PerMp = ManaCost.PerMp(p.CostedHp, p.Mp);
+            p.OvercurePct = Healing.OvercurePct(p.Overcure, p.CuredHp);
             p.Parts = List(p.ByName);
         }
         list.SortByDescending(p => p.Total);
@@ -85,10 +143,24 @@ public sealed class HealerTotals
     public double? Avg { get; set; }
     /// <summary>Part of the party's healing, 0..1, or null when the party healed nothing.</summary>
     public double? Share { get; set; }
+    /// <summary>MP spent: each cast's list cost, once; a pet's Blood Pacts are this character's MP.</summary>
+    public double Mp { get; set; }
+    /// <summary>What the casts that cost MP healed.</summary>
+    public double CostedHp { get; set; }
+    /// <summary>HP healed per MP spent, over the heals that cost MP, or null with none spent.</summary>
+    public double? PerMp { get; set; }
     public List<HealAction> ActionList { get; set; } = [];
     /// <summary>Everyone this character healed, their pet's heals included,
     /// largest first, each with the heals that reached them.</summary>
     public List<HealPart> Targets { get; set; } = [];
+    /// <summary>What it overcured (<see cref="Zerg.Core.Overcure"/>): what its
+    /// cures would have healed past what their targets were missing.</summary>
+    public double Overcure { get; set; }
+    /// <summary>What the heals Overcure could be measured on healed.</summary>
+    public double CuredHp { get; set; }
+    /// <summary>Overcure out of what those heals would have healed whole,
+    /// 0..1; null when none could be measured.</summary>
+    public double? OvercurePct { get; set; }
 
     internal readonly OrderedDictionary<string, HealPart> ByTarget = new(StringComparer.Ordinal);
 }
@@ -102,11 +174,28 @@ public sealed class HealTotals
     public int Casts { get; set; }
     public double Max { get; set; }
     public double? Avg { get; set; }
+    /// <summary>The party's MP spent, and what those casts healed.</summary>
+    public double Mp { get; set; }
+    public double CostedHp { get; set; }
+    /// <summary>HP healed per MP spent, or null with none spent.</summary>
+    public double? PerMp { get; set; }
     /// <summary>Heal rows in.</summary>
     public int Lines { get; set; }
+    /// <summary>What it overcured (<see cref="Zerg.Core.Overcure"/>): what its
+    /// cures would have healed past what their targets were missing.</summary>
+    public double Overcure { get; set; }
+    /// <summary>What the heals Overcure could be measured on healed.</summary>
+    public double CuredHp { get; set; }
+    /// <summary>Overcure out of what those heals would have healed whole,
+    /// 0..1; null when none could be measured.</summary>
+    public double? OvercurePct { get; set; }
+
     /// <summary>Everyone healed, by anyone, pets' heals included, largest
     /// first: under each who healed them, and under that with what.</summary>
     public List<HealPart> Targets { get; set; } = [];
+    /// <summary>The party's healing by spell (<see cref="HealEvent.Spell"/>),
+    /// whoever cast it, largest first. A cast counted once, its MP once.</summary>
+    public List<HealPart> Spells { get; set; } = [];
 }
 
 /// <summary>
@@ -126,19 +215,21 @@ public sealed class HealTotals
 /// a cast for each of the five; Avg is what one of those casts healed them.</item>
 /// <item>Per person healed (<see cref="HealTotals.Targets"/>): everything that
 /// reached them, pets' heals included, then by whom and with what.</item>
+/// <item>MP Spent and HP/MP: each cast's list cost (<see cref="ManaCost"/>),
+/// once however many it reached; HP/MP is what the casts that cost MP
+/// healed over that MP, so a free heal (Chakra, a wyvern's breath) moves
+/// neither. On a person, a cast's cost is shared evenly among everyone it
+/// reached.</item>
+/// <item>Overcure: estimated (<see cref="Zerg.Core.Overcure"/>), against each
+/// caster's base for the spell, learned from the session's cures; the
+/// packet does not carry the target's missing HP. Max is the raw value.</item>
 /// </list>
-/// <para><b>No overcure, on purpose.</b> The packet does not carry the target's
-/// missing HP, so overcure could only be estimated (against the best a spell
-/// had done so far), which forgives early casts and charges every cast after a
-/// buffed one. It was tried and removed as not accurate enough. Don't bring it
-/// back without a real source for missing HP; Max is the raw value for the
-/// same reason.</para>
 /// </summary>
 public static class Healing
 {
     /// <summary>
     /// The same scoping <see cref="Counting.Filter"/> applies to damage (session
-    /// window, monsters, exclusions), so healing and damage are always measured
+    /// window, monsters, the characters isolated), so healing and damage are always measured
     /// over the same window. Copies, on the session clock, with a pet's heal
     /// credited to its owner. Skillchains do not apply.
     /// </summary>
@@ -160,11 +251,58 @@ public static class Healing
             var c = h;
             if (Counting.Credited(h.Owner, h.Actor, h.Pet) is { } by)
                 c = c with { Actor = h.Owner!, By = by, Action = Counting.Credited(by, h.Action), Spell = h.Spell };
-            if (opts.Actors != null && opts.Actors.TryGetValue(c.Actor, out var on) && !on) continue;
+            if (!Counting.Counts(opts.Characters, c.Actor)) continue;
+            // Who it healed, and with what: asked of each heal, so a Curaga
+            // that reached an isolated target and four others is the one heal
+            // on that target.
+            if (opts.Targets is { Count: > 0 } to && !to.Contains(c.Target)) continue;
+            if (opts.Spells is { Count: > 0 } sp && !sp.Contains(c.Spell)) continue;
             if (el is double t) c = c with { T = t };
             output.Add(c);
         }
         return output;
+    }
+
+    /// <summary>The label over the healing total: "Total healing" with
+    /// nothing isolated; otherwise what is, as the damage total's says it:
+    /// "Healing by Sylviane", "Cure IV healing by Sylviane to Hasaya",
+    /// "Healing of 2 spells by 2 casters to 3 targets" (a long name cut).</summary>
+    /// <param name="by">The casters isolated, as they are drawn.</param>
+    /// <param name="to">The targets isolated (the people healed), as they are drawn.</param>
+    /// <param name="spells">The spells isolated.</param>
+    public static string Heading(IReadOnlyCollection<string> by, IReadOnlyCollection<string>? to = null,
+                                 IReadOnlyCollection<string>? spells = null)
+    {
+        to ??= [];
+        spells ??= [];
+        if (by.Count == 0 && to.Count == 0 && spells.Count == 0) return "Total healing";
+        var what = spells.Count == 0 ? "Healing"
+            : spells.Count == 1 ? Targets.Short(spells.First(), Targets.LabelLength) + " healing"
+            : "Healing of " + Format.Int(spells.Count) + " spells";
+        return what + (by.Count == 0 ? ""
+            : by.Count == 1 ? " by " + Targets.Short(by.First(), Targets.LabelLength)
+            : " by " + Format.Int(by.Count) + " casters") + (to.Count == 0 ? ""
+            : to.Count == 1 ? " to " + Targets.Short(to.First(), Targets.LabelLength)
+            : " to " + Format.Int(to.Count) + " targets");
+    }
+
+    /// <summary>The same in a sentence, with every name, for the pointer;
+    /// null with nothing isolated.</summary>
+    public static string? Told(IReadOnlyCollection<string> by, IReadOnlyCollection<string>? to = null,
+                               IReadOnlyCollection<string>? spells = null) =>
+        by.Count == 0 && to is not { Count: > 0 } && spells is not { Count: > 0 } ? null
+        : "Only " + (spells is { Count: > 0 } ? "the " + string.Join(", ", spells) + " healing" : "the healing") +
+          (by.Count > 0 ? " done by " + string.Join(", ", by) : "") +
+          (to is { Count: > 0 } ? (by.Count > 0 ? " to " : " done to ") + string.Join(", ", to) : "");
+
+    /// <summary>What each spell healed (<see cref="HealEvent.Spell"/>), a
+    /// pet's included: the Spell button's list.</summary>
+    public static Dictionary<string, double> BySpell(IEnumerable<HealEvent> heals)
+    {
+        var by = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var h in heals)
+            by[h.Spell] = by.GetValueOrDefault(h.Spell) + (double.IsNaN(h.Hp) ? 0 : h.Hp);
+        return by;
     }
 
     /// <summary>
@@ -186,17 +324,36 @@ public static class Healing
     /// healed that one person.
     /// </summary>
     public static Distribution Distribution(IEnumerable<HealEvent> heals, string actor, string? action,
-                                            string? target = null) =>
-        Counting.Distribution(AsEvents(target == null ? heals : heals.Where(h => h.Target == target)), actor, action);
+                                            string? target = null, Binning rule = Binning.Even) =>
+        Counting.Distribution(AsEvents(target == null ? heals : heals.Where(h => h.Target == target)), actor, action, rule);
+
+    /// <summary>Overcure out of what the measured heals would have healed
+    /// whole, or null with none measured.</summary>
+    internal static double? OvercurePct(double overcure, double cured) =>
+        overcure + cured > 0 ? overcure / (overcure + cured) : null;
 
     /// <summary>Heals (already filtered) → per character, per action. Largest first.</summary>
-    public static HealTotals Totals(IReadOnlyList<HealEvent> heals)
+    /// <param name="overcure">The session's bases (<see cref="Overcure.Fit"/>),
+    /// which every heal's overcure is measured against; none without.</param>
+    /// <param name="reach">With targets isolated, every heal of the casts
+    /// <paramref name="heals"/> came from, whoever it reached: a cast's MP is
+    /// shared among everyone it reached, so a Curaga II on five charged to
+    /// one of them alone is a fifth of its cost. Null: the heals are whole
+    /// casts (nothing is isolated, or only casters or spells, which keep
+    /// a cast whole).</param>
+    public static HealTotals Totals(IReadOnlyList<HealEvent> heals, Overcure? overcure = null,
+                                    IReadOnlyList<HealEvent>? reach = null)
     {
         // In the order they first healed, which is the order a tie keeps.
         var by = new OrderedDictionary<string, HealerTotals>(StringComparer.Ordinal);
         var healed = new OrderedDictionary<string, HealPart>(StringComparer.Ordinal);
-        double total = 0, petTotal = 0, max = 0;
+        var spells = new OrderedDictionary<string, HealPart>(StringComparer.Ordinal);
+        double total = 0, petTotal = 0, max = 0, mpAll = 0, costedAll = 0, ocAll = 0, curedAll = 0;
         int casts = 0;
+        var reached = Reached(reach ?? heals);
+        // How many of those people these heals are of: all of them, but for
+        // targets isolated.
+        var here = reach is null ? reached : Reached(heals);
 
         foreach (var h in heals)
         {
@@ -207,6 +364,26 @@ public static class Healing
 
             var v = h.Hp == 0 || double.IsNaN(h.Hp) ? 0 : h.Hp;
             bool newCast = h.Use is not double use || act.Uses.Add(use);
+            // The cast's MP, and each person's part of it: shared evenly
+            // among everyone the cast reached.
+            var cost = ManaCost.Of(h);
+            int all = h.Use is double u && reached.TryGetValue(u, out var n) ? n : 1;
+            double? each = cost is double c ? c / all : null;
+            // What the cast is charged here, once: the parts of the people
+            // counted, which is all of it unless targets are isolated.
+            if (cost is double whole && h.Use is double uu && here.TryGetValue(uu, out var m) && m < all)
+                cost = whole * m / all;
+
+            double? oc = overcure?.Of(h);
+            if (oc is double o)
+            {
+                act.Overcure += o;
+                act.CuredHp += v;
+                a.Overcure += o;
+                a.CuredHp += v;
+                ocAll += o;
+                curedAll += v;
+            }
 
             if (v > act.Max) act.Max = v;
             if (v > 0 && (act.Min == null || v < act.Min)) act.Min = v;
@@ -214,16 +391,18 @@ public static class Healing
             if (newCast) act.Casts++;
             // Both ways round: the people a heal reached, and the heals that
             // reached a person, a pet's among them under its own name.
-            HealPart.Of(act.ByTarget, h.Target).Add(v, h.Use);
+            HealPart.Of(act.ByTarget, h.Target).Add(v, h.Use, each, oc);
             var on = HealPart.Of(a.ByTarget, h.Target);
-            on.Add(v, h.Use);
-            HealPart.Of(on.ByName, h.Action).Add(v, h.Use);
+            on.Add(v, h.Use, each, oc);
+            HealPart.Of(on.ByName, h.Action).Add(v, h.Use, each, oc);
             // And from the other end: who was healed, by whom, with what.
             var got = HealPart.Of(healed, h.Target);
-            got.Add(v, h.Use);
+            got.Add(v, h.Use, each, oc);
             var from = HealPart.Of(got.ByName, h.Actor);
-            from.Add(v, h.Use);
-            HealPart.Of(from.ByName, h.Action).Add(v, h.Use);
+            from.Add(v, h.Use, each, oc);
+            HealPart.Of(from.ByName, h.Action).Add(v, h.Use, each, oc);
+            // And by spell, whoever cast it: the cast's whole MP, once.
+            HealPart.Of(spells, h.Spell).Add(v, h.Use, cost, oc);
 
             // A pet's heal is its owner's healing, as its damage is their
             // damage; Pet Healing says how much of it was the pet's.
@@ -238,28 +417,82 @@ public static class Healing
                 a.PetTotal += v;
                 petTotal += v;
             }
+            // MP once a cast, however many it reached; what it healed, all of it.
+            if (cost is double mp)
+            {
+                act.CostedHp += v;
+                a.CostedHp += v;
+                costedAll += v;
+                if (newCast)
+                {
+                    act.Mp += mp;
+                    a.Mp += mp;
+                    mpAll += mp;
+                }
+            }
         }
 
         var actors = by.Values.Select(x =>
         {
             x.Avg = x.Casts != 0 ? x.Total / x.Casts : null;
             x.Share = total != 0 ? x.Total / total : null;
+            x.PerMp = ManaCost.PerMp(x.CostedHp, x.Mp);
+            x.OvercurePct = OvercurePct(x.Overcure, x.CuredHp);
             x.ActionList = x.Actions.Values.ToList();
             foreach (var y in x.ActionList)
             {
                 y.Avg = y.Casts != 0 ? y.Total / y.Casts : 0;
+                y.PerMp = ManaCost.PerMp(y.CostedHp, y.Mp);
+                y.OvercurePct = OvercurePct(y.Overcure, y.CuredHp);
                 y.Targets = HealPart.List(y.ByTarget);
+                if (overcure is null) continue;
+                // The base a heal is measured against, and on a person under
+                // it theirs only where their gear makes it another.
+                y.Base = overcure.Base(x.Name, y.Name);
+                y.Also = Overcure.Also(overcure.Others(x.Name, y.Name));
+                foreach (var p in y.Targets)
+                    if (overcure.Base(x.Name, y.Name, p.Name) is double b && b != y.Base)
+                        (p.Base, p.Also) = (b, Overcure.Also(overcure.Others(x.Name, y.Name, p.Name)));
             }
             x.ActionList.SortByDescending(p => p.Total);
             x.Targets = HealPart.List(x.ByTarget);
+            // One heal on one person, By caster: its base on them.
+            if (overcure is not null)
+                foreach (var p in x.Targets)
+                    foreach (var q in p.Parts)
+                        (q.Base, q.Also) = (overcure.Base(x.Name, q.Name, p.Name),
+                                            Overcure.Also(overcure.Others(x.Name, q.Name, p.Name)));
             return x;
         }).ToList();
         actors.SortByDescending(p => p.Total);
 
+        var people = HealPart.List(healed);
+        // One heal on one person, By target: its base on them.
+        if (overcure is not null)
+            foreach (var p in people)
+                foreach (var from in p.Parts)
+                    foreach (var q in from.Parts)
+                        (q.Base, q.Also) = (overcure.Base(from.Name, q.Name, p.Name),
+                                            Overcure.Also(overcure.Others(from.Name, q.Name, p.Name)));
         return new HealTotals
         {
             Actors = actors, Total = total, PetTotal = petTotal, Casts = casts, Max = max,
-            Avg = casts != 0 ? total / casts : null, Lines = heals.Count, Targets = HealPart.List(healed),
+            Avg = casts != 0 ? total / casts : null, Lines = heals.Count, Targets = people, Spells = HealPart.List(spells),
+            Mp = mpAll, CostedHp = costedAll, PerMp = ManaCost.PerMp(costedAll, mpAll),
+            Overcure = ocAll, CuredHp = curedAll, OvercurePct = OvercurePct(ocAll, curedAll),
         };
+    }
+
+    /// <summary>How many people each cast reached, by its use: what its MP
+    /// is shared among, person by person. A second result on the same
+    /// person is not a second person.</summary>
+    static Dictionary<double, int> Reached(IReadOnlyList<HealEvent> heals)
+    {
+        var people = new HashSet<(double, string)>();
+        var count = new Dictionary<double, int>();
+        foreach (var h in heals)
+            if (h.Use is double u && people.Add((u, h.Target)))
+                count[u] = count.GetValueOrDefault(u) + 1;
+        return count;
     }
 }

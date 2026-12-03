@@ -123,7 +123,7 @@ public partial class SplitPanel : Panel
 
     /// <summary>On a child and everything in it: what the pane is called
     /// wherever a name that does not change is wanted (a rule's name, the
-    /// fold mark's, "Cumulative damage is being moved"). A drill-down's
+    /// fold mark's, "Timeline is being moved"). A drill-down's
     /// heading reads the action it is open on; its name is "Drill-down".
     /// Without one, the title of the <see cref="Pane"/> the child is.</summary>
     public static readonly DependencyProperty TitleProperty = DependencyProperty.RegisterAttached("Title", typeof(string),
@@ -293,22 +293,29 @@ public partial class SplitPanel : Panel
     }
 
     /// <summary>The children that are panes of the tree, by key; the
-    /// heights those of them have of their own; and those that have folded
-    /// themselves.</summary>
-    (Dictionary<string, UIElement> Panes, Dictionary<string, double> Own, HashSet<string> Folded) Keyed()
+    /// heights those of them have of their own; those that have folded
+    /// themselves; and those that are collapsed, which are not there.</summary>
+    (Dictionary<string, UIElement> Panes, Dictionary<string, double> Own, HashSet<string> Folded, HashSet<string> Absent) Keyed()
     {
         var panes = new Dictionary<string, UIElement>();
         var own = new Dictionary<string, double>();
         var folded = new HashSet<string>();
+        var absent = new HashSet<string>();
         foreach (UIElement child in InternalChildren)
         {
-            if (GetKey(child) is not { } key || child.Visibility == Visibility.Collapsed) continue;
+            if (GetKey(child) is not { } key) continue;
+            // A collapsed pane is not there: its room is its neighbour's.
+            if (child.Visibility == Visibility.Collapsed)
+            {
+                absent.Add(key);
+                continue;
+            }
             panes[key] = child;
             double height = GetFixed(child);
             if (!double.IsNaN(height)) own[key] = height;
             if (GetSelfFolded(child)) folded.Add(key);
         }
-        return (panes, own, folded);
+        return (panes, own, folded, absent);
     }
 
     /// <summary>The child that is a pane of the tree, or null.</summary>
@@ -323,7 +330,7 @@ public partial class SplitPanel : Panel
     /// tree's panes in reading order, then any child the tree does not name.</summary>
     List<UIElement> Column()
     {
-        var (panes, _, _) = Keyed();
+        var (panes, _, _, _) = Keyed();
         var column = new List<UIElement>();
         if (Shown is { } tree)
         {
@@ -385,8 +392,8 @@ public partial class SplitPanel : Panel
             // all the same: it is what the page asks before it stacks them.
             if (Shown is { } stacked)
             {
-                var (_, heights, selves) = Keyed();
-                PageStack.SetNeedsWidth(this, SplitTree.Least(stacked, Limits(), heights, selves).Width);
+                var (_, heights, selves, gone) = Keyed();
+                PageStack.SetNeedsWidth(this, SplitTree.Least(stacked, Limits(), heights, selves, gone).Width);
             }
             else PageStack.SetNeedsWidth(this, 0);
             Thumbs([], new Size());
@@ -396,8 +403,8 @@ public partial class SplitPanel : Panel
 
         var tree = Shown!;
         var limits = Limits();
-        var (_, own, folded) = Keyed();
-        var least = SplitTree.Least(tree, limits, own, folded);
+        var (_, own, folded, absent) = Keyed();
+        var least = SplitTree.Least(tree, limits, own, folded, absent);
         // Asked how large it would like to be, the least it can be; given
         // less than that, the least all the same. WPF cuts what an element
         // asks for down to what it was offered, so the page is told apart
@@ -407,7 +414,7 @@ public partial class SplitPanel : Panel
         double width = double.IsInfinity(available.Width) ? least.Width : available.Width;
         double height = double.IsInfinity(available.Height) ? least.Height : Math.Max(available.Height, least.Height);
 
-        var put = SplitTree.Arrange(tree, width, height, limits, own, folded);
+        var put = SplitTree.Arrange(tree, width, height, limits, own, folded, absent);
         foreach (UIElement child in InternalChildren)
         {
             if (GetKey(child) is { } key && put.Panes.TryGetValue(key, out var box))
@@ -463,8 +470,8 @@ public partial class SplitPanel : Panel
         }
         else
         {
-            var (_, own, folded) = Keyed();
-            var put = SplitTree.Arrange(Shown!, final.Width, final.Height, Limits(), own, folded);
+            var (_, own, folded, absent) = Keyed();
+            var put = SplitTree.Arrange(Shown!, final.Width, final.Height, Limits(), own, folded, absent);
             foreach (UIElement child in InternalChildren)
             {
                 if (GetKey(child) is { } key && put.Panes.TryGetValue(key, out var box))

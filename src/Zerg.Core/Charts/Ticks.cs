@@ -8,22 +8,36 @@ public static class Ticks
     /// <summary>
     /// About <paramref name="count"/> round values from <paramref name="min"/>
     /// to <paramref name="max"/>: steps of 1, 2, 5 or 10 times a power of ten,
-    /// so every label is a number a reader would have picked.
+    /// so every label is a number a reader would have picked. With
+    /// <paramref name="least"/>, no step is finer than it: an axis of counts
+    /// (1) never puts a tick at a half, which a whole-number label would
+    /// round onto its neighbour's.
     /// </summary>
-    public static List<double> Nice(double min, double max, double count)
+    public static List<double> Nice(double min, double max, double count, double least = 0)
     {
         if (!double.IsFinite(min) || !double.IsFinite(max) || max <= min)
             return [min != 0 && !double.IsNaN(min) ? min : 0];
-        var span = max - min;
-        var raw = span / Math.Max(1, count);
-        var mag = Math.Pow(10, Math.Floor(Math.Log(raw) / Ln10));
-        var norm = raw / mag;
-        var step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+        var step = Step(min, max, count, least);
         var output = new List<double>();
         if (!(step > 0)) return output;
         for (var v = Math.Ceiling(min / step) * step; v <= max + step * 1e-9; v += step)
             output.Add(Format.Round(v / step) * step);
         return output;
+    }
+
+    /// <summary>
+    /// The round step <see cref="Nice"/> counts in from <paramref name="min"/>
+    /// to <paramref name="max"/>: 1, 2, 5 or 10 times a power of ten, no finer
+    /// than <paramref name="least"/>. Asked of a span with fewer than two
+    /// ticks inside it, it is still the step, where the ticks are not.
+    /// </summary>
+    public static double Step(double min, double max, double count, double least = 0)
+    {
+        var raw = (max - min) / Math.Max(1, count);
+        if (!(raw > 0) || !double.IsFinite(raw)) return Math.Max(least, 1);
+        var mag = Math.Pow(10, Math.Floor(Math.Log(raw) / Ln10));
+        var norm = raw / mag;
+        return Math.Max(least, (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag);
     }
 
     static readonly double[] TimeSteps = [1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400];

@@ -13,10 +13,10 @@ namespace Zerg.Core;
 /// target. Dark: 4.5 and 30. Light: 5.5 and 22. A strip floating over the
 /// game: 4.5 and 34, with the panel's own ink over its backdrop.</para>
 ///
-/// <para>A run's band in Compare has the same rule with two other inks:
-/// the red a worse change is written in and the green of a better one,
-/// the two coloured inks that sit on a band. The band is as strong as
-/// both allow (<see cref="RunBand"/>).</para>
+/// <para>A row in Compare carries two more inks: the red a worse change
+/// is written in and the green of a better one. Its shade, a character's
+/// colour or the neutral slate, is as strong as the table's rule and both
+/// of those allow (<see cref="Changes"/>).</para>
 /// </summary>
 public static class RowShade
 {
@@ -43,9 +43,9 @@ public static class RowShade
     /// whatever the theme, so there is one pair.</summary>
     public static readonly (byte R, byte G, byte B) PanelBackdrop = (0x06, 0x08, 0x0C), PanelText2 = (0xB9, 0xC1, 0xCF);
 
-    /// <summary>A run's band in Compare.</summary>
-    public const double BandTarget = 4.5;
-    public const int BandCap = 26;
+    /// <summary>The red and green of a change on a row in Compare.</summary>
+    public const double ChangesTarget = 4.5;
+    public const int ChangesCap = 26;
 
     /// <summary>
     /// The strength, in whole percent, <paramref name="colour"/> is laid over
@@ -95,17 +95,18 @@ public static class RowShade
     public static int PanelHeading((byte R, byte G, byte B) colour) => Strength(colour, PanelRaised, PanelText2, DarkTarget, DarkCap);
 
     /// <summary>
-    /// How strong a run's band is in Compare: as strong as leaves both the
-    /// red of a worse change (<paramref name="crit"/>) and the green of a
-    /// better one (<paramref name="live"/>) at 4.5 to one on it, and never
-    /// over 26%. The lower of the two strengths the inks allow. On the dark
-    /// theme the red decides (its green is far the lighter ink, 8 to one on
-    /// any band); on the light theme the green does, and holds the band a
-    /// few points under what the red alone would let it be.
+    /// How strong a colour may be behind a row in Compare for the changes
+    /// written on it: as strong as leaves both the red of a worse change
+    /// (<paramref name="crit"/>) and the green of a better one
+    /// (<paramref name="live"/>) at 4.5 to one on it, and never over 26%.
+    /// The lower of the two strengths the inks allow. On the dark theme the
+    /// red decides (its green is far the lighter ink, 8 to one on any
+    /// shade); on the light theme the green does. A Compare row's shade is
+    /// the lower of this and the table's own (Zerg's MainViewModel.Shade).
     /// </summary>
-    public static int RunBand((byte R, byte G, byte B) colour, (byte R, byte G, byte B) surface,
+    public static int Changes((byte R, byte G, byte B) colour, (byte R, byte G, byte B) surface,
                               (byte R, byte G, byte B) crit, (byte R, byte G, byte B) live) =>
-        Math.Min(Strength(colour, surface, crit, BandTarget, BandCap), Strength(colour, surface, live, BandTarget, BandCap));
+        Math.Min(Strength(colour, surface, crit, ChangesTarget, ChangesCap), Strength(colour, surface, live, ChangesTarget, ChangesCap));
 
     /// <summary>The WCAG contrast ratio of two colours, 1 to 21.</summary>
     public static double Contrast((byte R, byte G, byte B) one, (byte R, byte G, byte B) other) =>

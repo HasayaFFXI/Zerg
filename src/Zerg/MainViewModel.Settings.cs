@@ -332,7 +332,7 @@ public sealed partial class MainViewModel
         Say(Hold(chord) ? "" : Taken(chord) + NoKey);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HotKeyChanged))]
     void DefaultHotKey()
     {
         Recording = false;
@@ -356,7 +356,11 @@ public sealed partial class MainViewModel
         else if (wanted != chord && Hold(chord)) Say(Taken(wanted) + $" Still using {chord}.");
         else Say(Taken(wanted) + NoKey);
         HotKeyText = chord.ToString();
+        DefaultHotKeyCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>The keys are not the installed ones: Reset has something to do.</summary>
+    bool HotKeyChanged() => chord != KeyChord.OrDefault(null);
 
     bool Hold(KeyChord keys)
     {
@@ -383,28 +387,50 @@ public sealed partial class MainViewModel
     /// <summary>A character's row is shaded in their colour to the length
     /// of their share. Off, the row is plain and a small bar stands beside
     /// the share's figure.</summary>
-    [ObservableProperty] private bool shadeCharacters = true;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetShadeCharactersCommand))]
+    private bool shadeCharacters = true;
 
-    /// <summary>The rows under a character are shaded to their share.</summary>
-    [ObservableProperty] private bool shadeActions;
+    /// <summary>Every row that is not a character's is shaded to its share
+    /// in the neutral slate.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetShadeNeutralCommand))]
+    private bool shadeNeutral = true;
 
     /// <summary>The low accuracy mark's threshold, in percent, 50 to 100.</summary>
-    [ObservableProperty] private int lowAccuracy = LowMark.Installed;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetLowAccuracyCommand))]
+    private int lowAccuracy = LowMark.Installed;
+
+    // Each setting's Reset (the Settings page's "Default ..." line): back to
+    // what Zerg is installed with, and not there while it already is.
+    [RelayCommand(CanExecute = nameof(ShadeCharactersSet))]
+    void ResetShadeCharacters() => ShadeCharacters = true;
+    bool ShadeCharactersSet() => !ShadeCharacters;
+
+    [RelayCommand(CanExecute = nameof(ShadeNeutralSet))]
+    void ResetShadeNeutral() => ShadeNeutral = true;
+    bool ShadeNeutralSet() => !ShadeNeutral;
+
+    [RelayCommand(CanExecute = nameof(LowAccuracySet))]
+    void ResetLowAccuracy() => LowAccuracy = LowMark.Installed;
+    bool LowAccuracySet() => LowAccuracy != LowMark.Installed;
 
     partial void OnShadeCharactersChanged(bool value)
     {
         settings.ShadeCharacters = value;
         settings.Save();
         Log.Write("shade characters " + (value ? "on" : "off"));
-        // Compare's rows are shaded by the same switch (its runs' bands).
+        // Compare's rows are shaded by the same two switches.
         Compare.ShadingChanged();
     }
 
-    partial void OnShadeActionsChanged(bool value)
+    partial void OnShadeNeutralChanged(bool value)
     {
-        settings.ShadeActions = value;
+        settings.ShadeNeutral = value;
         settings.Save();
-        Log.Write("shade actions " + (value ? "on" : "off"));
+        Log.Write("shade targets, actions and heals " + (value ? "on" : "off"));
+        Compare.ShadingChanged();
     }
 
     partial void OnLowAccuracyChanged(int value)
@@ -421,6 +447,59 @@ public sealed partial class MainViewModel
         lowSaver.Poke();
     }
 
+    // ------------------------------------------------- distribution columns
+    //
+    // How a drill-down's chart, and Compare's, cut hits into columns
+    // (Core.Cut): picked in the drill-down's heading, one rule for damage
+    // and one for healing, each saved. What is counted is the same; the
+    // drill-downs are drawn again from the last count, and Compare's again.
+
+    /// <summary>The rule the Damage section's drill-down, and Compare's on damage, cut by.</summary>
+    internal Binning DamageRule => settings.Binning(healing: false);
+    /// <summary>The rule the Healing section's, and Compare's on healing, cut by.</summary>
+    internal Binning HealingRule => settings.Binning(healing: true);
+    internal Binning RuleOf(bool healing) => settings.Binning(healing);
+
+    /// <summary>Each rule, and what its line in the menu says of it.</summary>
+    static string RuleNote(Binning rule, bool healing) => rule switch
+    {
+        Binning.Wide => "fewer columns, any width",
+        Binning.Fine => healing ? "a column for every 10 casts" : "a column for every 10 hits",
+        _ => "each as many values wide",
+    };
+
+    /// <summary>A drill-down's Columns button: its rule, and a menu of the three.</summary>
+    PairPick MakeColumnsPick(bool healing)
+    {
+        PairPick? pick = null;
+        pick = new PairPick("Distribution columns", () =>
+        [
+            new PairGroup("", null, [.. Enum.GetValues<Binning>().Select(r =>
+                new PairOption(r.ToString(), RuleNote(r, healing), r == RuleOf(healing), () => SetRule(healing, r, pick!)))]),
+        ]);
+        Label(pick, healing);
+        return pick;
+    }
+
+    void Label(PairPick pick, bool healing)
+    {
+        var rule = RuleOf(healing);
+        pick.Label = rule.ToString();
+        pick.Tip = "How the chart cuts " + (healing ? "casts" : "hits") + " into columns: " + RuleNote(rule, healing);
+    }
+
+    void SetRule(bool healing, Binning rule, PairPick pick)
+    {
+        if (rule == RuleOf(healing)) return;
+        if (healing) settings.HealingColumns = rule.ToString();
+        else settings.DamageColumns = rule.ToString();
+        settings.Save();
+        Log.Write((healing ? "healing" : "damage") + " columns " + rule);
+        Label(pick, healing);
+        if (snapshot != null) Recount();
+        Compare.SharedChanged();
+    }
+
     // ------------------------------------------- the colours of Compare's runs
     //
     // Each run's colour is the user's to set: as it is written ("#3987E5"),
@@ -428,13 +507,13 @@ public sealed partial class MainViewModel
     // page has a well for each, which opens a picker, and "Use default".
     //
     // A change does two things at two speeds. The brushes everything of a
-    // run is drawn with follow at once (AppTheme.Runs: a badge, a band, a
+    // run is drawn with follow at once (AppTheme.Runs: a badge, a tick, a
     // mark, the columns of a chart; nothing is counted, measured or laid
-    // out), and so does what the page says of the colour (its code, how
-    // strong its band comes out). What cannot follow a brush is done in
-    // RunsSettled, once the colour has stood still (a picker reports every
-    // point its marker is dragged through): the file is saved, and Compare
-    // hands its chart of both runs the colours again.
+    // out), and so does what the page says of the colour (its code).
+    // What cannot follow a brush is done in RunsSettled, once the colour
+    // has stood still (a picker reports every point its marker is dragged
+    // through): the file is saved, and Compare hands its chart of both
+    // runs the colours again.
 
     /// <summary>Run A's colour as it is written, or null: as installed.</summary>
     [ObservableProperty]
@@ -492,26 +571,12 @@ public sealed partial class MainViewModel
         return RunColours.Hex((c.R, c.G, c.B));
     }
 
-    /// <summary>How strong run A's band comes out behind a row, in whole
-    /// percent, in the theme in use.</summary>
-    public int RunABand => AppTheme.RunBand(a: true);
-
-    /// <summary>The same for run B.</summary>
-    public int RunBBand => AppTheme.RunBand(a: false);
-
-    /// <summary>The line under the page's preview of a Compare row.</summary>
-    public string RunBandsNote => $"as set; the bands come out at {RunABand}% and {RunBBand}%";
-
     /// <summary>What the page says of the two colours has changed: one was
-    /// set, or the theme was (an installed colour and a band's strength are
-    /// the theme's).</summary>
+    /// set, or the theme was (an installed colour is the theme's).</summary>
     void RunsShown()
     {
         OnPropertyChanged(nameof(RunACode));
         OnPropertyChanged(nameof(RunBCode));
-        OnPropertyChanged(nameof(RunABand));
-        OnPropertyChanged(nameof(RunBBand));
-        OnPropertyChanged(nameof(RunBandsNote));
     }
 
     /// <summary>Both runs back to their installed colours. Nothing to do while both are.</summary>
@@ -540,6 +605,10 @@ public sealed partial class MainViewModel
     public Brush SampleShade1 => Shade(SampleColour(0, AppTheme.IsDark), ShadeOn.Row, AppTheme.IsDark);
     public Brush SampleShade2 => Shade(SampleColour(1, AppTheme.IsDark), ShadeOn.Row, AppTheme.IsDark);
 
+    /// <summary>The first one's shade behind their row in Compare, which is
+    /// held fainter for the red and green of its changes.</summary>
+    public Brush SampleCompareShade => Shade(SampleColour(0, AppTheme.IsDark), ShadeOn.Compare, AppTheme.IsDark);
+
     /// <summary>Each one's colour on a floating panel, and the shade
     /// behind their line of a strip there.</summary>
     public Brush SampleEdge1 => Solid(SampleColour(0, dark: true));
@@ -549,14 +618,15 @@ public sealed partial class MainViewModel
 
     /// <summary>The theme changed: whatever the page draws from a colour
     /// of the theme's is handed over again. The pictures' colours and
-    /// shades, and what is said of the two runs (an installed colour and a
-    /// band's strength are the theme's).</summary>
+    /// shades, and what is said of the two runs (an installed colour is
+    /// the theme's).</summary>
     void ThemeShown()
     {
         OnPropertyChanged(nameof(SampleSwatch1));
         OnPropertyChanged(nameof(SampleSwatch2));
         OnPropertyChanged(nameof(SampleShade1));
         OnPropertyChanged(nameof(SampleShade2));
+        OnPropertyChanged(nameof(SampleCompareShade));
         RunsShown();
     }
 
@@ -565,7 +635,13 @@ public sealed partial class MainViewModel
 
     /// <summary>How many times a second <see cref="Tick"/> is called: the
     /// main window keeps that beat, and takes up a change at once.</summary>
-    [ObservableProperty] private int drawFrequency = DrawRate.Initial;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetDrawFrequencyCommand))]
+    private int drawFrequency = DrawRate.Initial;
+
+    [RelayCommand(CanExecute = nameof(DrawFrequencySet))]
+    void ResetDrawFrequency() => DrawFrequency = DrawRate.Initial;
+    bool DrawFrequencySet() => DrawFrequency != DrawRate.Initial;
 
     partial void OnDrawFrequencyChanged(int value)
     {

@@ -22,11 +22,13 @@ namespace Zerg;
 /// </summary>
 public sealed partial class DrillView : ObservableObject
 {
-    public DrillView(DrillWords words, PanelInfo panel, ICommand close, ICommand swap, PairPick pick, ColumnSort sort)
+    public DrillView(DrillWords words, PanelInfo panel, PanelInfo own, ICommand close, ICommand swap, PairPick pick,
+                     ColumnSort sort)
     {
         Words = words;
         Sort = sort;
         Panel = panel;
+        Own = own;
         CloseCommand = close;
         SwapCommand = swap;
         Pick = pick;
@@ -39,6 +41,14 @@ public sealed partial class DrillView : ObservableObject
     /// while that table floats.</summary>
     public PanelInfo Panel { get; }
 
+    /// <summary>The drill-down's own panel. While it is out the drill-down
+    /// is there alone: not in the main window, not under the table's row.</summary>
+    public PanelInfo Own { get; }
+
+    /// <summary>What its own panel's bar calls it: the action it is open
+    /// on, or with none picked the card's name.</summary>
+    public string BarTitle => Open ? Title : Own.Title;
+
     public ICommand CloseCommand { get; }
     /// <summary>Makes B the action the drill-down is opened on, and A the other.</summary>
     public ICommand SwapCommand { get; }
@@ -46,6 +56,13 @@ public sealed partial class DrillView : ObservableObject
     public PairPick Pick { get; }
     /// <summary>The list's order, as its headings set it: newest first, as it is listed, by none.</summary>
     public ColumnSort Sort { get; }
+    /// <summary>The list's columns, which are chosen while the drill-down
+    /// floats (its panel's Columns, its headings dragged); in the main
+    /// window it stands as written.</summary>
+    public TableColumns HitColumns { get; set; } = null!;
+    /// <summary>How the chart cuts hits into columns: the heading's Columns
+    /// button (Wide, Even, Fine), the section's own, saved.</summary>
+    public PairPick? Columns { get; set; }
 
     /// <summary>A second action is set beside the first: the figures are
     /// both sides' in a table, the chart is the two on shared bins, and
@@ -61,9 +78,19 @@ public sealed partial class DrillView : ObservableObject
     [ObservableProperty] private Brush panelFillA = Brushes.Gray;
     [ObservableProperty] private Brush panelFillB = Brushes.Gray;
 
-    [ObservableProperty] private bool open;
-    [ObservableProperty] private string title = "";
-    [ObservableProperty] private string note = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BarTitle))]
+    private bool open;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BarTitle), nameof(Heading))]
+    private string title = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Heading))]
+    private string note = "";
+
+    /// <summary>What the docked pane's heading says after "Drill-down",
+    /// on one line: the action, then whose and how much.</summary>
+    public string Heading => Title + " \u00B7 " + Note;
     /// <summary>Whose it is, as a swatch before the note.</summary>
     [ObservableProperty] private Brush? swatch;
     [ObservableProperty] private IReadOnlyList<StatTile> tiles = [];
@@ -83,7 +110,7 @@ public sealed partial class DrillView : ObservableObject
     readonly List<(double T, double Amount, string Target, bool Crit, int Side)> listed = [];
     readonly List<HitRow> made = [];
 
-    /// <summary>Nothing picked: the card folds to its heading.</summary>
+    /// <summary>Nothing picked: the card shows its empty block (the pane stays open).</summary>
     public void Close()
     {
         Open = false;
@@ -199,7 +226,7 @@ public sealed partial class DrillView : ObservableObject
         {
             var (e, side) = events[i];
             listed.Add(Of(e, side));
-            var row = new HitRow(Format.Elapsed(e.T), e.Target.Length > 0 ? nameOf(e.Target) : MainViewModel.None,
+            var row = new HitRow(Format.Elapsed(e.T, tenths: true), e.Target.Length > 0 ? nameOf(e.Target) : MainViewModel.None,
                                  e.Dmg, Words.Crits && e.Crit, side,
                                  side >= 0 ? fills[0][side] : null, side >= 0 ? fills[1][side] : null);
             row.Measure(avgs[At(side)], furthest[At(side)]);
@@ -263,14 +290,17 @@ public sealed record DrillWords(string Unit, string Every, string Amount, string
     public string Alone => "This " + Side + " alone";
     /// <summary>The pick button with nothing set beside the drill-down's own.</summary>
     public string Nobody => "Compare with…";
+    /// <summary>The empty pane's title, and the line under it.</summary>
+    public string Empty => $"No {Side} chosen";
+    public string EmptyNote => $"Every {Unit}, how they spread, and how the {Side} compares with another appear here.";
 
     public static readonly DrillWords Damage = new(
         "hit", "Every hit", "Damage", "No hits in range", "Select an action to drill down",
-        "Showing in the Actions panel", "Close drill-down", "Put the action away. The pane folds to its heading",
+        "Showing in the Actions panel", "Close drill-down", "Put the action away. The pane stays open",
         "Damage distribution chart", "", Crits: true, Side: "action");
 
     public static readonly DrillWords Healing = new(
         "cast", "Every cast", "Healed", "No casts in range", "Select a heal to drill down",
-        "Showing in the Heals panel", "Close heal drill-down", "Put the heal away. The pane folds to its heading",
+        "Showing in the Heals panel", "Close heal drill-down", "Put the heal away. The pane stays open",
         "Healing distribution chart", "No casts recorded", Crits: false, Side: "heal");
 }

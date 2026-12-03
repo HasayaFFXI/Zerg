@@ -31,6 +31,7 @@ public sealed partial class MainViewModel
     /// <summary>With targets isolated, why the party's DPS is a dash.</summary>
     [ObservableProperty] private string? dpsTip;
     [ObservableProperty] private string clockText = "00:00";
+    [ObservableProperty] private string clockTenths = ".0";
     [ObservableProperty] private string clockNote = None;
     /// <summary>The word in the tag beside the clock, which also colours the
     /// clock: the session's state, or Saved over a parse in the View section.</summary>
@@ -44,6 +45,17 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool hasTop;
     [ObservableProperty] private string bigText = "0";
     [ObservableProperty] private string bigNote = None;
+    /// <summary>The kills of what is isolated, and the party's deaths: the
+    /// figure in both sections' bands, "14 / 3".</summary>
+    [ObservableProperty] private string killsText = "0";
+    [ObservableProperty] private string deathsText = "0";
+    [ObservableProperty] private bool hasDeaths;
+    /// <summary>Under it, kills an hour, written on the beat as a rate is;
+    /// with one fight isolated, how long it took.</summary>
+    [ObservableProperty] private string killsNote = None;
+    [ObservableProperty] private string? killsTip;
+    /// <summary>With one fight isolated, its kill time; the beat leaves the note alone then.</summary>
+    string? killedIn;
 
     // The marks beside three of the figures. Drawn from a count, as the
     // figures' notes are, and never on the draw beat: between two events
@@ -78,28 +90,37 @@ public sealed partial class MainViewModel
     /// </summary>
     void DrawTargets(Snapshot c)
     {
-        TargetFilter.Draw(c.Targets, c.AllTargets, NameOf, c.TargetFigures);
-        TypeFilter.Draw(c.Types, c.AllTypes, n => n);
-        bool isolated = c.Isolated.Count > 0, any = isolated || c.IsolatedTypes.Count > 0;
-        TotalLabel = DamageTypes.Heading(c.IsolatedTypes, c.Isolated);
-        TotalTip = DamageTypes.Told(c.IsolatedTypes, c.Isolated.Select(NameOf).ToList());
+        // The menus always; of the Filters pane's tables only the tab shown,
+        // and only while the pane can be seen.
+        bool seen = DamageSeen;
+        TargetFilter.Draw(c.Targets, c.AllTargets, NameOf, c.TargetFigures, c.Kills, table: seen && FiltersByTarget);
+        TypeFilter.Draw(c.Types, c.AllTypes, n => n, table: seen && !FiltersByTarget);
+        bool isolated = c.Scope.Count > 0,
+             any = isolated || c.IsolatedTypes.Count > 0 || c.IsolatedCharacters.Count > 0;
+        var by = c.IsolatedCharacters.Select(NameOf).ToList();
+        TotalLabel = DamageTypes.Heading(c.IsolatedTypes, c.Scope, c.Tag, by);
+        TotalTip = DamageTypes.Told(c.IsolatedTypes, c.Scope.Select(n => NameOf(n) + c.Tag(n)).ToList(), by);
         totalShare = any && c.Whole > 0
             ? Format.Num(c.Totals.Total / c.Whole * 100, 1) + "% of " + Format.Int(c.Whole) + Dot
             : "";
-        DpsTip = isolated ? Targets.NoRate("session’s") : null;
+        DpsTip = !c.Rated ? Targets.NoRate("session’s")
+            : c.FightClock is double ms ? "Over the fight’s kill time, " + Format.Elapsed(ms, tenths: true) + ", as the Battle Log gives it"
+            : null;
     }
 
     void DrawTiles(Snapshot c)
     {
         var agg = c.Totals;
         int n = agg.Actors.Count;
-        bool isolated = c.Isolated.Count > 0;
+        bool isolated = c.Scope.Count > 0;
         TotalText = Format.Int(agg.Total);
-        DpsNote = isolated ? "no rate for a target" : n > 0 ? n + " character" + (n == 1 ? "" : "s") : None;
+        DpsNote = !c.Rated ? "no rate for a target"
+            : c.FightClock is double ms ? "over its kill time, " + Format.Elapsed(ms, tenths: true)
+            : n > 0 ? n + " dealt damage" : None;
 
         // Nothing before the clock starts. The rows are the ones the
         // cumulative chart is drawn from, so the bars add up to its lines.
-        var pulse = Shown.Session.StartedAt != null ? BandMarks.Pulse(c.Events, c.Elapsed) : null;
+        var pulse = Shown.Session.StartedAt != null ? BandMarks.Pulse(c.Events, c.Elapsed, c.DamageRange?.From ?? 0) : null;
         HasMarks = pulse != null;
         TotalMark = Kept(TotalMark, pulse?.Bars);
         if (pulse != null) TotalMarkCaption = BandMarks.Caption(pulse.Bucket);
@@ -118,7 +139,29 @@ public sealed partial class MainViewModel
         var best = c.Best;
         BigText = best != null ? Format.Int(best.Max) : "0";
         BigNote = best != null ? NameOf(best.Who) + Dot + best.What : None;
+        DrawKills(c);
     }
+
+    /// <summary>The Kills / Deaths figure: the kills of what is isolated,
+    /// the deaths of the characters who count. Its note is the beat's.</summary>
+    void DrawKills(Snapshot c)
+    {
+        // Over the range of the section on screen: each has its own.
+        var (killed, deaths) = IsHealing ? (c.HealKilled, c.HealKills.Deaths) : (c.Killed, c.Kills.Deaths);
+        KillsText = Format.Int(killed.Count);
+        DeathsText = Format.Int(deaths.Count);
+        HasDeaths = deaths.Count > 0;
+        killedIn = c.IsolatedFight is { } f && c.Isolated.Count == 0
+            ? f.Length is double l ? "killed in " + Format.Elapsed(l, tenths: true) : None
+            : null;
+        KillsTip = c.Scope.Count > 0
+            ? "Kills of " + string.Join(", ", c.Scope.Select(n => n + c.Tag(n))) + ", and the party's deaths"
+            : "Monsters the party killed, and the party's deaths";
+    }
+
+    /// <summary>Kills an hour of the session clock, as the beat writes it.</summary>
+    string KillRate(double seconds) =>
+        killedIn ?? (snapshot?.KillRate(seconds) is double r ? Format.Num(r, 1) + " kills per hour" : None);
 
     /// <summary>
     /// The figure for whoever leads a section: their swatch, their name, a
@@ -130,7 +173,7 @@ public sealed partial class MainViewModel
     {
         var job = JobBadge(name);
         return (SwatchOf(name), NameOf(name),
-                Roster.JobTitle(name) is { Length: > 0 } title ? title : NameOf(name),
+                JobTip(name) is { Length: > 0 } title ? title : NameOf(name),
                 (job.Length > 0 ? job + Dot : "") + Format.Num(share * 100, 1) + "% of " + Format.Int(total) + " " + what);
     }
 
@@ -163,14 +206,19 @@ public sealed partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(GroupTip))]
     private string? groupMembers;
 
-    /// <summary>One line as it is drawn, with the real name it is keyed by
-    /// (null for the line that stands for several).</summary>
-    sealed record Drawn(string? Real, LineSeries Series);
-
     void DrawLine(Snapshot c)
     {
-        var agg = c.Totals;
         EmptyText = SessionText.Empty(Shown.Session, Viewing);
+        // Only a Timeline that can be seen is made: the section's while it
+        // is on screen, the floating one while it is out. Each is over the
+        // whole session, so a count makes them anew; a section coming on
+        // screen, or a panel coming out, is a count of its own.
+        bool docked = IsDamage, floating = Panels[PanelSet.Line].IsOut;
+        if (!docked && !floating) return;
+        if (RangeMoving && (Line != null || PanelLine != null)) return;
+
+        // Everyone of the whole session, whatever range is picked.
+        var agg = TimelineRange != null ? Counting.Aggregate(c.Timeline) : c.Totals;
 
         // One line per character, and none for anyone at zero: a resisted
         // debuff makes an actor, not a line along the floor.
@@ -178,35 +226,28 @@ public sealed partial class MainViewModel
 
         // The left edge is the session's zero and the right edge its clock,
         // running or held, so the axis covers the span DPS is divided by.
-        double? now = Shown.Session.StartedAt != null ? c.Elapsed : null;
-        var cum = Counting.Cumulative(c.Events, names, 0, now);
-
-        var lines = cum.Series.Select(s => new Drawn(s.Name, new LineSeries(NameOf(s.Name), s.Values, ColorOf(s.Name)))).ToList();
-        string? members = null;
-        if (GroupSmallLines && SmallLines.Pick(agg, Roster.Owner) is { Count: > 0 } small)
+        // The whole session, whatever range is picked: the chart zooms into
+        // the range, with a margin to click to let it go, and the grid is
+        // made finer for it (Zoom.Points), so the view is drawn as closely
+        // as a whole session is.
+        double? now = Shown.Session.StartedAt != null ? c.Clock : null;
+        var small = GroupSmallLines ? SmallLines.Pick(agg, Roster.Owner) : [];
+        // Largest first, as the table lists them; the switch's tooltip says who.
+        GroupMembers = small.Count > 0 && DamagePlot.Lines != TimelinePlot.ByCharacter ? null
+            : small.Count > 0 ? string.Join(", ", small.Select(NameOf)) : null;
+        if (names.Count == 0 || Counting.Grid(c.Timeline, 0, now, zoom: TimelineRange) is not { } grid)
         {
-            var parts = lines.Where(l => small.Contains(l.Real!)).ToList();
-            var sum = new double[cum.Times.Length];
-            foreach (var p in parts)
-                for (int i = 0; i < sum.Length; i++) sum[i] += p.Series.Values[i];
-            lines.RemoveAll(parts.Contains);
-            lines.Add(new Drawn(null, new LineSeries(SmallLines.Name(parts.Count), sum, default, Group: true)));
-            // Largest first, as the table lists them.
-            members = string.Join(", ", parts.OrderByDescending(p => p.Series.Values.Length > 0 ? p.Series.Values[^1] : 0)
-                                             .Select(p => p.Series.Name));
+            Line = PanelLine = null;
+            return;
         }
-        GroupMembers = members;
-        // Largest total last, so the leading line is drawn on top of the pack.
-        lines = lines.OrderBy(l => l.Series.Values.Length > 0 ? l.Series.Values[^1] : 0).ToList();
         // Counting, and the edge is the clock: the chart rules its edge to
         // say so. Every change of the session's state is followed by a count.
-        Line = new LineModel(cum.Times, lines.Select(l => l.Series).ToList(), cum.Live == true,
-                             Running: cum.Live == true && Shown.Session.Running);
-        PanelLine = AppTheme.IsDark ? Line : Line with
-        {
-            Series = lines.Select(l => l.Real != null ? l.Series with { Color = PanelColorOf(l.Real) } : l.Series).ToList(),
-        };
+        DrawDamagePlot(c, grid, names, small.Count > 0 ? small : null, docked, floating);
     }
+
+    /// <summary>The kills a cumulative chart ticks: those of what is isolated.</summary>
+    static IReadOnlyList<LineKill>? ChartKills(IReadOnlyList<Fight> killed) =>
+        killed.Count == 0 ? null : killed.Select(f => new LineKill(f.Named, f.At, f.Length)).ToList();
 
     // --------------------------------------------------- damage by character
 
@@ -224,15 +265,36 @@ public sealed partial class MainViewModel
     /// <summary>The card as it floats: one short row per character.</summary>
     public ObservableCollection<StripRow> Strip { get; } = [];
 
+    /// <summary>The Character button's menu: everyone who dealt damage, each
+    /// with their share of everyone's, of what the target and type filters
+    /// leave. And the Healing section's Caster, Target and Spell menus, each
+    /// of what the other two leave.</summary>
+    void DrawCharacters(Snapshot c)
+    {
+        var dealt = c.Characters.Where(a => a.Total > 0).Select(a => new TargetTotal(a.Name, a.Total)).ToList();
+        CharacterFilter.DrawMenu(dealt, dealt.Sum(t => t.Total));
+        var healed = c.Healers.Where(a => a.Total > 0).Select(a => new TargetTotal(a.Name, a.Total)).ToList();
+        HealerFilter.DrawMenu(healed, healed.Sum(t => t.Total));
+        HealTargetFilter.DrawMenu(c.HealTargets, c.AllHealTargets);
+        SpellFilter.DrawMenu(c.HealSpells, c.AllSpells);
+    }
+
     void DrawBars(Snapshot c)
     {
-        // Nobody at zero. A character reaches the count by acting, not by
-        // dealing damage (a bard whose only song was resisted is there with
-        // 0), and a row of zeroes and dashes is nothing but height. Only this
-        // card drops them: they keep their chip, so they can still be
-        // excluded, and the actions table still shows what they did.
-        // Largest first, or as the headings order it; the strip the same.
-        var actors = BarsSort.Order(c.Totals.Actors.Where(a => a.Total > 0), column => BarKey(c, column));
+        // Every character, whoever is isolated: one isolated or not is
+        // listed with their own figures, as a target is in By target, so
+        // the next one is picked from the same place. Nobody at zero,
+        // though. A character reaches the count by acting, not by dealing
+        // damage (a bard whose only song was resisted is there with 0), and
+        // a row of zeroes and dashes is nothing but height; the actions
+        // table still shows what they did. One isolated stays, as a picked
+        // target does: a filter that could not be seen could not be taken
+        // off. Largest first, or as the headings order it; the strip the same.
+        var picked = CharacterFilter.Picked;
+        var listed = c.Characters.Where(a => a.Total > 0 || picked.Contains(a.Name)).ToList();
+        foreach (var n in picked)
+            if (!listed.Any(a => a.Name == n)) listed.Add(new ActorTotals { Name = n });
+        var actors = BarsSort.Order(listed, column => BarKey(c, column));
 
         // The row is the bar: each is shaded to its damage out of the
         // leader's, not out of the party's. With ten to eighteen characters
@@ -241,49 +303,27 @@ public sealed partial class MainViewModel
         // carries the share of the whole.
         double top = RowMarks.Largest(actors.Select(a => a.Total));
 
-        string Tip(ActorTotals a) => RowTip(a.Name, Format.Int(a.Avg) + " avg per action");
-
         ShowJob = !HideNames;
         HasActors = actors.Count > 0;
-        Rows.Sync(Actors, actors, a => a.Name, a => new ActorRow(a.Name), (row, a) =>
-        {
-            row.Total = a.Total;
-            row.Shade = ShadeOf(a.Name);
-            row.Fraction = RowMarks.Fraction(a.Total, top);
-            row.IsOwner = a.Name == Roster.Owner;
-            row.Tip = Tip(a);
-            row.AccuracyRate = a.AutoAcc;
-            row.WsAccuracyRate = a.WsAcc;
-            row.PetAccuracyRate = a.PetAcc;
-            row.Name = NameOf(a.Name);
-            row.Swatch = SwatchOf(a.Name);
-            row.Job = Roster.JobLabel(a.Name) is { Length: > 0 } job ? job : None;
-            row.JobTip = Roster.JobTitle(a.Name);
-            row.ShowJob = ShowJob;
-            row.Damage = Format.Int(a.Total);
-            row.Share = Percent(a.Share);
-            row.Dps = Rate(a.Total, c.Elapsed / 1000);
-            row.Accuracy = Percent(a.AutoAcc);
-            row.WsDamage = Whole(a.WsTotal);
-            row.WsAvg = Whole(a.WsAvg);
-            row.WsShare = Percent(a.WsShare);
-            row.WsAccuracy = Percent(a.WsAcc);
-            row.ScDamage = Whole(a.ScTotal);
-            row.ScShare = Percent(a.ScShare);
-            row.PetDamage = Whole(a.PetTotal);
-            row.PetAccuracy = Percent(a.PetAcc);
-        });
+        DescribeOverview();
+        DrawCharacterRows(c, actors, top);
 
         // The Party line, under the columns it sums. The split columns are
         // the party's own (Aggregate.Party): everyone's swings together,
-        // the characters at zero included, not an average of the rows. The
-        // number under Job is how many rows stand above it. Its DPS is the
-        // party's, written by the draw beat with every row's.
+        // the characters at zero included, not an average of the rows. Of
+        // the characters who count: with some isolated, theirs, and its
+        // Damage % theirs out of everyone's. The number under Job is how
+        // many rows above it count. Its DPS is the party's, written by the
+        // draw beat with every row's.
         var party = c.Totals.Party;
-        Party.Count = Format.Int(actors.Count);
+        double everyone = c.Characters.Sum(a => a.Total);
+        Party.Count = Format.Int(actors.Count(a => !CharacterFilter.Marks(a.Name, "").Dimmed));
         Party.Damage = Format.Int(c.Totals.Total);
-        Party.Share = c.Totals.Total > 0 ? Percent(1) : None;
+        Party.Share = everyone > 0 ? Percent(c.Totals.Total / everyone) : None;
         Party.Accuracy = Percent(party.AutoAcc);
+        Party.Crit = Percent(party.AutoCrit);
+        Party.RangedAccuracy = Percent(party.RangedAcc);
+        Party.RangedCrit = Percent(party.RangedCrit);
         Party.WsDamage = Whole(party.WsTotal);
         Party.WsAvg = Whole(party.WsAvg);
         Party.WsShare = Percent(party.WsShare);
@@ -292,13 +332,15 @@ public sealed partial class MainViewModel
         Party.ScShare = Percent(party.ScShare);
         Party.PetDamage = Whole(party.PetTotal);
         Party.PetAccuracy = Percent(party.PetAcc);
+        Party.Deaths = Died(c.Kills.Deaths.Count);
 
         // Floating, the card is a strip: the row shaded to the share as in
-        // the table, at the strength a panel allows the colour, and the
-        // three figures a glance during a fight is for. The other eleven
-        // columns, DPS among them, stay on the table, so nothing in the strip
-        // moves with the clock: every figure in it is a running total that
-        // only a new event can change.
+        // the table, at the strength a panel allows the colour, and whichever
+        // of the table's columns the panel shows (Tables.Strip). Of those
+        // only DPS moves with the clock, and the draw beat writes it once a
+        // second (StripRates), not at the draw frequency: the panel's halo
+        // lies over the strip and is worked out again whenever anything
+        // under it is drawn.
         Rows.Sync(Strip, actors, a => a.Name, a => new StripRow(a.Name), (row, a) =>
         {
             row.Name = NameOf(a.Name);
@@ -306,16 +348,389 @@ public sealed partial class MainViewModel
             row.Fill = PanelShadeOf(a.Name);
             row.Edge = Solid(PanelColorOf(a.Name));
             row.Fraction = RowMarks.Fraction(a.Total, top);
+            row.Total = a.Total;
             row.Damage = Format.Int(a.Total);
             row.Share = Format.Num(a.Share * 100, 1) + "%";
+            row.Dps = Rate(a.Total, c.Elapsed / 1000);
             row.Accuracy = Percent(a.AutoAcc);
+            row.Crit = Percent(a.AutoCrit);
+            row.Delay = Seconds(a.Delay);
+            row.RangedAccuracy = Percent(a.RangedAcc);
+            row.RangedCrit = Percent(a.RangedCrit);
+            row.WsDamage = Whole(a.WsTotal);
+            row.WsAvg = Whole(a.WsAvg);
+            row.WsShare = Percent(a.WsShare);
+            row.WsAccuracy = Percent(a.WsAcc);
+            row.ScDamage = Whole(a.ScTotal);
+            row.ScShare = Percent(a.ScShare);
+            row.PetDamage = Whole(a.PetTotal);
+            row.PetAccuracy = Percent(a.PetAcc);
+            row.Deaths = Died(c.DiedOf(a.Name));
             row.IsOwner = a.Name == Roster.Owner;
-            row.Tip = Tip(a);
+            row.Dimmed = CharacterFilter.Marks(a.Name, "").Dimmed;
+            row.Tip = RowTip(a.Name, Format.Int(a.Avg) + " avg per action");
         });
+
+        if (OverviewByTarget) DrawTargetRows(c);
+    }
+
+    /// <summary>A character's split columns, as their row prints them.</summary>
+    static SplitFigures Figures(ActorTotals a) =>
+        new(a.AutoAcc, a.AutoCrit, a.RangedAcc, a.RangedCrit, a.WsTotal, a.WsAvg, a.WsShare, a.WsAcc,
+            a.ScTotal, a.ScShare, a.PetTotal, a.PetAcc);
+
+    /// <summary>The split columns of a row of the Overview table: a character's, or a target's.</summary>
+    static void Split(ActorRow row, SplitFigures f)
+    {
+        row.AccuracyRate = f.AutoAcc;
+        row.RangedAccuracyRate = f.RangedAcc;
+        row.WsAccuracyRate = f.WsAcc;
+        row.PetAccuracyRate = f.PetAcc;
+        row.Accuracy = Percent(f.AutoAcc);
+        row.Crit = Percent(f.AutoCrit);
+        row.RangedAccuracy = Percent(f.RangedAcc);
+        row.RangedCrit = Percent(f.RangedCrit);
+        row.WsDamage = Whole(f.WsTotal);
+        row.WsAvg = Whole(f.WsAvg);
+        row.WsShare = Percent(f.WsShare);
+        row.WsAccuracy = Percent(f.WsAcc);
+        row.ScDamage = Whole(f.ScTotal);
+        row.ScShare = Percent(f.ScShare);
+        row.PetDamage = Whole(f.PetTotal);
+        row.PetAccuracy = Percent(f.PetAcc);
+    }
+
+    // ------------------------------------------------- overview, by character
+
+    /// <summary>The characters whose targets show under their heading, by
+    /// real name. Every character starts folded. Not saved: the names are a
+    /// session's.</summary>
+    readonly HashSet<string> openCharacters = new(StringComparer.Ordinal);
+
+    /// <summary>A character's heading was pressed: their targets shown or
+    /// put away. Nothing is counted again: the last count, with more or
+    /// fewer of its lines.</summary>
+    void FoldCharacter(string key)
+    {
+        if (!openCharacters.Remove(key)) openCharacters.Add(key);
+        if (snapshot is { } c) DrawBars(c);
+    }
+
+    /// <summary>One target under a character's heading: their figures at it.</summary>
+    readonly record struct AtTarget(string Target, ActorTotals Actor);
+
+    /// <summary>
+    /// The targets a character dealt damage to, as the rows under their
+    /// heading list them: their figures at each, which are what their row
+    /// reads with that target alone isolated (<see cref="TargetGroups"/>).
+    /// Every target, isolated or not, as By target lists them; one isolated
+    /// that they acted at and dealt nothing stays, to be let go.
+    /// </summary>
+    List<AtTarget> TargetsOf(Snapshot c, string who)
+    {
+        var targets = TargetFilter.Picked;
+        var list = new List<AtTarget>();
+        foreach (var g in c.TargetGroups)
+            if (g.Characters.FirstOrDefault(a => a.Name == who) is { } a && (a.Total > 0 || targets.Contains(g.Name)))
+                list.Add(new AtTarget(g.Name, a));
+        return list;
+    }
+
+    /// <summary>The characters who dealt a target damage, as the rows
+    /// under its heading list them; one isolated who acted at it and dealt
+    /// nothing stays.</summary>
+    List<ActorTotals> CharactersAt(Snapshot c, string target)
+    {
+        var characters = CharacterFilter.Picked;
+        return c.TargetGroups.FirstOrDefault(g => g.Name == target) is { } g
+            ? g.Characters.Where(a => a.Total > 0 || characters.Contains(a.Name)).ToList()
+            : [];
     }
 
     /// <summary>
-    /// What each column of the Damage by character table is ordered by:
+    /// The By character tab: each character's heading, pressed to show or
+    /// put away their targets, and under it while it is open each target
+    /// they dealt damage to. A target's row is their damage to it; its
+    /// Damage % is its share of theirs, so the rows under a heading add to
+    /// 100%, and it is shaded in their colour to its damage out of their
+    /// largest target's. No DPS or deaths there, as in By target. The
+    /// heading's figures are as they always were.
+    /// </summary>
+    void DrawCharacterRows(Snapshot c, List<ActorTotals> actors, double top)
+    {
+        var lines = new List<(string Key, ActorTotals Actor, AtTarget? At, double Top, double Whole)>();
+        foreach (var a in actors)
+        {
+            lines.Add((a.Name, a, null, top, 0));
+            if (!openCharacters.Contains(a.Name)) continue;
+            var under = TargetsOf(c, a.Name);
+            double most = RowMarks.Largest(under.Select(t => t.Actor.Total));
+            double whole = under.Sum(t => t.Actor.Total);
+            foreach (var t in BarsSort.Order(under, column => AtTargetKey(c, column)))
+                lines.Add((a.Name + PickFilter.Rest + t.Target, a, t, most, whole));
+        }
+
+        var chars = CharacterFilter.Picked;
+        var targets = TargetFilter.Picked;
+        Rows.Sync(Actors, lines, l => l.Key,
+            l => l.At is { } at
+                ? new ActorRow(l.Key, _ => Boxes.PressWhoAt(l.Actor.Name, at.Target), _ => Boxes.PressWhoAt(l.Actor.Name, at.Target))
+                  { Nested = true, IsTarget = true }
+                : new ActorRow(l.Key, FoldCharacter, Boxes.PressWho),
+            (row, l) =>
+            {
+                var a = l.Actor;
+                // A target under a character is shaded in the neutral slate
+                // (ActorRow.Neutral), not in the character's colour: the rows
+                // under them stand for targets, not for them.
+                row.Shade = l.At is null ? ShadeOf(a.Name) : null;
+                row.ShowJob = ShowJob;
+                if (l.At is { } at)
+                {
+                    var t = at.Actor;
+                    bool counts = OverviewTicks.Counts(chars, targets, a.Name, at.Target);
+                    var killed = c.Kills.KillsOf(at.Target) is int n and > 0 ? " (" + Format.Int(n) + ")" : "";
+                    row.Total = t.Total;
+                    row.Fraction = RowMarks.Fraction(t.Total, l.Top);
+                    row.Show(counts);
+                    row.Dimmed = OverviewOn && !counts;
+                    row.Name = NameOf(at.Target);
+                    row.Tag = killed;
+                    row.TickName = (counts ? "Let go of " : "Isolate ") + NameOf(a.Name) + " at " + NameOf(at.Target);
+                    row.Tip = NameOf(a.Name) + " at " + NameOf(at.Target) + killed + "\n" + Format.Int(t.Avg) +
+                              " avg per action";
+                    row.Job = "";
+                    row.Damage = Format.Int(t.Total);
+                    row.Share = l.Whole > 0 ? Percent(t.Total / l.Whole) : None;
+                    row.Dps = None;
+                    Split(row, Figures(t));
+                    row.Delay = Seconds(t.Delay);
+                    row.Deaths = None;
+                    return;
+                }
+                var tick = Boxes.Who(c, a.Name);
+                row.Total = a.Total;
+                row.Fraction = RowMarks.Fraction(a.Total, l.Top);
+                row.Open = openCharacters.Contains(a.Name);
+                row.Show(TickOf(tick));
+                row.Dimmed = OverviewOn && tick == TickState.None;
+                row.IsOwner = a.Name == Roster.Owner;
+                row.TickName = (tick == TickState.All ? "Let go of " : "Isolate ") + NameOf(a.Name);
+                row.Tip = RowTip(a.Name, Format.Int(a.Avg) + " avg per action") + "\n" +
+                          (row.Open ? "Select to put away their targets" : "Select to show their targets");
+                row.Name = NameOf(a.Name);
+                row.Swatch = SwatchOf(a.Name);
+                row.Job = JobCell(a.Name);
+                row.JobTip = JobTip(a.Name);
+                row.Damage = Format.Int(a.Total);
+                row.Share = Percent(a.Share);
+                row.Dps = Rate(a.Total, c.Elapsed / 1000);
+                Split(row, Figures(a));
+                row.Delay = Seconds(a.Delay);
+                row.Deaths = Died(c.DiedOf(a.Name));
+            });
+    }
+
+    /// <summary>What a heading's box reads: ticked, part ticked, empty.</summary>
+    static bool? TickOf(TickState tick) => tick switch { TickState.All => true, TickState.Some => null, _ => false };
+
+    /// <summary>What each column orders a character's targets by: their
+    /// figures at each. Job, DPS and Deaths have none to give.</summary>
+    SortKey<AtTarget>? AtTargetKey(Snapshot c, string column)
+    {
+        if (column == "name") return SortKey<AtTarget>.Of(t => NameOf(t.Target));
+        if (column is "job" or "dps" or "deaths" || BarKey(c, column) is not { } key) return null;
+        return key.Figure is { } f ? SortKey<AtTarget>.Of(t => f(t.Actor)) : SortKey<AtTarget>.Of(t => key.Words!(t.Actor));
+    }
+
+    // ------------------------------------------------- overview, the boxes
+
+    /// <summary>Something the Overview's boxes set is isolated: a character or a target.</summary>
+    [ObservableProperty] private bool overviewOn;
+    /// <summary>What the Overview pane says after its title: what is
+    /// isolated, or what the tab is and how it is used.</summary>
+    [ObservableProperty] private string overviewNote = "";
+
+    void DescribeOverview()
+    {
+        var chars = CharacterFilter.Picked;
+        var targets = TargetFilter.Picked;
+        OverviewOn = chars.Count > 0 || targets.Count > 0;
+        string Who() => chars.Count == 0 ? "everyone" : chars.Count == 1 ? NameOf(chars.First()) : chars.Count + " characters";
+        string At() => targets.Count == 1 ? NameOf(targets.First()) : targets.Count + " targets";
+        OverviewNote = OverviewOn
+            ? "Isolated: " + Who() + (targets.Count > 0 ? " at " + At() : "")
+            : OverviewByTarget
+                ? "Party damage by target · select one for its characters, tick to isolate"
+                : "Total dealt this session · select a character for their targets, tick to isolate";
+    }
+
+    /// <summary>The Overview's Clear: every character and every target count again.</summary>
+    [RelayCommand]
+    void ClearOverview() => SetPairs([], []);
+
+    /// <summary>
+    /// What the boxes set: the characters isolated and the targets isolated,
+    /// both at once, then one count. The two filters are the Character and
+    /// Target buttons' own, as they always were.
+    /// </summary>
+    void SetPairs(IEnumerable<string> characters, IEnumerable<string> targets)
+    {
+        CharacterFilter.Set(characters);
+        TargetFilter.Set(targets);
+        Log.Write("characters " + (CharacterFilter.IsOn ? string.Join(", ", CharacterFilter.Picked) : "all") +
+                  "; targets " + (TargetFilter.IsOn ? TargetFilter.Names : "all"));
+        Recount();
+    }
+
+    /// <summary>The Overview's boxes: characters at targets, of the count drawn.</summary>
+    OverviewBoxes<Snapshot> Boxes => boxes ??= new(
+        who: () => CharacterFilter.Picked, at: () => TargetFilter.Picked,
+        under: (c, who) => TargetsOf(c, who).Select(t => t.Target),
+        listedAt: (c, target) => CharactersAt(c, target).Select(a => a.Name),
+        current: () => snapshot, set: SetPairs);
+    OverviewBoxes<Snapshot>? boxes;
+
+    // ------------------------------------------------- overview, by target
+
+    /// <summary>The Overview pane's By target tab: each target's heading,
+    /// and while it is open the characters under it.</summary>
+    public ObservableCollection<ActorRow> TargetRows { get; } = [];
+    [ObservableProperty] private bool hasTargetRows;
+    /// <summary>The targets whose characters show under their heading, by
+    /// name. Every target starts folded: a session meets dozens of names, and
+    /// their headings alone are the list to read first. Not saved: the names
+    /// are a session's.</summary>
+    readonly HashSet<string> openTargets = new(StringComparer.Ordinal);
+
+    void FoldTarget(string name)
+    {
+        if (!openTargets.Remove(name)) openTargets.Add(name);
+        // Nothing is counted again: the last count, with more or fewer of its lines.
+        if (snapshot is { } c) DrawTargetRows(c);
+    }
+
+    /// <summary>
+    /// The damage by target, as the per-character table: each target a
+    /// heading with the party's figures against it, pressed to show or put
+    /// away the characters under it, and under it every character who dealt
+    /// it damage. Every target, isolated or not, of what the character and
+    /// type filters leave, as By target lists them; one isolated that
+    /// nothing reached stays, to be let go. A target's Damage % is its
+    /// share of what every target took; a character's is their share of
+    /// what this target took, and their row is shaded to their damage out
+    /// of its leader's. No DPS: damage to one target over the session clock
+    /// is no rate anybody dealt (Snapshot.Rate). No deaths: a death is not
+    /// at a target.
+    /// </summary>
+    void DrawTargetRows(Snapshot c)
+    {
+        var targets = TargetFilter.Picked;
+        var characters = CharacterFilter.Picked;
+        // Largest first, as By target lists them, unless a heading orders them.
+        var groups = c.TargetGroups.Where(g => g.Total > 0 || targets.Contains(g.Name))
+            .OrderByDescending(g => g.Total).ToList();
+        foreach (var n in targets)
+            if (!groups.Any(g => g.Name == n)) groups.Add(new TargetGroup(n, 0, default, []));
+        groups = BarsSort.Order(groups, TargetKey);
+
+        // A target's heading is shaded in the neutral slate to what it took
+        // out of what the target that took most took; a character's row
+        // under it in their colour, out of that target's leader.
+        double most = RowMarks.Largest(groups.Select(g => g.Total));
+        var lines = new List<(string Key, TargetGroup Group, ActorTotals? Actor, double Top)>();
+        foreach (var g in groups)
+        {
+            lines.Add(("t" + PickFilter.Rest + g.Name, g, null, most));
+            if (!openTargets.Contains(g.Name)) continue;
+            var listed = CharactersAt(c, g.Name);
+            double top = RowMarks.Largest(listed.Select(a => a.Total));
+            foreach (var a in BarsSort.Order(listed, column => NestedKey(c, column)))
+                lines.Add(("c" + PickFilter.Rest + g.Name + PickFilter.Rest + a.Name, g, a, top));
+        }
+
+        double all = c.AllTargets;
+        HasTargetRows = lines.Count > 0;
+        Rows.Sync(TargetRows, lines, l => l.Key,
+            l => l.Actor is { } who
+                ? new ActorRow(l.Key, _ => Boxes.PressAtBy(l.Group.Name, who.Name), _ => Boxes.PressAtBy(l.Group.Name, who.Name))
+                  { Nested = true }
+                : new ActorRow(l.Key, _ => FoldTarget(l.Group.Name), _ => Boxes.PressAt(l.Group.Name)) { IsTarget = true },
+            (row, l) =>
+            {
+                var g = l.Group;
+                row.ShowJob = ShowJob;
+                row.Dps = None;
+                row.Deaths = None;
+                if (l.Actor is not { } a)
+                {
+                    var tick = Boxes.At(c, g.Name);
+                    var killed = c.Kills.KillsOf(g.Name) is int n and > 0 ? "(" + Format.Int(n) + ")" : "";
+                    row.Total = g.Total;
+                    row.Fraction = RowMarks.Fraction(g.Total, l.Top);
+                    row.Name = NameOf(g.Name);
+                    row.Tag = killed.Length > 0 ? " " + killed : "";
+                    row.Open = openTargets.Contains(g.Name);
+                    row.Show(TickOf(tick));
+                    row.Dimmed = OverviewOn && tick == TickState.None;
+                    row.TickName = (tick == TickState.All ? "Let go of " : "Isolate ") + NameOf(g.Name);
+                    row.Tip = NameOf(g.Name) + (killed.Length > 0 ? " " + killed : "") + "\n" +
+                              (row.Open ? "Select to put away its characters" : "Select to show its characters");
+                    row.Damage = Format.Int(g.Total);
+                    row.Share = all > 0 ? Percent(g.Total / all) : None;
+                    Split(row, g.Party);
+                    // As on the Party line: one average over everyone's weapons describes nobody.
+                    row.Delay = None;
+                    return;
+                }
+                bool counts = OverviewTicks.Counts(targets, characters, g.Name, a.Name);
+                row.Total = a.Total;
+                row.Shade = ShadeOf(a.Name);
+                row.Fraction = RowMarks.Fraction(a.Total, l.Top);
+                row.IsOwner = a.Name == Roster.Owner;
+                row.Show(counts);
+                row.Dimmed = OverviewOn && !counts;
+                row.TickName = (counts ? "Let go of " : "Isolate ") + NameOf(a.Name) + " at " + NameOf(g.Name);
+                row.Tip = RowTip(a.Name, Format.Int(a.Avg) + " avg per action at " + NameOf(g.Name));
+                row.Name = NameOf(a.Name);
+                row.Swatch = SwatchOf(a.Name);
+                row.Job = JobCell(a.Name);
+                row.JobTip = JobTip(a.Name);
+                row.Damage = Format.Int(a.Total);
+                row.Share = Percent(a.Share);
+                Split(row, Figures(a));
+                row.Delay = Seconds(a.Delay);
+            });
+    }
+
+    /// <summary>What each column orders the targets by: their figures, as
+    /// their headings print them. Job, DPS and Deaths have none to give.</summary>
+    SortKey<TargetGroup>? TargetKey(string column) => column switch
+    {
+        "name" => SortKey<TargetGroup>.Of(g => NameOf(g.Name)),
+        "damage" or "share" => SortKey<TargetGroup>.Of(g => g.Total),
+        "accuracy" => SortKey<TargetGroup>.Of(g => g.Party.AutoAcc),
+        "crit" => SortKey<TargetGroup>.Of(g => g.Party.AutoCrit),
+        "rangedAccuracy" => SortKey<TargetGroup>.Of(g => g.Party.RangedAcc),
+        "rangedCrit" => SortKey<TargetGroup>.Of(g => g.Party.RangedCrit),
+        "wsDamage" => SortKey<TargetGroup>.Of(g => g.Party.WsTotal),
+        "wsAvg" => SortKey<TargetGroup>.Of(g => g.Party.WsAvg),
+        "wsShare" => SortKey<TargetGroup>.Of(g => g.Party.WsShare),
+        "wsAccuracy" => SortKey<TargetGroup>.Of(g => g.Party.WsAcc),
+        "scDamage" => SortKey<TargetGroup>.Of(g => g.Party.ScTotal),
+        "scShare" => SortKey<TargetGroup>.Of(g => g.Party.ScShare),
+        "petDamage" => SortKey<TargetGroup>.Of(g => g.Party.PetTotal),
+        "petAccuracy" => SortKey<TargetGroup>.Of(g => g.Party.PetAcc),
+        _ => null,
+    };
+
+    /// <summary>The characters under a target: as the per-character table
+    /// orders them, but by nothing for DPS and Deaths, which they print as dashes.</summary>
+    SortKey<ActorTotals>? NestedKey(Snapshot c, string column) =>
+        column is "dps" or "deaths" ? null : BarKey(c, column);
+
+    /// <summary>
+    /// What each column of the Overview table is ordered by:
     /// what it prints, a dash being nothing. Damage % and DPS are the damage
     /// over one whole and one clock, so they go as Damage does; while a
     /// target is isolated every DPS is a dash, and the order is the table's own.
@@ -327,6 +742,10 @@ public sealed partial class MainViewModel
         "damage" or "share" => SortKey<ActorTotals>.Of(a => a.Total),
         "dps" => SortKey<ActorTotals>.Of(a => c.Rate(a.Total, 1)),
         "accuracy" => SortKey<ActorTotals>.Of(a => a.AutoAcc),
+        "crit" => SortKey<ActorTotals>.Of(a => a.AutoCrit),
+        "delay" => SortKey<ActorTotals>.Of(a => a.Delay),
+        "rangedAccuracy" => SortKey<ActorTotals>.Of(a => a.RangedAcc),
+        "rangedCrit" => SortKey<ActorTotals>.Of(a => a.RangedCrit),
         "wsDamage" => SortKey<ActorTotals>.Of(a => a.WsTotal),
         "wsAvg" => SortKey<ActorTotals>.Of(a => a.WsAvg),
         "wsShare" => SortKey<ActorTotals>.Of(a => a.WsShare),
@@ -335,6 +754,7 @@ public sealed partial class MainViewModel
         "scShare" => SortKey<ActorTotals>.Of(a => a.ScShare),
         "petDamage" => SortKey<ActorTotals>.Of(a => a.PetTotal),
         "petAccuracy" => SortKey<ActorTotals>.Of(a => a.PetAcc),
+        "deaths" => SortKey<ActorTotals>.Of(a => c.DiedOf(a.Name) is int n and > 0 ? (double?)n : null),
         _ => null,
     };
 
@@ -357,6 +777,10 @@ public sealed partial class MainViewModel
     // weaponskills has no weaponskill accuracy, and 0% would say every one missed.
     static string Percent(double? x) => x is double v ? Format.Num(v * 100, 1) + "%" : None;
     static string Whole(double? x) => x is double v ? Format.Int(v) : None;
+    /// <summary>Milliseconds as seconds to the millisecond: 4.812.</summary>
+    static string Seconds(double? ms) => ms is double v ? Format.Num(v / 1000, 3) : None;
+    /// <summary>Deaths: a dash for none, so the column's red is only where someone died.</summary>
+    static string Died(int n) => n > 0 ? Format.Int(n) : None;
     /// <summary>An action's accuracy, or null with nothing
     /// attempted (a melee Perfect Dodge is not an attempt).</summary>
     static double? Tried(Bucket b) => b.Tries != 0 ? b.Accuracy : null;
@@ -416,7 +840,15 @@ public sealed partial class MainViewModel
                 row.Job = JobBadge(a.Name);
                 row.Hits = Format.Int(a.Hits);
                 row.Misses = a.Misses != 0 ? Format.Int(a.Misses) : None;
+                // Their figures over every action, so no cell is left blank:
+                // accuracy over every use, and their average, least and
+                // greatest hit of any kind.
+                row.AccuracyRate = Tried(a);
+                row.Accuracy = Percent(row.AccuracyRate);
                 row.Total = Format.Int(a.Total);
+                row.Avg = a.Hits != 0 ? Format.Int(a.Avg) : None;
+                row.Min = a.Hits != 0 ? Format.Int(a.Min) : None;
+                row.Max = a.Hits != 0 ? Format.Int(a.Max) : None;
                 row.Share = Format.Num(a.Share * 100, 1) + "%";
                 row.Open = openActions.Contains(a.Name);
                 row.Label = "Actions of " + NameOf(a.Name);
@@ -492,24 +924,24 @@ public sealed partial class MainViewModel
         }
         if (on.Paired)
         {
-            var a = Counting.Distribution(c.Events, on.Actor, on.Action);
-            var b = Counting.Distribution(c.Events, on.ActorB!, on.ActionB!);
+            var a = Counting.Distribution(c.Events, on.Actor, on.Action, DamageRule);
+            var b = Counting.Distribution(c.Events, on.ActorB!, on.ActionB!, DamageRule);
             var (title, who) = Heading(on);
             DamageDrill.ShowPair(DrillKey(on), title,
                                  who + Dot + Versus(a.Count, b.Count) + " hits" + Dot + Versus(a.Total, b.Total) + " total damage",
-                                 SwatchOf(on.Actor), a, b, CompareSheet.Sides(a, b, healing: false), SidesOf(on), NameOf);
+                                 SwatchOf(on.Actor), a, b, CompareSheet.Sides(a, b, healing: false, DamageRule), SidesOf(on), NameOf);
             return;
         }
 
         // Folded per use, like every count: an area attack is one figure, what
         // the action hit for, not a point per target.
-        var d = Counting.Distribution(c.Events, on.Actor, on.Action);
+        var d = Counting.Distribution(c.Events, on.Actor, on.Action, DamageRule);
         var note = NameOf(on.Actor) + Dot + Format.Int(d.Count) + " hit" + (d.Count == 1 ? "" : "s") +
                    (d.Misses != 0 ? Dot + d.Misses.ToString(CultureInfo.InvariantCulture) + " miss" + (d.Misses == 1 ? "" : "es") : "") +
                    Dot + Format.Int(d.Total) + " total damage";
         // The same question the per-character table's Accuracy asks, so
         // drilling into "Attack" agrees with that cell.
-        var tiles = DrillTiles(d, new StatTile("Accuracy", Format.Num(d.Accuracy * 100, 0) + "%"));
+        var tiles = DrillTiles(d, new StatTile("Accuracy", Format.Num(d.Accuracy * 100, 1) + "%"));
         var caption = DrillCaption("Damage distribution", d) +
                       (d.Crits != 0 ? Dot + Format.Num(d.CritRate * 100, 0) + "% crit" : "") +
                       (d.Bursts != 0 ? Dot + d.Bursts.ToString(CultureInfo.InvariantCulture) + " magic burst" : "");

@@ -80,6 +80,8 @@
   <SolidColorBrush x:Key="Bg0Brush" Color="{StaticResource Bg0}"/>
   <SolidColorBrush x:Key="Bg1Brush" Color="{StaticResource Bg1}"/>
   <SolidColorBrush x:Key="Bg2Brush" Color="{StaticResource Bg2}"/>
+  <!-- A menu's face, and a submenu's: the raised surface. A floating panel has its own. -->
+  <SolidColorBrush x:Key="MenuBrush" Color="{StaticResource Bg2}"/>
   <SolidColorBrush x:Key="Bg3Brush" Color="{StaticResource Bg3}"/>
   <SolidColorBrush x:Key="Bg4Brush" Color="{StaticResource Bg4}"/>
   <SolidColorBrush x:Key="LineBrush" Color="{StaticResource Line}"/>
@@ -100,6 +102,8 @@
   <Color x:Key="Live">#0B7A45</Color>
   <Color x:Key="OnLive">#FFFFFF</Color>
   <Color x:Key="Crit">#C42B3A</Color>
+  <!-- The slate a row that is not a character's is shaded in (NeutralShadeBrush). -->
+  <Color x:Key="Neutral">#64748B</Color>
   <Color x:Key="OnCrit">#FFFFFF</Color>
   <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}"/>
   <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccent}"/>
@@ -107,6 +111,16 @@
   <SolidColorBrush x:Key="OnLiveBrush" Color="{StaticResource OnLive}"/>
   <SolidColorBrush x:Key="CritBrush" Color="{StaticResource Crit}"/>
   <SolidColorBrush x:Key="OnCritBrush" Color="{StaticResource OnCrit}"/>
+  <!-- The two sides of a parse, on the command bar's Damage | Healing:
+       a warm coral and a cool sky, neither Crit's red nor Live's green, so
+       the side picked never reads as a state. -->
+  <Color x:Key="Damage">#C2412A</Color>
+  <Color x:Key="Healing">#0A7A99</Color>
+  <SolidColorBrush x:Key="DamageBrush" Color="{StaticResource Damage}"/>
+  <SolidColorBrush x:Key="HealingBrush" Color="{StaticResource Healing}"/>
+  <!-- What a tinted button's wash lies over (Themes/Controls.xaml, TintFace):
+       nothing here, the surface it stands on. -->
+  <SolidColorBrush x:Key="TintBaseBrush" Color="Transparent"/>
   <!-- The caption's close button under the pointer, and the mark on it;
        the same in both themes. -->
   <SolidColorBrush x:Key="CloseHoverBrush" Color="#C42B1C"/>
@@ -125,7 +139,10 @@
 
   <!-- Overlays: a colour at a strength, over whatever is beneath. -->
   <SolidColorBrush x:Key="RowHoverBrush" Color="{StaticResource Text1}" Opacity="0.05"/>
-  <SolidColorBrush x:Key="ActionShadeBrush" Color="{StaticResource Text1}" Opacity="0.08"/>
+  <!-- The shade of a row that is not a character: a slate at the strength
+       Zerg.Core/RowShade allows on the light theme (Text2 at 5.5 to one,
+       never over 22%), which it takes over Bg1 and Bg2 alike. -->
+  <SolidColorBrush x:Key="NeutralShadeBrush" Color="{StaticResource Neutral}" Opacity="0.22"/>
   <SolidColorBrush x:Key="DropZoneFillBrush" Color="{StaticResource Accent}" Opacity="0.15"/>
   <SolidColorBrush x:Key="EdgeZoneBrush" Color="{StaticResource Accent}" Opacity="0.28"/>
   <SolidColorBrush x:Key="DividerHoverBrush" Color="{StaticResource Accent}" Opacity="0.55"/>
@@ -141,17 +158,16 @@
        under it. -->
   <SolidColorBrush x:Key="ChartSurfaceBrush" Color="{StaticResource Bg1}"/>
 
-  <!-- The two runs of a comparison, A and B, as installed: blue for the
-       baseline, orange for the run compared with it, each a step deeper
-       than the dark theme's, for a white page. They say which run a mark
+  <!-- The two runs of a comparison, A and B, as installed: teal for the
+       baseline, violet for the run compared with it (Dark.xaml says why),
+       each a step deeper than the dark theme's, for a white page. They say which run a mark
        belongs to and nothing else; a character's swatch keeps the
        character's own colour. Each is the user's to set (settings.json:
        runA, runB), so these are colours only: the brushes a run is drawn
-       with (RunABrush, RunABandBrush, RunAInkBrush and B's three) are made
+       with (RunABrush, RunAInkBrush, RunATextBrush and the rest, and B's) are made
        by AppTheme from whichever colour is in use, and are not in this
-       file. The values are those of the first two fallback slots, which
-       this theme's pair has always been. -->
-  <Color x:Key="RunA">#2A78D6</Color>
-  <Color x:Key="RunB">#C94F18</Color>
+       file. -->
+  <Color x:Key="RunA">#0E8C80</Color>
+  <Color x:Key="RunB">#6A4AD9</Color>
 
 </ResourceDictionary>

@@ -57,6 +57,10 @@ public partial class MainWindow : Window
         model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.DrawFrequency)) draw.PerSecond = model.DrawFrequency;
+            // What the page shows changed under a pointer that may not have
+            // moved: a tooltip of what went would otherwise stay (ToolTips).
+            if (e.PropertyName is nameof(MainViewModel.Section) or nameof(MainViewModel.IsDamage) or nameof(MainViewModel.IsHealing))
+                ToolTips.CloseAll();
         };
         IsVisibleChanged += (_, _) => Look();
 
@@ -65,6 +69,7 @@ public partial class MainWindow : Window
         model.Panels.Opener = panel => new PanelWindow(panel, model, settings, this);
         // The same goes for a dialog.
         model.Compare.Picker = model.Picker = () => ParseDialog.Open(this);
+        model.Compare.RunPicker = () => ParseDialog.OpenRun(this);
         model.Saver = name => ParseDialog.Save(this, name);
         model.EventPicker = folder => ParseDialog.OpenEvents(this, folder);
         model.FolderPicker = PickFolder;
@@ -80,12 +85,13 @@ public partial class MainWindow : Window
         // panel, and there is nothing here to scroll to.
         model.DrillOpened += () =>
         {
-            if (SplitPanel.GetStacked(Page) && !model.Panels[PanelSet.Actions].IsOut)
+            if (SplitPanel.GetStacked(Page) && !model.Panels[PanelSet.Actions].IsOut && !model.Panels[PanelSet.Drill].IsOut)
                 Dispatcher.BeginInvoke(Drill.BringIntoView, DispatcherPriority.Loaded);
         };
         model.HealDrillOpened += () =>
         {
-            if (SplitPanel.GetStacked(Page) && !model.Panels[PanelSet.HealActions].IsOut)
+            if (SplitPanel.GetStacked(Page) && !model.Panels[PanelSet.HealActions].IsOut &&
+                !model.Panels[PanelSet.HealDrill].IsOut)
                 Dispatcher.BeginInvoke(HealDrill.BringIntoView, DispatcherPriority.Loaded);
         };
 
@@ -239,9 +245,6 @@ public partial class MainWindow : Window
         };
         layout.IsOpen = true;
     }
-
-    /// <summary>The Replay menu, under its button (<see cref="ReplayMenu"/>).</summary>
-    void OnReplay(object sender, RoutedEventArgs e) => ReplayMenu.Open(ReplayButton, model);
 
     // ------------------------------------------------- tray icon and hot key
     //

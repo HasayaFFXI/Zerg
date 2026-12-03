@@ -1,0 +1,23 @@
+<UserControl x:Class="Zerg.Views.ReplayCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:Zerg.Views">
+
+  <!-- The Replay page: the newest event files in the folder being followed
+       that have something to replay (v:RecentFiles, as the View page lists
+       its parses), a press replaying one in a tab of its own; and under it
+       a place to drop or browse for any other (v:DropStrip). Read again
+       each time the page opens. The column and its heading are
+       v:EmptyPage's, as the View page's are. Its data context is the
+       MainViewModel. -->
+  <v:EmptyPage Glyph="&#xE768;" Title="Replay an event file" Replays="True"
+               Text="Read an addon event file into a tab of its own, crop it to the stretch wanted and export that as a parse. The session goes on being measured underneath.">
+    <StackPanel>
+      <v:RecentFiles Title="Recent event files" Glyph="&#xE768;" Items="{Binding EventFileList}"
+                     Command="{Binding ReplayLineCommand}" Empty="{Binding NoEventFiles}"/>
+      <v:DropStrip Margin="0,12,0,0" Text="Drop an event file (.jsonl) anywhere, or" Command="{Binding BrowseReplayCommand}"
+                   Tip="Replay any event file (.jsonl)" Called="Browse for an event file to replay"/>
+      <v:Refusal Margin="0,12,0,0"/>
+    </StackPanel>
+  </v:EmptyPage>
+</UserControl>

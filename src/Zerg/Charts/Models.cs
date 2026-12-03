@@ -14,7 +14,30 @@ namespace Zerg.Charts;
 /// once ("3 others"): it is drawn dashed in a neutral ink and its colour is
 /// not used.
 /// </summary>
-public sealed record LineSeries(string Name, double[] Values, Color Color, bool Group = false) : ILineSeries;
+public sealed record LineSeries(string Name, double[] Values, Color Color, bool Group = false) : ILineSeries
+{
+    /// <summary>Whose line it is, by real name, whatever <see cref="Name"/>
+    /// draws: a death is marked on the line of the same key in every lane.
+    /// Null for a line that stands for several, or a run.</summary>
+    public string? Key { get; init; }
+
+    /// <summary>The party's line: drawn in the figures' ink, which is nobody's colour.</summary>
+    public bool Party { get; init; }
+}
+
+/// <summary>
+/// One lane of a Timeline (<see cref="ILineLane"/>): a stat's lines, in the
+/// characters' own colours, against a value axis of its own.
+/// <paramref name="Steps"/>: each line holds its value until the next sample
+/// and rises (or falls) there, for a figure that moves only when an event
+/// comes (<see cref="PlotStat.Steps"/>); otherwise a line runs straight
+/// from one sample to the next.
+/// </summary>
+public sealed record LineLane(string Title, IReadOnlyList<LineSeries> Series, PlotUnit Unit = PlotUnit.Amount,
+                              bool Fit = false, bool Dots = false, bool Steps = false) : ILineLane
+{
+    IReadOnlyList<ILineSeries> ILineLane.Series => Series;
+}
 
 /// <summary>
 /// The lines of a cumulative chart on their shared time grid (milliseconds on
@@ -24,8 +47,41 @@ public sealed record LineSeries(string Name, double[] Values, Color Color, bool 
 /// <paramref name="Running"/>, the session is counting, and the chart rules
 /// its right-hand edge in the colour that says so; a held session's chart
 /// can be live (its edge is the held clock) and is not running.
+/// <paramref name="Deaths"/> and <paramref name="Kills"/> are marked where
+/// they fell: a death on its character's line and on the time axis, a kill
+/// on the time axis.
 /// </summary>
-public sealed record LineModel(double[] Times, IReadOnlyList<LineSeries> Series, bool Live = false, bool Running = false);
+public sealed record LineModel(double[] Times, IReadOnlyList<LineSeries> Series, bool Live = false, bool Running = false,
+                               IReadOnlyList<LineDeath>? Deaths = null, IReadOnlyList<LineKill>? Kills = null)
+{
+    /// <summary>A Timeline of several stats: its lanes, top first, each on
+    /// <see cref="Times"/>. Null: one untitled lane of <see cref="Series"/>
+    /// (Compare's runs).</summary>
+    public IReadOnlyList<LineLane>? Lanes { get; init; }
+
+    /// <summary>The lanes as drawn.</summary>
+    public IReadOnlyList<LineLane> AllLanes => Lanes ?? [new LineLane("", Series)];
+}
+
+/// <summary>One of the party who died, as a cumulative chart marks it: an X
+/// on their line (<paramref name="Series"/>; null for a character with no
+/// line of their own, who has the axis's tick alone), and their line dashed
+/// and dimmed from <paramref name="At"/> to <paramref name="Next"/>, when they
+/// next acted (null: they have not, and the dash runs to the edge).</summary>
+public sealed record LineDeath(string Name, double At, double? Next, int? Series)
+{
+    /// <summary>Whose death, by real name: marked on the line of that
+    /// <see cref="LineSeries.Key"/> in each lane. Null: on line
+    /// <see cref="Series"/> of the first lane alone.</summary>
+    public string? Key { get; init; }
+
+    /// <summary>The party's line: drawn in the figures' ink, which is nobody's colour.</summary>
+    public bool Party { get; init; }
+}
+
+/// <summary>A monster killed, as a cumulative chart marks it: a faint tick
+/// on the time axis at the killing blow.</summary>
+public sealed record LineKill(string Named, double At, double? Length);
 
 /// <summary>One segment of a share bar (<see cref="ShareBar"/>): how much,
 /// and the colour it is drawn in. The brush is frozen.</summary>

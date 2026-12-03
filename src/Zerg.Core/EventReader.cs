@@ -7,8 +7,8 @@ namespace Zerg.Core;
 /// the roster.
 ///
 /// The addon reads the game's own action packets and writes one JSON object
-/// per line, so there is nothing to infer here: a line is validated, its clock
-/// scaled from seconds to milliseconds, and it is filed. What the packet
+/// per line, so there is nothing to infer here: a line is validated and
+/// filed. What the packet
 /// states outright:
 /// <list type="bullet">
 /// <item><c>use</c>: one action is one use however many targets it reached;
@@ -21,9 +21,9 @@ namespace Zerg.Core;
 /// <item>job lines: a party member's main and sub job.</item>
 /// </list>
 ///
-/// The wire clock is whole seconds (the addon has no finer clock), with
-/// <c>seq</c> ordering rows inside one second. Everything after this class is
-/// in milliseconds; <c>t</c> is scaled here and never again.
+/// The wire clock is Unix milliseconds, as everything after this class is,
+/// with <c>seq</c> ordering the lines that share one (every line of one
+/// packet does).
 /// </summary>
 public sealed class EventReader
 {
@@ -59,6 +59,18 @@ public sealed class EventReader
     /// are.</summary>
     public List<CombatEvent> Enfeebles { get; } = [];
 
+    /// <summary>Deaths: the monsters the party killed and the party's own,
+    /// in file order. Kept apart from <see cref="Events"/>: a death has no
+    /// amount, and a monster's names the party member who killed it, so as
+    /// a row it would be their miss.</summary>
+    public List<DeathEvent> Deaths { get; } = [];
+
+    /// <summary>Goes up whenever the lists above are emptied
+    /// (<see cref="Reset"/>, <see cref="DropRows"/>), so whatever was kept of
+    /// what they held knows to read them again from the top: they may have
+    /// grown past where it had read by the time it is next asked.</summary>
+    public int Cleared { get; private set; }
+
     /// <summary>How many records have been fed, blank and unreadable lines included.</summary>
     public int LineNo { get; private set; }
 
@@ -83,8 +95,31 @@ public sealed class EventReader
         return record is null ? null : Ingest(record);
     }
 
+    /// <summary>
+    /// The addon version the file's first line states: the meta line's
+    /// <c>version</c>, "" when that line has none, and null when the first
+    /// line was something else (an addon from before the meta line, or a line
+    /// that could not be read). Null too until the first line is read.
+    /// Kept through <see cref="Reset"/>: the file is not read again.
+    /// </summary>
+    public string? Addon { get; private set; }
+
+    /// <summary>The file's first line has been read, so <see cref="Addon"/>
+    /// is what the file says.</summary>
+    public bool Opened { get; private set; }
+
+    /// <summary>The file was written by an addon older than
+    /// <see cref="AddonVersion.Expected"/>, or one that does not say
+    /// (<see cref="AddonVersion.IsBehind"/>). False until its first line is read.</summary>
+    public bool AddonBehind => Opened && AddonVersion.IsBehind(Addon);
+
     CombatEvent? Ingest(EventRecord raw)
     {
+        if (!Opened)
+        {
+            Opened = true;
+            Addon = raw is { Malformed: false, Kind: "meta" } ? raw.Version : null;
+        }
         if (raw.Malformed)
         {
             Unreadable++;
@@ -105,14 +140,42 @@ public sealed class EventReader
                 Roster.Note(who, "player");
                 Roster.NoteJob(who, new JobInfo(
                     Main: Or(raw.Main, JobInfo.None), MainId: raw.MainId, MainLevel: raw.MainLevel,
-                    Sub: Or(raw.Sub, JobInfo.None), SubId: raw.SubId, SubLevel: raw.SubLevel));
+                    Sub: Or(raw.Sub, JobInfo.None), SubId: raw.SubId, SubLevel: raw.SubLevel), raw.T);
             }
             return null;
         }
 
+        // A death is no row: no amount, no use. A player's names no actor,
+        // so it is filed before the test that passes over lines without one.
+        if (raw.Kind == "death")
+        {
+            if (raw.T is not double at || raw.Target.Length == 0)
+            {
+                Unreadable++;
+                return null;
+            }
+            Roster.Note(raw.Target, raw.TargetKind);
+            if (raw.Actor.Length > 0) Roster.Note(raw.Actor, raw.ActorKind);
+            Deaths.Add(new DeathEvent
+            {
+                T = at,
+                Seq = raw.Seq,
+                Target = raw.Target,
+                TargetKind = raw.TargetKind,
+                TargetId = raw.TargetKind == "mob" ? raw.TargetId : null,
+                Msg = raw.Msg,
+                Line = LineNo,
+                Actor = raw.Actor,
+                ActorKind = raw.ActorKind,
+                Owner = NullIfEmpty(raw.Owner),
+                Pet = NullIfEmpty(raw.Pet),
+            });
+            return null;
+        }
+
         // Everything after this is on the clock, and a row with no time
-        // cannot be put on it. A line with no actor is no row: the notices an
-        // older addon wrote (kind "meta") are passed over here.
+        // cannot be put on it. A line with no actor is no row: the meta line
+        // (the addon's version and when it loaded, read above) is passed over here.
         if (raw.Kind.Length == 0 || raw.Actor.Length == 0) return null;
         if (raw.T is not double t)
         {
@@ -130,7 +193,7 @@ public sealed class EventReader
             Roster.Note(raw.Target, raw.TargetKind);
             Heals.Add(new HealEvent
             {
-                T = t * 1000,
+                T = t,
                 Seq = raw.Seq,
                 Use = raw.Use,
                 Via = raw.Via,
@@ -159,7 +222,7 @@ public sealed class EventReader
         {
             Enfeebles.Add(new CombatEvent
             {
-                T = t * 1000,
+                T = t,
                 Seq = raw.Seq,
                 Use = raw.Use,
                 Kind = raw.Via,
@@ -169,6 +232,7 @@ public sealed class EventReader
                 ActionId = raw.ActionId,
                 Target = raw.Target,
                 TargetKind = raw.TargetKind,
+                TargetId = raw.TargetId,
                 Hit = raw.Hit,
                 Msg = raw.Msg,
                 Line = LineNo,
@@ -180,7 +244,7 @@ public sealed class EventReader
 
         var e = new CombatEvent
         {
-            T = t * 1000,
+            T = t,
             Seq = raw.Seq,
             Use = raw.Use,
             Kind = raw.Kind,
@@ -190,6 +254,7 @@ public sealed class EventReader
             ActionId = raw.ActionId,
             Target = raw.Target,
             TargetKind = raw.TargetKind,
+            TargetId = raw.TargetId,
             Dmg = raw.Dmg,
             Hit = raw.Hit,
             Crit = raw.Crit,
@@ -212,9 +277,8 @@ public sealed class EventReader
     /// <summary>
     /// A row one of ours aimed at one of ours is support, not damage: a
     /// Protect, a Haste, an Erase, an avatar's ward. Among the damage rows
-    /// it would be a magic miss, start the clock and hold it open, and an
-    /// older addon wrote some with the buff's own figure as damage
-    /// (Protect "dealt" 40). Asked of the row's own kinds, which the addon
+    /// it would be a miss or a hit, start the clock and hold it open. Asked
+    /// of the row's own kinds, which the addon
     /// read from the spawn flags, not of the roster: a row is filed once,
     /// as it arrives.
     /// </summary>
@@ -237,6 +301,8 @@ public sealed class EventReader
         Heals.Clear();
         Support.Clear();
         Enfeebles.Clear();
+        Deaths.Clear();
+        Cleared++;
         LineNo = 0;
         Unreadable = 0;
         dropped = 0;
@@ -260,6 +326,8 @@ public sealed class EventReader
         Heals.Clear();
         Support.Clear();
         Enfeebles.Clear();
+        Deaths.Clear();
+        Cleared++;
     }
 
     // ------------------------------------------------------------ file names

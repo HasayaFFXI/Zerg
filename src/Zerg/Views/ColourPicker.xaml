@@ -64,11 +64,10 @@
     </TextBox>
 
     <TextBlock x:Name="Says" Margin="124,116,6,0" Height="24" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="0,5,0,0"
-               FontSize="10.5" Typography.NumeralAlignment="Tabular" AutomationProperties.LiveSetting="Polite">
+               FontSize="{StaticResource CaptionSize}" Typography.NumeralAlignment="Tabular" AutomationProperties.LiveSetting="Polite">
       <TextBlock.Style>
         <Style TargetType="TextBlock">
           <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
-          <Setter Property="Text" Value="{Binding Band, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat='band {0}%'}"/>
           <Style.Triggers>
             <DataTrigger Binding="{Binding Bad, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource CritBrush}"/>

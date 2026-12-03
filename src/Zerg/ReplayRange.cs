@@ -38,6 +38,8 @@ public sealed partial class ReplayRange : ObservableObject
     [ObservableProperty] private string fromText = "";
     [ObservableProperty] private string toText = "";
     [ObservableProperty] private string lengthText = "";
+    /// <summary>What the range holds of the file's kills and deaths: "6 kills · 2 deaths".</summary>
+    [ObservableProperty] private string killsText = "";
 
     /// <summary>How far the read has got.</summary>
     internal void Read(int lines, int of)
@@ -64,7 +66,8 @@ public sealed partial class ReplayRange : ObservableObject
         if (Replay is not { } r) return;
         if (to < from) (from, to) = (to, from);
         double first = Math.Floor(r.First / Session.Second) * Session.Second;
-        double last = Math.Ceiling(r.Last / Session.Second) * Session.Second;
+        // Raised past the last row, so a file of one second still has a range.
+        double last = Math.Max(Math.Ceiling(r.Last / Session.Second) * Session.Second, first + Session.Second);
         from = Math.Clamp(Math.Floor(from / Session.Second) * Session.Second, first, last - Session.Second);
         to = Math.Clamp(Math.Ceiling(to / Session.Second) * Session.Second, from + Session.Second, last);
         bool same = from == From && to == To;
@@ -76,6 +79,8 @@ public sealed partial class ReplayRange : ObservableObject
         FromText = Format.Clock(from);
         ToText = Format.Clock(to);
         LengthText = Format.Elapsed(to - from);
+        var (kills, deaths) = r.Within(from, to);
+        KillsText = Format.Int(kills) + (kills == 1 ? " kill · " : " kills · ") + Format.Int(deaths) + (deaths == 1 ? " death" : " deaths");
         moved(settled);
     }
 

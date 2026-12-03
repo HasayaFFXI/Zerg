@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Zerg.Core;
 
 namespace Zerg;
@@ -21,26 +22,66 @@ public abstract class Row(string key) : ObservableObject
     public abstract override string ToString();
 }
 
-/// <summary>One character's on/off switch in the filter bar.</summary>
-public sealed partial class ChipRow(string key) : Row(key)
+/// <summary>One row of the Overview pane's table. By character, a
+/// character's heading, and while it is open their targets under it
+/// (<see cref="Nested"/>, <see cref="IsTarget"/>); By target, a target's
+/// heading (<see cref="IsTarget"/>) and the characters under it. A heading
+/// is pressed to show or put away what is under it; a row under one is
+/// pressed to tick its box. The box isolates (<see cref="Ticked"/>).</summary>
+/// <param name="press">What a press on the row does: fold, or tick.</param>
+/// <param name="tick">What a press on the box does.</param>
+public sealed partial class ActorRow(string key, Action<string> press, Action<string> tick) : Row(key)
 {
-    /// <summary>Told when the switch is flipped, with the character's real
-    /// name. Bound both ways, not run by a click: a screen reader flips a
-    /// switch without clicking it.</summary>
-    public Action<string, bool>? Flipped { get; init; }
+    /// <summary>The row names a target: no swatch, no job.</summary>
+    public bool IsTarget { get; init; }
+    /// <summary>The row is shaded in the neutral slate, not a character's
+    /// colour: a target's row, under a character or a heading of its own.</summary>
+    public bool Neutral => IsTarget;
+    /// <summary>A row under a heading.</summary>
+    public bool Nested { get; init; }
+    /// <summary>A heading's rows show under it.</summary>
+    [ObservableProperty] private bool open;
+    /// <summary>After a target's name: how many of it were killed, "(4)"; none for none.</summary>
+    [ObservableProperty] private string tag = "";
 
-    partial void OnIncludedChanged(bool value) => Flipped?.Invoke(Key, value);
+    /// <summary>Unused by the Overview's rows, whose box says it; kept for
+    /// the row style they share with the other tables that pick.</summary>
+    [ObservableProperty] private bool isolated;
+    /// <summary>Something is isolated and none of this row is counted.</summary>
+    [ObservableProperty] private bool dimmed;
 
-    [ObservableProperty] private string name = "";
-    public override string ToString() => Name;
-    [ObservableProperty] private Brush? swatch;
-    [ObservableProperty] private bool included = true;
-    [ObservableProperty] private string tip = "";
-}
+    [RelayCommand]
+    void Pick() => press(Key);
 
-/// <summary>One character in the per-character table.</summary>
-public sealed partial class ActorRow(string key) : Row(key)
-{
+    bool? ticked = false;
+    /// <summary>
+    /// The box: true while all of the row counts, null while some of a
+    /// heading does, false otherwise. Set by the box (a press, or UI
+    /// Automation's toggle), which isolates; what it reads then is what the
+    /// count that follows says, given by <see cref="Show"/>, and the box is
+    /// told again whatever it set itself to.
+    /// </summary>
+    public bool? Ticked
+    {
+        get => ticked;
+        set
+        {
+            tick(Key);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>What the box reads, as the filters now leave the row.</summary>
+    public void Show(bool? value)
+    {
+        if (ticked == value) return;
+        ticked = value;
+        OnPropertyChanged(nameof(Ticked));
+    }
+
+    /// <summary>What the box is called and told the pointer: "Isolate Hasaya at Kirin".</summary>
+    [ObservableProperty] private string tickName = "";
+
     /// <summary>The damage DPS is worked out from, on every clock tick.</summary>
     public double Total { get; set; }
 
@@ -54,6 +95,12 @@ public sealed partial class ActorRow(string key) : Row(key)
     [ObservableProperty] private string share = "";
     [ObservableProperty] private string dps = "";
     [ObservableProperty] private string accuracy = "";
+    [ObservableProperty] private string crit = "";
+    /// <summary>The average time between their rounds of auto-attacks, in
+    /// seconds (<c>Zerg.Core/Delays</c>); a dash with no sample.</summary>
+    [ObservableProperty] private string delay = "";
+    [ObservableProperty] private string rangedAccuracy = "";
+    [ObservableProperty] private string rangedCrit = "";
     [ObservableProperty] private string wsDamage = "";
     [ObservableProperty] private string wsAvg = "";
     [ObservableProperty] private string wsShare = "";
@@ -62,6 +109,8 @@ public sealed partial class ActorRow(string key) : Row(key)
     [ObservableProperty] private string scShare = "";
     [ObservableProperty] private string petDamage = "";
     [ObservableProperty] private string petAccuracy = "";
+    /// <summary>How many times they died in the session; a dash for none.</summary>
+    [ObservableProperty] private string deaths = "";
 
     /// <summary>The row's shade: the character's colour at the strength
     /// that leaves the figures legible on it.</summary>
@@ -73,9 +122,10 @@ public sealed partial class ActorRow(string key) : Row(key)
     /// <summary>What the pointer resting on the row is told: who, their
     /// job in full, and their average per action.</summary>
     [ObservableProperty] private string tip = "";
-    /// <summary>The three rates as numbers, 0 to 1, for the low accuracy
+    /// <summary>The four accuracies as numbers, 0 to 1, for the low accuracy
     /// mark; null where there is nothing to measure and the cell is a dash.</summary>
     [ObservableProperty] private double? accuracyRate;
+    [ObservableProperty] private double? rangedAccuracyRate;
     [ObservableProperty] private double? wsAccuracyRate;
     [ObservableProperty] private double? petAccuracyRate;
 }
@@ -94,6 +144,9 @@ public sealed partial class PartyRow : ObservableObject
     /// <summary>The party's DPS: rewritten on the draw beat with every row's.</summary>
     [ObservableProperty] private string dps = "";
     [ObservableProperty] private string accuracy = "";
+    [ObservableProperty] private string crit = "";
+    [ObservableProperty] private string rangedAccuracy = "";
+    [ObservableProperty] private string rangedCrit = "";
     [ObservableProperty] private string wsDamage = "";
     [ObservableProperty] private string wsAvg = "";
     [ObservableProperty] private string wsShare = "";
@@ -102,6 +155,7 @@ public sealed partial class PartyRow : ObservableObject
     [ObservableProperty] private string scShare = "";
     [ObservableProperty] private string petDamage = "";
     [ObservableProperty] private string petAccuracy = "";
+    [ObservableProperty] private string deaths = "";
 }
 
 /// <summary>One character in the strip the per-character card floats as.</summary>
@@ -120,12 +174,70 @@ public sealed partial class StripRow(string key) : Row(key)
     [ObservableProperty] private Brush? edge;
     /// <summary>How long the shade is: this character's damage out of the leader's.</summary>
     [ObservableProperty] private double fraction;
+    /// <summary>Their damage, which the draw beat divides by the clock for DPS.</summary>
+    public double Total { get; set; }
     [ObservableProperty] private string damage = "";
     [ObservableProperty] private string share = "";
+    /// <summary>Written by the draw beat, once a second, while the strip shows it.</summary>
+    [ObservableProperty] private string dps = "";
     [ObservableProperty] private string accuracy = "";
+    [ObservableProperty] private string crit = "";
+    [ObservableProperty] private string delay = "";
+    [ObservableProperty] private string rangedAccuracy = "";
+    [ObservableProperty] private string rangedCrit = "";
+    [ObservableProperty] private string wsDamage = "";
+    [ObservableProperty] private string wsAvg = "";
+    [ObservableProperty] private string wsShare = "";
+    [ObservableProperty] private string wsAccuracy = "";
+    [ObservableProperty] private string scDamage = "";
+    [ObservableProperty] private string scShare = "";
+    [ObservableProperty] private string petDamage = "";
+    [ObservableProperty] private string petAccuracy = "";
+    [ObservableProperty] private string deaths = "";
     /// <summary>The character whose file this is: the one row on every
     /// session, marked so it is found without reading names.</summary>
     [ObservableProperty] private bool isOwner;
+    [ObservableProperty] private string tip = "";
+    /// <summary>Damage is isolated to others and not this character: the
+    /// row is listed, quieter. A panel's row is not pressed.</summary>
+    [ObservableProperty] private bool dimmed;
+}
+
+/// <summary>One kill in the Battle Log: one life of one spawn, pressed to
+/// isolate that fight.</summary>
+public sealed partial class FightRow(string key, Action<string> pick) : Row(key)
+{
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Pressed))] private string when = "";
+    /// <summary>The monster's name; its code is beside it, quieter.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Pressed))] private string name = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Pressed))] private string code = "";
+    public override string ToString() => Name + (Code.Length > 0 ? " " + Code : "");
+    /// <summary>The row's button to UI Automation: one spawn killed twice is
+    /// two rows of one name and code, told apart by when.</summary>
+    public string Pressed => "Isolate " + this + " killed at " + When;
+    [ObservableProperty] private string killTime = "";
+    [ObservableProperty] private string damage = "";
+    [ObservableProperty] private string dps = "";
+    /// <summary>How long the shade is: its kill time out of the longest's,
+    /// so a slow kill stands out.</summary>
+    [ObservableProperty] private double fraction;
+    /// <summary>This fight's rows are counted, alone or beside others.</summary>
+    [ObservableProperty] private bool isolated;
+    /// <summary>Something else is isolated and this is not.</summary>
+    [ObservableProperty] private bool dimmed;
+    [ObservableProperty] private string tip = "";
+
+    [RelayCommand]
+    void Pick() => pick(Key);
+}
+
+/// <summary>One of the party who died, a line of the Battle Log between
+/// the kills it fell among.</summary>
+public sealed partial class DeathRow(string key) : Row(key)
+{
+    [ObservableProperty] private string when = "";
+    [ObservableProperty] private string name = "";
+    public override string ToString() => Name;
     [ObservableProperty] private string tip = "";
 }
 
@@ -199,9 +311,58 @@ public interface IGroupedRow
     bool IsUnder => false;
 }
 
-/// <summary>One character in the Healing section's per-character table.</summary>
-public sealed partial class HealerRow(string key) : Row(key)
+/// <summary>
+/// One row of the Healing section's Overview, as <see cref="ActorRow"/> is
+/// of the Damage section's: a heading (a caster, or By target a target, the
+/// person healed) or a row under one (Nested: a target under a caster, a
+/// caster under a target). A heading is pressed to fold what is under it,
+/// a row under one to tick its box; the box isolates.
+/// </summary>
+public sealed partial class HealerRow(string key, Action<string> press, Action<string> tick) : Row(key)
 {
+    /// <summary>The row names a target, a person healed: no job, and a
+    /// heading of its own on the raised surface. A person healed is a
+    /// character, with their swatch and shaded in their colour.</summary>
+    public bool IsTarget { get; init; }
+    /// <summary>A row under a heading.</summary>
+    public bool Nested { get; init; }
+    /// <summary>A heading's rows show under it.</summary>
+    [ObservableProperty] private bool open;
+
+    /// <summary>Unused by the Overview's rows, whose box says it; kept for
+    /// the row style they share with the other tables that pick.</summary>
+    [ObservableProperty] private bool isolated;
+    /// <summary>Something is isolated and none of this row is counted.</summary>
+    [ObservableProperty] private bool dimmed;
+
+    [RelayCommand]
+    void Pick() => press(Key);
+
+    bool? ticked = false;
+    /// <summary>The box, as <see cref="ActorRow.Ticked"/>: set by a press
+    /// or UI Automation's toggle, which isolates; told what it reads by
+    /// <see cref="Show"/> after the count that follows.</summary>
+    public bool? Ticked
+    {
+        get => ticked;
+        set
+        {
+            tick(Key);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>What the box reads, as the filters now leave the row.</summary>
+    public void Show(bool? value)
+    {
+        if (ticked == value) return;
+        ticked = value;
+        OnPropertyChanged(nameof(Ticked));
+    }
+
+    /// <summary>What the box is called and told the pointer: "Isolate Sylviane at Hasaya".</summary>
+    [ObservableProperty] private string tickName = "";
+
     /// <summary>The healing HPS is worked out from, on every clock tick.</summary>
     public double Total { get; set; }
 
@@ -216,6 +377,11 @@ public sealed partial class HealerRow(string key) : Row(key)
     [ObservableProperty] private string hps = "";
     [ObservableProperty] private string casts = "";
     [ObservableProperty] private string avg = "";
+    [ObservableProperty] private string mp = "";
+    [ObservableProperty] private string perMp = "";
+    /// <summary>Overcure and Overcure %: a dash when nothing could be measured.</summary>
+    [ObservableProperty] private string overcure = "";
+    [ObservableProperty] private string overcurePct = "";
     [ObservableProperty] private string petHealing = "";
 
     /// <summary>The row's shade, in the character's colour.</summary>
@@ -240,6 +406,11 @@ public sealed partial class HealPartyRow : ObservableObject
     [ObservableProperty] private string hps = "";
     [ObservableProperty] private string casts = "";
     [ObservableProperty] private string avg = "";
+    [ObservableProperty] private string mp = "";
+    [ObservableProperty] private string perMp = "";
+    /// <summary>Overcure and Overcure %: a dash when nothing could be measured.</summary>
+    [ObservableProperty] private string overcure = "";
+    [ObservableProperty] private string overcurePct = "";
     [ObservableProperty] private string petHealing = "";
 }
 
@@ -256,11 +427,24 @@ public sealed partial class HealStripRow(string key) : Row(key)
     [ObservableProperty] private Brush? edge;
     /// <summary>How long the shade is: this character's healing out of the leader's.</summary>
     [ObservableProperty] private double fraction;
+    /// <summary>Their healing, which the draw beat divides by the clock for HPS.</summary>
+    public double Total { get; set; }
     [ObservableProperty] private string healing = "";
     [ObservableProperty] private string share = "";
+    /// <summary>Written by the draw beat, once a second, while the strip shows it.</summary>
+    [ObservableProperty] private string hps = "";
     [ObservableProperty] private string casts = "";
+    [ObservableProperty] private string avg = "";
+    [ObservableProperty] private string mp = "";
+    [ObservableProperty] private string perMp = "";
+    /// <summary>Overcure and Overcure %: a dash when nothing could be measured.</summary>
+    [ObservableProperty] private string overcure = "";
+    [ObservableProperty] private string overcurePct = "";
+    [ObservableProperty] private string petHealing = "";
     [ObservableProperty] private bool isOwner;
     [ObservableProperty] private string tip = "";
+    /// <summary>Healing is isolated to others and not this character.</summary>
+    [ObservableProperty] private bool dimmed;
 }
 
 /// <summary>
@@ -286,6 +470,11 @@ public sealed partial class HealRow(string key, string actor, string? action, bo
     [ObservableProperty] private Brush? swatch;
     /// <summary>The swatch in a floating panel's colours.</summary>
     [ObservableProperty] private Brush? panelSwatch;
+    /// <summary>A line shaded in the neutral slate: a heal. A person's line
+    /// is shaded in their colour (<c>Shade</c>, <c>PanelShade</c>), as a
+    /// heading is. Told on every draw: a line keeps its key when By caster
+    /// turns its people and heals about.</summary>
+    [ObservableProperty] private bool neutral;
     [ObservableProperty] private string job = "";
     /// <summary>On a heading: how much of the character's total their pet
     /// healed ("incl. 420 pet"), or "" with none.</summary>
@@ -296,6 +485,18 @@ public sealed partial class HealRow(string key, string actor, string? action, bo
     [ObservableProperty] private string min = "";
     [ObservableProperty] private string max = "";
     [ObservableProperty] private string share = "";
+    /// <summary>MP Spent, and HP/MP: on a person, their part of each cast's MP.</summary>
+    [ObservableProperty] private string mp = "";
+    [ObservableProperty] private string perMp = "";
+    /// <summary>On one heal: the amount its overcure is measured against, a
+    /// dash with none; elsewhere "" (and under a heal, a person whose gear
+    /// makes it another).</summary>
+    [ObservableProperty] private string @base = "";
+    /// <summary>What the Base cell tells the pointer: the caster's other
+    /// bases ("Also 196"), or null for no tooltip.</summary>
+    [ObservableProperty] private string? baseTip;
+    [ObservableProperty] private string overcure = "";
+    [ObservableProperty] private string overcurePct = "";
     /// <summary>The drill-down is open on this heal.</summary>
     [ObservableProperty] private bool selected;
     /// <summary>"A", "B" or "", as an action row's.</summary>
@@ -417,14 +618,27 @@ static class Rows
     /// Makes <paramref name="rows"/> match <paramref name="items"/>, in order,
     /// keeping every row whose key is still there: kept rows are updated where
     /// they stand or moved, new ones are made, and the rest are dropped.
+    ///
+    /// <para>The rows that go are dropped first, so a row gone from near the
+    /// top leaves the rest where they stand, in order. Found the other way
+    /// round, every row after it was moved up one by one, and a move takes a
+    /// row's element out of the window and puts it back, to be laid out and
+    /// drawn again: a Battle Log of a few hundred lines took a quarter of a
+    /// second a step of a range's drag.</para>
     /// </summary>
     public static void Sync<TRow, TItem>(ObservableCollection<TRow> rows, IReadOnlyList<TItem> items,
                                          Func<TItem, string> key, Func<TItem, TRow> make, Action<TRow, TItem> update)
         where TRow : Row
     {
+        var keys = new string[items.Count];
+        var wanted = new HashSet<string>(items.Count, StringComparer.Ordinal);
+        for (int i = 0; i < items.Count; i++) wanted.Add(keys[i] = key(items[i]));
+        for (int j = rows.Count - 1; j >= 0; j--)
+            if (!wanted.Contains(rows[j].Key)) rows.RemoveAt(j);
+
         for (int i = 0; i < items.Count; i++)
         {
-            var k = key(items[i]);
+            var k = keys[i];
             if (i >= rows.Count || rows[i].Key != k)
             {
                 int at = -1;

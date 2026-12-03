@@ -1,0 +1,215 @@
+<UserControl x:Class="Zerg.Views.RecentFiles"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:Zerg.Views"
+             x:Name="Root">
+  <UserControl.Resources>
+
+    <!-- A cell of a file's line: figures in step, cut short with an ellipsis. -->
+    <Style x:Key="Cell" TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+    </Style>
+    <Style x:Key="QuietCell" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+      <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+    </Style>
+
+    <!-- The Parse column's cell and heading: only in a list of parses. -->
+    <Style x:Key="ParseCell" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+      <Setter Property="Margin" Value="0,0,12,0"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Parses, RelativeSource={RelativeSource AncestorType=v:RecentFiles}}" Value="False">
+          <Setter Property="Visibility" Value="Collapsed"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <!-- The Time column's: after Parse where there is one, otherwise in its
+         place, the column that takes what the others leave. -->
+    <Style x:Key="TimeCell" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+      <Setter Property="Grid.Column" Value="3"/>
+      <Setter Property="Margin" Value="0,0,12,0"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Parses, RelativeSource={RelativeSource AncestorType=v:RecentFiles}}" Value="False">
+          <Setter Property="Grid.Column" Value="2"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+  </UserControl.Resources>
+
+  <!-- A card of recent files, the View page's parses, the Replay page's
+       event files and the Compare page's runs, a line each: whose (as wide
+       as the longest name, up to a limit), which parse or run (Parses),
+       when, how long, how big (or, for runs, an A and a B button: Slots).
+       A press opens one (Command, given the line); with a
+       RemoveCommand, a line's menu and the Delete key take it off the list.
+       The headings and the lines share their columns' widths. Its data
+       context is the page's, the MainViewModel. -->
+  <Border Background="{DynamicResource Bg1Brush}" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1"
+          CornerRadius="8" SnapsToDevicePixels="True">
+    <StackPanel Margin="4" Grid.IsSharedSizeScope="True">
+      <TextBlock Text="{Binding Title, ElementName=Root}" FontWeight="SemiBold" Foreground="{DynamicResource Text1Brush}"
+                 Margin="10,8,10,0"/>
+
+      <!-- The headings, over the columns; not over a list with nothing in it. -->
+      <Grid Margin="10,5,10,6">
+        <Grid.Style>
+          <Style TargetType="Grid">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding HasLines, ElementName=Root}" Value="False">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Grid.Style>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="18"/>
+          <ColumnDefinition Width="Auto" SharedSizeGroup="Character"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto" SharedSizeGroup="Time"/>
+          <ColumnDefinition Width="58"/>
+          <ColumnDefinition Width="62"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="1" Text="Character" Style="{StaticResource Label}" Margin="0,0,12,0"/>
+        <TextBlock Grid.Column="2" Text="{Binding RunHeading, ElementName=Root}">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource ParseCell}">
+              <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
+              <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <TextBlock Text="Time">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource TimeCell}">
+              <Setter Property="FontSize" Value="{StaticResource SmallSize}"/>
+              <Setter Property="Foreground" Value="{DynamicResource Text3Brush}"/>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <TextBlock Grid.Column="4" Text="Length" Style="{StaticResource Label}" HorizontalAlignment="Right"/>
+        <TextBlock Grid.Column="5" Text="Size" HorizontalAlignment="Right">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Label}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Slots, ElementName=Root}" Value="True">
+                  <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+      </Grid>
+
+      <ItemsControl x:Name="List" ItemsSource="{Binding Items, ElementName=Root}" Focusable="False" IsTabStop="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <StackPanel>
+              <Rectangle Height="1" Fill="{DynamicResource Line2Brush}" Margin="6,0" SnapsToDevicePixels="True"/>
+              <Grid>
+              <Button x:Name="Line" Style="{StaticResource GhostButton}" BorderBrush="Transparent" Height="32"
+                      Padding="10,0" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource Text1Brush}"
+                      Command="{Binding Command, RelativeSource={RelativeSource AncestorType=v:RecentFiles}}"
+                      CommandParameter="{Binding}" ToolTip="{Binding Tip}"
+                      AutomationProperties.Name="{Binding Called}" AutomationProperties.HelpText="{Binding Help}"
+                      ContextMenuService.IsEnabled="{Binding Removes, RelativeSource={RelativeSource AncestorType=v:RecentFiles}}"
+                      PreviewKeyDown="OnLineKey">
+                <Button.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Remove from list" Click="OnRemove"/>
+                  </ContextMenu>
+                </Button.ContextMenu>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="18"/>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Character"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Time"/>
+                    <ColumnDefinition Width="58"/>
+                    <ColumnDefinition Width="62"/>
+                  </Grid.ColumnDefinitions>
+                  <!-- The line's mark, the page's own: on the line under the
+                       pointer, or the one the keyboard is on. -->
+                  <TextBlock Text="{Binding Glyph, RelativeSource={RelativeSource AncestorType=v:RecentFiles}}" FontSize="10"
+                             Foreground="{DynamicResource AccentBrush}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                        <Setter Property="Opacity" Value="0"/>
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                            <Setter Property="Opacity" Value="1"/>
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                            <Setter Property="Opacity" Value="1"/>
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Grid.Column="1" Text="{Binding Character}" FontWeight="SemiBold" MaxWidth="120"
+                             Margin="0,0,12,0" Style="{StaticResource Cell}"/>
+                  <TextBlock Grid.Column="2" Style="{StaticResource ParseCell}">
+                    <Run Text="{Binding Parse, Mode=OneWay}"/><Run Text="{Binding ParseNote, Mode=OneWay}"
+                         Foreground="{DynamicResource Text3Brush}"/>
+                  </TextBlock>
+                  <TextBlock Style="{StaticResource TimeCell}">
+                    <Run Text="{Binding Time, Mode=OneWay}"/><Run Text="{Binding TimeNote, Mode=OneWay}"
+                         Foreground="{DynamicResource Text3Brush}"/>
+                  </TextBlock>
+                  <TextBlock Grid.Column="4" Text="{Binding Length}" Style="{StaticResource QuietCell}"/>
+                  <TextBlock Grid.Column="5" Text="{Binding Size}" Style="{StaticResource QuietCell}"/>
+                </Grid>
+              </Button>
+              <!-- A list of runs (Slots): in the Size column's place, a
+                   button for each side, over the line and not in it (a
+                   button in a button is no control to UI Automation, and
+                   no stop for Tab). A side holding the run already shows
+                   its letter instead. The letter is a TextBlock, not the
+                   content: a button whose content is a string has its
+                   name's underscores taken for access keys. -->
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                          Visibility="{Binding Slots, RelativeSource={RelativeSource AncestorType=v:RecentFiles}, Converter={StaticResource Visible}}">
+                <Grid Width="24" Height="22">
+                  <Button Style="{StaticResource GhostButton}" Height="22" Padding="0" FontSize="{StaticResource SmallSize}"
+                          FontWeight="SemiBold" ToolTip="Use as A" AutomationProperties.Name="{Binding CalledA}"
+                          Command="{Binding CommandA, RelativeSource={RelativeSource AncestorType=v:RecentFiles}}"
+                          CommandParameter="{Binding}" Visibility="{Binding InA, Converter={StaticResource Hidden}}">
+                    <TextBlock Text="A"/>
+                  </Button>
+                  <Control Style="{StaticResource RunTag}" Template="{StaticResource RunTagA}" HorizontalAlignment="Center"
+                           Visibility="{Binding InA, Converter={StaticResource Visible}}"/>
+                </Grid>
+                <Grid Width="24" Height="22" Margin="4,0,0,0">
+                  <Button Style="{StaticResource GhostButton}" Height="22" Padding="0" FontSize="{StaticResource SmallSize}"
+                          FontWeight="SemiBold" ToolTip="Use as B" AutomationProperties.Name="{Binding CalledB}"
+                          Command="{Binding CommandB, RelativeSource={RelativeSource AncestorType=v:RecentFiles}}"
+                          CommandParameter="{Binding}" Visibility="{Binding InB, Converter={StaticResource Hidden}}">
+                    <TextBlock Text="B"/>
+                  </Button>
+                  <Control Style="{StaticResource RunTag}" Template="{StaticResource RunTagB}" HorizontalAlignment="Center"
+                           Visibility="{Binding InB, Converter={StaticResource Visible}}"/>
+                </Grid>
+              </StackPanel>
+              </Grid>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- With no files, what the card says in their place. -->
+      <TextBlock Text="{Binding Empty, ElementName=Root}" TextWrapping="Wrap" Margin="10,7,10,9">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Label}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding Empty, ElementName=Root}" Value="">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+    </StackPanel>
+  </Border>
+</UserControl>

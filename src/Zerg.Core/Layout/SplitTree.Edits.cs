@@ -36,6 +36,27 @@ public static partial class SplitTree
         _ => null,
     };
 
+    /// <summary>The panes stacked over and under a pane in its column, in
+    /// reading order, itself left out: every pane of the highest split above
+    /// it that it reaches through splits one over the other alone. Empty
+    /// for a pane the tree has not got, or one beside others only.</summary>
+    public static IReadOnlyList<string> Stacked(SplitNode tree, string key)
+    {
+        if (PathTo(tree, key) is not { } path) return [];
+        string column = path;
+        while (column.Length > 0 && At(tree, column[..^1]) is { Way: SplitWay.Rows }) column = column[..^1];
+        var node = column.Length == 0 ? tree : column.Length == path.Length ? null : NodeAt(tree, column);
+        return node is null ? [] : [.. Keys(node).Where(k => k != key)];
+
+        static SplitNode? NodeAt(SplitNode tree, string path)
+        {
+            var node = tree;
+            foreach (char step in path)
+                node = node is PaneSplit split ? step == '0' ? split.First : split.Second : null!;
+            return node;
+        }
+    }
+
     /// <summary>Every node replaced by what <paramref name="change"/> makes
     /// of it, from the leaves up; a node it returns null for is taken out,
     /// and the split it was a half of becomes its other half.</summary>
@@ -128,6 +149,43 @@ public static partial class SplitTree
     /// <summary>The tree with one pane folded to its heading, or opened again.</summary>
     public static SplitNode Fold(SplitNode tree, string key, bool folded) =>
         Rebuild(tree, node => node is PaneLeaf leaf && leaf.Key == key && leaf.Folded != folded ? leaf with { Folded = folded } : node)!;
+
+    /// <summary>
+    /// The tree with a folded pane opened again, and no taller than it
+    /// needs. The share of the split a folded pane is a half of says
+    /// nothing while it is folded (its other half has had all the room),
+    /// so opened as it is, a pane of seven short rows could take three
+    /// quarters of the page and squeeze the pane beside it to one row.
+    /// Where the pane is a half of a split over and under, and the share
+    /// would give it more than <paramref name="wanted"/> (its heading and
+    /// everything it holds, at its width), the share is set to give it
+    /// that, and its neighbour has the rest. Given less, it keeps the share
+    /// it has: a pane is never opened shorter than it was left.
+    /// <paramref name="dividers"/> are the rules as they stand, which say
+    /// how tall the split's room is.
+    /// </summary>
+    public static SplitNode Open(SplitNode tree, string key, IReadOnlyList<Divider> dividers, double wanted)
+    {
+        var opened = Fold(tree, key, false);
+        if (PathTo(tree, key, "") is not { Length: > 0 } leafPath) return opened;
+        string path = leafPath[..^1];
+        bool second = leafPath[^1] == '1';
+        if (At(opened, path) is not { Way: SplitWay.Rows } split) return opened;
+        if (dividers.FirstOrDefault(d => d.Path == path) is not { } divider) return opened;
+        double room = divider.Room.Height - divider.Line.Height;
+        if (room <= 0 || double.IsNaN(wanted) || wanted <= 0) return opened;
+        double has = (second ? 1 - split.Ratio : split.Ratio) * room;
+        if (has <= wanted) return opened;
+        return SetRatio(opened, path, second ? 1 - wanted / room : wanted / room);
+    }
+
+    /// <summary>The path to a pane: a '0' or '1' for each split on the way down; null if it is not there.</summary>
+    static string? PathTo(SplitNode node, string key, string path) => node switch
+    {
+        PaneLeaf leaf => leaf.Key == key ? path : null,
+        PaneSplit split => PathTo(split.First, key, path + "0") ?? PathTo(split.Second, key, path + "1"),
+        _ => null,
+    };
 
     // -------------------------------------------------------------- a move
 
@@ -270,7 +328,10 @@ public static partial class SplitTree
     /// Nothing left, or no tree at all, or one too deep to be anything but
     /// damage, is the installed tree. Never throws.
     /// </summary>
-    public static SplitNode Repair(SplitNode? tree, SplitNode installed)
+    /// <param name="former">Keys a pane had before, and the key it has now
+    /// (<see cref="PaneLayouts.Former"/>): a pane saved under one is read as
+    /// the pane it is now. Several made one stand where the first is met.</param>
+    public static SplitNode Repair(SplitNode? tree, SplitNode installed, IReadOnlyDictionary<string, string>? former = null)
     {
         var known = new HashSet<string>(Keys(installed), StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -303,6 +364,8 @@ public static partial class SplitTree
             switch (node)
             {
                 case PaneLeaf leaf:
+                    if (leaf.Key is not null && former is not null && former.TryGetValue(leaf.Key, out var now))
+                        leaf = leaf with { Key = now };
                     return leaf.Key is not null && known.Contains(leaf.Key) && seen.Add(leaf.Key) ? leaf : null;
                 case PaneSplit split:
                     var first = split.First is null ? null : Clean(split.First, depth + 1);

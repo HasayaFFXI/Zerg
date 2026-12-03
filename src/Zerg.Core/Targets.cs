@@ -10,7 +10,7 @@ public sealed record TargetTotal(string Name, double Total);
 ///
 /// <para><b>A target is its name.</b> The event file says what a row hit by
 /// name and nothing else, so three Goblin Pathfinders are one target here,
-/// as they are one line of Compare's By target table.</para>
+/// as they are one line of the By target table.</para>
 ///
 /// <para>The filter itself is one line of <see cref="Counting.Counted"/>.
 /// This is what stands round it: the list to pick from, and how what was
@@ -46,9 +46,10 @@ public static class Targets
     public static List<string> Pickable(IEnumerable<string> names) => Sorted(names.Where(n => n.Length > 0));
 
     /// <summary>
-    /// Names in the order they are picked from: alphabetical, whatever their
-    /// case. Not by damage: a list in that order moves under the pointer
-    /// while a session counts, and a name is found by its letter.
+    /// Names in alphabetical order, whatever their case: how several picked
+    /// are named together ("Genbu, Kirin"). A menu ranks them by what they
+    /// took (<see cref="Menu"/>), and uses this order only for two that
+    /// came to the same or came to nothing.
     /// </summary>
     public static List<string> Sorted(IEnumerable<string> names) => SortedBy(names, n => n);
 
@@ -59,8 +60,37 @@ public static class Targets
             .OrderBy(called, StringComparer.OrdinalIgnoreCase).ThenBy(called, StringComparer.Ordinal).ToList();
 
     /// <summary>
+    /// The lines of a pick menu, in the order it lists them: largest first
+    /// by <paramref name="amounts"/>, two that came to the same by what they
+    /// are called; after them, those with no amount (picked, and nothing
+    /// was dealt to them), alphabetically. Empty keys are left out.
+    /// </summary>
+    /// <param name="held">The lines as the open menu lists them, or null
+    /// while it is shut. An open menu keeps its order, so that no line moves
+    /// under the pointer while a session counts: those of its lines still
+    /// listed stay where they are, and any new one comes after them, in the
+    /// order above. The menu is ranked again the next time it opens.</param>
+    public static List<string> Menu(IEnumerable<string> keys, IReadOnlyDictionary<string, double> amounts,
+                                    Func<string, string>? called = null, IReadOnlyList<string>? held = null)
+    {
+        called ??= n => n;
+        var all = keys.Where(k => k.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        double? Of(string k) => amounts.TryGetValue(k, out var v) && !double.IsNaN(v) ? v : null;
+        var ranked = all.Where(k => Of(k) != null)
+            .OrderByDescending(k => Of(k))
+            .ThenBy(called, StringComparer.OrdinalIgnoreCase).ThenBy(called, StringComparer.Ordinal)
+            .Concat(SortedBy(all.Where(k => Of(k) == null), called))
+            .ToList();
+        if (held is null) return ranked;
+        var listed = new HashSet<string>(ranked, StringComparer.Ordinal);
+        var kept = held.Where(listed.Contains).Distinct(StringComparer.Ordinal).ToList();
+        var seen = new HashSet<string>(kept, StringComparer.Ordinal);
+        return [.. kept, .. ranked.Where(k => !seen.Contains(k))];
+    }
+
+    /// <summary>
     /// The same lines in the order a table of one parse lists them: largest
-    /// first, as the Compare section's By target table is (damage types
+    /// first (damage types
     /// have an order of their own: <see cref="DamageTypes.Listed"/>); two
     /// that came to the same, by what they are called. After them,
     /// whatever is picked that nothing was dealt to, with no total (not a
@@ -126,11 +156,21 @@ public static class Targets
 
     /// <summary>The label over a total: <paramref name="all"/> with nothing
     /// picked ("Total damage"), "Damage to Kirin" with one, "Damage to 3
-    /// targets" with more. A long name is cut (<see cref="Short"/>).</summary>
-    public static string Heading(IReadOnlyCollection<string> picked, string all = "Total damage") =>
+    /// targets" with more. A long name is cut (<see cref="Short"/>), and
+    /// <paramref name="tag"/> follows it uncut: "Damage to Tiger (10)".</summary>
+    public static string Heading(IReadOnlyCollection<string> picked, string all = "Total damage",
+                                 Func<string, string>? tag = null) =>
         picked.Count == 0 ? all
-        : picked.Count == 1 ? "Damage to " + Short(picked.First())
+        : picked.Count == 1 ? "Damage to " + Called(picked.First(), tag)
         : "Damage to " + Format.Int(picked.Count) + " targets";
+
+    /// <summary>One target in a label: its name cut short, then its tag, the
+    /// two together no longer than a name alone.</summary>
+    public static string Called(string name, Func<string, string>? tag)
+    {
+        var t = tag?.Invoke(name) ?? "";
+        return Short(name, Math.Max(LabelLength - t.Length, 8)) + t;
+    }
 
     /// <summary>Everything picked, by name, for a tooltip: "Genbu, Kirin".</summary>
     public static string Names(IReadOnlyCollection<string> picked) => string.Join(", ", Sorted(picked));

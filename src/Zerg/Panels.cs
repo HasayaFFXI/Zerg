@@ -58,19 +58,30 @@ public sealed partial class PanelInfo(PanelSet set, string key, string title) : 
 /// </summary>
 public sealed partial class PanelSet : ObservableObject
 {
-    // No drill-down among them: that goes with its table, as a card under
-    // it in the main window and under the action's row in the table's panel.
     public const string Line = "line", Bars = "bars", Actions = "actions";
-    /// <summary>The Damage section's two side tables, By damage type and By
-    /// target: each floats as the table it is.</summary>
-    public const string Types = "types", Targets = "targets";
+    /// <summary>The drill-downs, each in a panel of its own. While one is in
+    /// the main window and its table floats, the table's panel shows it
+    /// under the picked row instead.</summary>
+    public const string Drill = "drill", HealDrill = "hdrill";
+    /// <summary>The Damage section's Filters pane, By target and By damage
+    /// type: floats as the pane it is, tabs and all.</summary>
+    public const string Filters = "filters";
+    /// <summary>The Damage section's Battle Log: floats as the list it is.</summary>
+    public const string Fights = "fights";
     /// <summary>The Healing section's three, each the twin of one of the first three.</summary>
     public const string HealLine = "hline", HealBars = "hbars", HealActions = "hactions";
     /// <summary>The Healing section's Support table: casts by character and action.</summary>
     public const string HealSupport = "hsupport";
+    /// <summary>Compare's live run: each character's rate so far against
+    /// the other run's final one. Out while a side is live, and only then;
+    /// never reopened at start.</summary>
+    public const string CompareLive = "clive";
 
     /// <summary>Whether a panel holds one of the Healing section's cards.</summary>
-    public static bool IsHealing(string key) => key is HealLine or HealBars or HealActions or HealSupport;
+    public static bool IsHealing(string key) => key is HealLine or HealBars or HealActions or HealSupport or HealDrill;
+
+    /// <summary>Whether a panel holds a drill-down.</summary>
+    public static bool IsDrill(string key) => key is Drill or HealDrill;
 
     readonly Settings settings;
     readonly PanelOpacities opacities;
@@ -87,7 +98,15 @@ public sealed partial class PanelSet : ObservableObject
 
     /// <summary>What a panel is drawn at until its own slider is moved: the
     /// Settings page's slider, which can be reached with no panel open.</summary>
-    [ObservableProperty] private int defaultOpacity;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResetOpacityCommand))]
+    private int defaultOpacity;
+
+    /// <summary>The default opacity back to the installed one (the
+    /// Settings page's Reset); not there while it is.</summary>
+    [RelayCommand(CanExecute = nameof(OpacitySet))]
+    void ResetOpacity() => DefaultOpacity = Core.PanelOpacities.Initial;
+    bool OpacitySet() => DefaultOpacity != Core.PanelOpacities.Initial;
 
     public PanelSet(Settings settings)
     {
@@ -95,15 +114,18 @@ public sealed partial class PanelSet : ObservableObject
         opacities = new PanelOpacities(settings.PanelOpacity, settings.PanelOpacities);
         defaultOpacity = opacities.Default;
 
-        Add(Line, "Cumulative damage");
-        Add(Bars, "Damage by character");
+        Add(Line, "Timeline");
+        Add(Bars, "Overview");
         Add(Actions, "Actions");
-        Add(Types, "By damage type");
-        Add(Targets, "By target");
-        Add(HealLine, "Cumulative healing");
+        Add(Filters, "Filters");
+        Add(Fights, "Battle Log");
+        Add(Drill, "Drill-down");
+        Add(HealLine, "Healing timeline");
         Add(HealBars, "Healing by character");
         Add(HealActions, "Heals");
         Add(HealSupport, "Support");
+        Add(HealDrill, "Heal drill-down");
+        Add(CompareLive, "Live compare");
 
         // A slider reports every step of a drag; the file is written once it settles.
         saver = new Debouncer(Save);
@@ -189,7 +211,7 @@ public sealed partial class PanelSet : ObservableObject
     {
         keeping = true;
         foreach (var key in settings.OpenPanels)
-            if (panels.TryGetValue(key, out var panel)) Open(panel);
+            if (key != CompareLive && panels.TryGetValue(key, out var panel)) Open(panel);
         keeping = false;
         if (open.Count > 0) Log.Write("panels reopened: " + string.Join(", ", open.Keys));
     }

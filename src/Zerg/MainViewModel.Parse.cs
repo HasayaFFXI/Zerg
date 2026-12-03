@@ -27,8 +27,8 @@ public sealed partial class MainViewModel
     /// coming back finds them still open.</summary>
     public ObservableCollection<ViewedParse> Parses { get; } = [];
 
-    /// <summary>The parse whose tab was picked last, or null with none open:
-    /// the one on screen while the View section is.</summary>
+    /// <summary>The parse whose tab was picked last: the one on screen while
+    /// the View section is. Null with none open, and on the View page.</summary>
     ViewedParse? viewed;
     DispatcherTimer? noteTimer;
 
@@ -48,7 +48,8 @@ public sealed partial class MainViewModel
 
     /// <summary>A parse is open in the View section, whichever section is on screen.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(ShowsParse), nameof(FillsPage), nameof(HideNamesTip))]
+    [NotifyPropertyChangedFor(nameof(IsDamage), nameof(IsHealing), nameof(ShowsParse), nameof(FillsPage), nameof(HideNamesTip), nameof(ShowsSkillchains),
+                              nameof(ShowsViewed))]
     private bool hasParse;
 
     /// <summary>The parse whose tab is picked: what the View section's band
@@ -73,6 +74,7 @@ public sealed partial class MainViewModel
             settings.Save();
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsDamage));
+            OnPropertyChanged(nameof(ShowsSkillchains));
             OnPropertyChanged(nameof(IsHealing));
             // The characters listed follow the side on screen, as they
             // follow the section.
@@ -95,18 +97,149 @@ public sealed partial class MainViewModel
     Task OpenParse() => Read(() => Picker?.Invoke());
 
     /// <summary>
-    /// Import, on the command bar: the way into the View section. It opens a
-    /// parse in a tab of its own and shows it. A parse already open is gone
-    /// back to by its tab.
+    /// The View page is on screen: the View tab's own, where a parse is
+    /// opened, dropped or replayed. No parse is picked there, so the session
+    /// is what floating panels show. The View tab is bound to it both ways,
+    /// as a parse's tab is to <see cref="ViewedParse.IsPicked"/>: checked, it
+    /// asks for the page; unchecked, it changes nothing.
     /// </summary>
-    [RelayCommand]
-    async Task Import()
+    public bool ViewPage
     {
-        if (await Read(() => Picker?.Invoke())) Section = ViewSection;
+        get => IsView && viewed == null;
+        set
+        {
+            if (value) ShowViewPage();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>To the View page, from another section or from a parse's tab.
+    /// The parses stay open in their tabs.</summary>
+    void ShowViewPage()
+    {
+        if (viewed != null)
+        {
+            viewed = null;
+            Picked();
+            // Within the section, what is counted changes hands all the same.
+            if (IsView) Recount();
+        }
+        if (!IsView) Section = ViewSection;
     }
 
     /// <summary>A file dropped on the section's card.</summary>
     public void Take(string path) => _ = Read(() => ParseDialog.Read(path));
+
+    // ------------------------------------------------- the View page's list
+
+    /// <summary>The parses opened or exported lately that are still there,
+    /// newest first, as the View page lists them
+    /// (<see cref="Settings.RecentParses"/>). Read each time the page opens.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoParseFiles))]
+    private IReadOnlyList<RecentFile> parseFileList = [];
+
+    /// <summary>The list has been read once: before that, an empty list is
+    /// not yet one with nothing in it.</summary>
+    bool parsesListed;
+
+    /// <summary>The listing asked for last; one finished after a later one
+    /// was asked for is dropped.</summary>
+    int parseListing;
+
+    /// <summary>What the View page says in place of a list with nothing in
+    /// it; empty while there is a list.</summary>
+    public string NoParseFiles => parsesListed && ParseFileList.Count == 0
+        ? "No parses yet. Parses you open or export are listed here." : "";
+
+    /// <summary>
+    /// Lists the parses opened lately, off the UI thread: each one's head is
+    /// read for its facts, a few kilobytes of it. A file gone is passed over
+    /// and kept, as it may come back (a drive plugged in again). A file that
+    /// is only in the cloud (OneDrive's files on demand) is not read, which
+    /// would fetch the whole of it: its line has its name and size alone.
+    /// </summary>
+    async void ListParseFiles()
+    {
+        int mine = ++parseListing;
+        var paths = settings.RecentParses.ToList();
+        var open = Parses.Where(p => !p.IsReplay).ToList();
+        IReadOnlyList<RecentFile> list;
+        try
+        {
+            list = await Task.Run(() => RecentParseFiles(paths, open));
+        }
+        catch (Exception e)
+        {
+            list = [];
+            Log.Write($"could not list recent parses: {e.Message}");
+        }
+        if (mine != parseListing) return;
+        parsesListed = true;
+        ParseFileList = list;
+        OnPropertyChanged(nameof(NoParseFiles));
+    }
+
+    /// <summary>What a file in the cloud alone says of itself: reading it
+    /// would bring all of it down first.</summary>
+    const FileAttributes InCloud = FileAttributes.Offline | (FileAttributes)0x40000 /* RecallOnOpen */
+                                   | (FileAttributes)0x400000 /* RecallOnDataAccess */;
+
+    /// <summary>The first <paramref name="count"/> of <paramref name="paths"/>
+    /// still on disk, a line each (Compare's page lists them too). Reads
+    /// files: off the UI thread.</summary>
+    internal static IReadOnlyList<RecentFile> RecentParseFiles(IReadOnlyList<string> paths, IReadOnlyList<ViewedParse> open,
+                                                                int count = RecentFiles)
+    {
+        var list = new List<RecentFile>();
+        foreach (var path in paths)
+        {
+            if (list.Count == count) break;
+            FileInfo f;
+            try
+            {
+                f = new FileInfo(path);
+                if (!f.Exists) continue;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                           or NotSupportedException)
+            {
+                continue;
+            }
+            var head = (f.Attributes & InCloud) != 0 ? null : ParseFile.Head(f.FullName);
+            list.Add(RecentFile.OfParse(f.FullName, head, f.Length, open.Any(p => p.IsFile(f.FullName))));
+        }
+        return list;
+    }
+
+    /// <summary>A parse opened or exported: first in the list of recent
+    /// ones, the View page's and Compare's picker's.</summary>
+    internal void RememberParse(string path)
+    {
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return; }
+        settings.RecentParses = [full, .. settings.RecentParses
+            .Where(p => !string.Equals(p, full, StringComparison.OrdinalIgnoreCase)).Take(Settings.RecentParsesKept - 1)];
+        settings.Save();
+    }
+
+    /// <summary>Opens a parse from the View page's list, as Browse would.</summary>
+    [RelayCommand]
+    Task OpenRecent(RecentFile? line) => line == null ? Task.CompletedTask : Read(() => ParseDialog.Read(line.Path));
+
+    /// <summary>A line taken off the View page's list; the file is not
+    /// touched. The lines under it move up, and none comes in at the end
+    /// until the page is opened again.</summary>
+    [RelayCommand]
+    void ForgetRecent(RecentFile? line)
+    {
+        if (line == null) return;
+        settings.RecentParses = [.. settings.RecentParses.Where(p => !string.Equals(p, line.Path, StringComparison.OrdinalIgnoreCase))];
+        settings.Save();
+        Log.Write($"took {line.FileName} off the recent parses");
+        ParseFileList = [.. ParseFileList.Where(l => !ReferenceEquals(l, line))];
+    }
 
     /// <summary>A parse Windows handed Zerg: a .zerg file opened from
     /// Explorer, at a start or in the Zerg already running; several files
@@ -156,6 +289,7 @@ public sealed partial class MainViewModel
         if (Parses.FirstOrDefault(p => p.IsFile(file.Path)) is { } open)
         {
             if (clears) ViewError = "";
+            if (!open.IsReplay && open.Path is { } again) RememberParse(again);
             Pick(open);
             return true;
         }
@@ -170,6 +304,7 @@ public sealed partial class MainViewModel
             if (clears) ViewError = "";
             Parses.Add(tab);
             Log.Write($"viewing {file.Name} ({Parses.Count} open)");
+            if (file.Path is { } path) RememberParse(path);
             HasParse = true;
             Pick(tab);
         }
@@ -182,7 +317,7 @@ public sealed partial class MainViewModel
         catch (ParseImportException e)
         {
             ViewError = file.Name + ": " + e.Message;
-            Log.Write($"not opened {file.Name}: {e.Message}");
+            Log.Write($"not opened {file.Name}: {e.Reason}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -211,11 +346,16 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(Viewed));
         OnPropertyChanged(nameof(ViewMode));
         OnPropertyChanged(nameof(IsDamage));
+        OnPropertyChanged(nameof(ShowsSkillchains));
         OnPropertyChanged(nameof(IsHealing));
         OnPropertyChanged(nameof(ShowsParse));
         OnPropertyChanged(nameof(FillsPage));
         OnPropertyChanged(nameof(HideNamesTip));
+        OnPropertyChanged(nameof(ShowsViewed));
+        OnPropertyChanged(nameof(ViewPage));
         MarkTabs();
+        // Back on the View page: what was opened or exported meanwhile.
+        if (ViewPage) ListParseFiles();
     }
 
     /// <summary>Which tab is lit: the picked parse's, while View is on screen.</summary>
@@ -243,7 +383,7 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Closes a parse's tab: the mark on the tab, or the band's Close, which
     /// closes the one on screen. The tab after it is picked in its place, or
-    /// the one before; with none left the View section is empty. The
+    /// the one before; with none left, the View page is. The
     /// session was never touched.
     /// </summary>
     [RelayCommand]
@@ -260,6 +400,8 @@ public sealed partial class MainViewModel
         if (!ReferenceEquals(tab, viewed))
         {
             looking.Remove(tab.Tracker);
+            // Its line on the View page is no longer open in a tab.
+            if (ViewPage) ListParseFiles();
             return;
         }
 
@@ -304,10 +446,10 @@ public sealed partial class MainViewModel
         var s = Shown.Session;
         CanExport = Shown.CanExport;
         ExportTip = Shown.Replayed
-            ? CanExport ? "Save the range picked to a parse file another copy of Zerg can open with Import or in Compare"
+            ? CanExport ? "Save the range picked to a parse file another copy of Zerg can open from its View tab or in Compare"
               : viewed?.Range is { Reading: true } ? "Still reading the event file"
               : "Nothing to export — no party damage falls in the range picked"
-            : CanExport ? "Save this parse to a file another copy of Zerg can open with Import or in Compare"
+            : CanExport ? "Save this parse to a file another copy of Zerg can open from its View tab or in Compare"
             : s.StartedAt != null ? "Pause first — a parse is exported once its clock has stopped"
             : "Nothing to export yet — Start, then Pause, to export a pull";
     }
@@ -322,6 +464,30 @@ public sealed partial class MainViewModel
     {
         var shown = Shown;
         if (shown.Export() is not { } text || shown.Session.StartedAt is not double began) return;
+        Save(shown, text, began);
+    }
+
+    /// <summary>Export range, on either Timeline: the range picked saved as
+    /// a parse of its own, as a replay's range is. Made before the dialog
+    /// opens, as Export is.</summary>
+    [RelayCommand]
+    void ExportPicked() => ExportRange(TimelineRange);
+
+    void ExportRange(ClockRange? range)
+    {
+        var shown = Shown;
+        if (range == null) return;
+        if (shown.ExportRange(range, Skillchains) is not { } made)
+        {
+            Note("Nothing to export — no party damage falls in the range picked", bad: true);
+            return;
+        }
+        Save(shown, made.Text, made.StartedAt);
+    }
+
+    /// <summary>Asks where, and writes the text made for an export there.</summary>
+    void Save(Tracker shown, string text, double began)
+    {
         try
         {
             if (Saver?.Invoke(ParseFile.SuggestedName(shown.Reader.Roster.Owner, began)) is not { } path) return;
@@ -333,6 +499,7 @@ public sealed partial class MainViewModel
             }
             File.WriteAllText(path, text);
             Log.Write($"exported {path}");
+            RememberParse(path);
             Note("Exported " + Path.GetFileName(path));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

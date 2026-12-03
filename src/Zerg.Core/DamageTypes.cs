@@ -2,7 +2,7 @@ namespace Zerg.Core;
 
 /// <summary>
 /// Isolating damage types: counting only the damage of the types picked.
-/// A type is a line of Compare's By damage type table: melee, weaponskills,
+/// A type is a line of the By damage type table: melee, weaponskills,
 /// magic, and so on.
 ///
 /// <para><b>A row's type is its kind, but a pet's rows are one type.</b>
@@ -44,14 +44,14 @@ public static class DamageTypes
         return map;
     }
 
-    /// <summary>Types in the order they are picked from: alphabetical by
-    /// what they are called, as targets are by name.</summary>
+    /// <summary>Types alphabetical by what they are called, as targets
+    /// are by name (<see cref="Targets.Sorted"/>).</summary>
     public static List<string> Sorted(IEnumerable<string> types) => Targets.SortedBy(types, Label);
 
     /// <summary>
     /// The same lines in the order a table of one parse lists them: the
-    /// order of Compare's By damage type table (melee, weaponskills,
-    /// skillchains, magic, ...: <see cref="Compare.KindLabels"/>), then any
+    /// types' own order (melee, weaponskills, skillchains, magic, ...:
+    /// <see cref="Compare.KindLabels"/>), then any
     /// type that table does not know yet, by what it is called. Not by
     /// size, as targets are (<see cref="Targets.Ranked"/>): the types are
     /// the same few in every fight, and are found where they always are.
@@ -86,20 +86,30 @@ public static class DamageTypes
     /// nothing; of targets alone, what <see cref="Targets.Heading"/> says
     /// ("Damage to Kirin"); of a type, "Melee damage", and of several,
     /// "Damage of 3 types"; of both, the two together ("Melee damage to Kirin").
+    /// Characters isolated come after what it is: "Damage by Hasaya",
+    /// "Melee damage by 2 characters to Kirin".
     /// </summary>
-    public static string Heading(IReadOnlyCollection<string> types, IReadOnlyCollection<string> targets)
+    /// <param name="by">The characters isolated, as they are drawn.</param>
+    public static string Heading(IReadOnlyCollection<string> types, IReadOnlyCollection<string> targets,
+                                 Func<string, string>? tag = null, IReadOnlyCollection<string>? by = null)
     {
-        if (types.Count == 0) return Targets.Heading(targets);
-        var what = types.Count == 1 ? Label(types.First()) + " damage" : "Damage of " + Format.Int(types.Count) + " types";
-        return what + (targets.Count == 0 ? ""
-            : targets.Count == 1 ? " to " + Targets.Short(targets.First())
+        by ??= Array.Empty<string>();
+        if (types.Count == 0 && by.Count == 0) return Targets.Heading(targets, tag: tag);
+        var what = types.Count == 0 ? "Damage"
+            : types.Count == 1 ? Label(types.First()) + " damage" : "Damage of " + Format.Int(types.Count) + " types";
+        return what + (by.Count == 0 ? ""
+            : by.Count == 1 ? " by " + Targets.Short(by.First(), Targets.LabelLength)
+            : " by " + Format.Int(by.Count) + " characters") + (targets.Count == 0 ? ""
+            : targets.Count == 1 ? " to " + Targets.Called(targets.First(), tag)
             : " to " + Format.Int(targets.Count) + " targets");
     }
 
     /// <summary>The same in a sentence, with every name, for the pointer;
     /// null with nothing isolated.</summary>
-    public static string? Told(IReadOnlyCollection<string> types, IReadOnlyCollection<string> targets) =>
-        types.Count == 0 && targets.Count == 0 ? null
+    public static string? Told(IReadOnlyCollection<string> types, IReadOnlyCollection<string> targets,
+                               IReadOnlyCollection<string>? by = null) =>
+        types.Count == 0 && targets.Count == 0 && by is not { Count: > 0 } ? null
         : "Only " + (types.Count > 0 ? Names(types) + " damage" : "the damage") +
-          (targets.Count > 0 ? " dealt to " + Targets.Names(targets) : "");
+          (by is { Count: > 0 } ? " dealt by " + string.Join(", ", by) : "") +
+          (targets.Count > 0 ? (by is { Count: > 0 } ? " to " : " dealt to ") + Targets.Names(targets) : "");
 }

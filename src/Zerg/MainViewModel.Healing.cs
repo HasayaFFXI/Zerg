@@ -28,6 +28,13 @@ public sealed partial class MainViewModel
 
     [ObservableProperty] private string healTotalText = "0";
     [ObservableProperty] private string healTotalNote = "";
+    /// <summary>"Total healing", or with something isolated "Healing by
+    /// Sylviane to Hasaya"; every one of them by name for the pointer.</summary>
+    [ObservableProperty] private string healTotalLabel = Healing.Heading([]);
+    [ObservableProperty] private string? healTotalTip;
+    /// <summary>With anything isolated, what leads the note under the total:
+    /// how much of all the healing this is.</summary>
+    string healTotalShare = "";
     [ObservableProperty] private string hpsText = "0.0";
     [ObservableProperty] private string hpsNote = None;
     [ObservableProperty] private string topHealerName = None;
@@ -45,14 +52,18 @@ public sealed partial class MainViewModel
     [ObservableProperty] private IReadOnlyList<double> hpsMark = [];
     [ObservableProperty] private IReadOnlyList<ShareSlice> topHealerMark = [];
 
-    void DrawHealing(Snapshot c)
+    /// <param name="seen">Whether the section's tables can be seen
+    /// (<see cref="HealingSeen"/>): drawn only then.</param>
+    void DrawHealing(Snapshot c, bool seen)
     {
         HealEmptyText = SessionText.Empty(Shown.Session, Viewing, what: "healing");
         // The heals as rows a chart can add up: the cumulative lines and the
         // band's marks are both drawn from these.
         var own = Healing.AsEvents(c.Heals);
         DrawHealTiles(c, own);
-        DrawHealLine(c, own);
+        // The Timeline is the whole session's, whatever range is picked.
+        DrawHealLine(c, TimelineRange != null ? c.HealTimeline : c.Heals);
+        if (!seen) return;
         DrawHealBars(c);
         DrawHeals(c);
         DrawHealDrill(c);
@@ -63,11 +74,19 @@ public sealed partial class MainViewModel
     {
         var h = c.Healing;
         HealTotalText = Format.Int(h.Total);
+        var by = c.IsolatedHealers.Select(NameOf).ToList();
+        var to = c.IsolatedHealTargets.Select(NameOf).ToList();
+        HealTotalLabel = Healing.Heading(by, to, c.IsolatedSpells);
+        HealTotalTip = Healing.Told(by, to, c.IsolatedSpells);
+        double whole = c.HealWhole;
+        healTotalShare = (by.Count > 0 || to.Count > 0 || c.IsolatedSpells.Count > 0) && whole > 0
+            ? Format.Num(h.Total / whole * 100, 1) + "% of " + Format.Int(whole) + Dot
+            : "";
         // Whoever healed anything, their pet's heals included.
         int n = h.Actors.Count(a => a.Total > 0);
-        HpsNote = n > 0 ? n + " healer" + (n == 1 ? "" : "s") : None;
+        HpsNote = n > 0 ? n + " healed" : None;
 
-        var pulse = Shown.Session.StartedAt != null ? BandMarks.Pulse(own, c.Elapsed) : null;
+        var pulse = Shown.Session.StartedAt != null ? BandMarks.Pulse(own, c.HealElapsed, c.HealRange?.From ?? 0) : null;
         HasHealMarks = pulse != null;
         HealTotalMark = Kept(HealTotalMark, pulse?.Bars);
         if (pulse != null) HealTotalMarkCaption = BandMarks.Caption(pulse.Bucket);
@@ -95,82 +114,99 @@ public sealed partial class MainViewModel
     /// <summary>What an empty healing chart says.</summary>
     [ObservableProperty] private string healEmptyText = "";
 
-    void DrawHealLine(Snapshot c, IReadOnlyList<CombatEvent> rows)
+    void DrawHealLine(Snapshot c, IReadOnlyList<HealEvent> heals)
     {
+        // Only a Timeline that can be seen, as the damage's (DrawLine).
+        bool docked = IsHealing, floating = Panels[PanelSet.HealLine].IsOut;
+        if (!docked && !floating) return;
+        if (RangeMoving && (HealLine != null || PanelHealLine != null)) return;
         // A line for everyone who healed anything, or whose pet did. Every healer
         // keeps their own: a party has two or three, so there is no pack to
         // fold into an "others" line as the damage chart does.
-        var names = c.Healing.Actors.Where(a => a.Total > 0).Select(a => a.Name).ToList();
+        var healers = TimelineRange != null ? Healing.Totals(c.HealTimeline) : c.Healing;
+        var names = healers.Actors.Where(a => a.Total > 0).Select(a => a.Name).ToList();
 
-        double? now = Shown.Session.StartedAt != null ? c.Elapsed : null;
-        var cum = Counting.Cumulative(rows, names, 0, now);
-
-        // Largest total last, so the leading line is drawn on top.
-        var lines = cum.Series.Select(s => new Drawn(s.Name, new LineSeries(NameOf(s.Name), s.Values, ColorOf(s.Name))))
-                              .OrderBy(l => l.Series.Values.Length > 0 ? l.Series.Values[^1] : 0).ToList();
-        HealLine = new LineModel(cum.Times, lines.Select(l => l.Series).ToList(), cum.Live == true,
-                                 Running: cum.Live == true && Shown.Session.Running);
-        PanelHealLine = AppTheme.IsDark ? HealLine : HealLine with
+        double? now = Shown.Session.StartedAt != null ? c.Clock : null;
+        if (names.Count == 0 || TimeGrid.Of(heals.Select(h => h.T), 0, now, zoom: TimelineRange) is not { } grid)
         {
-            Series = lines.Select(l => l.Series with { Color = PanelColorOf(l.Real!) }).ToList(),
-        };
+            HealLine = PanelHealLine = null;
+            return;
+        }
+        // The same deaths and kills as the damage chart's: a healer sees
+        // where the fights were and who went down.
+        DrawHealPlot(c, heals, grid, names, docked, floating);
     }
 
-    // -------------------------------------------------- healing by character
+    // ------------------------------------------------------ healing overview
+
+    // The Healing section's Overview, as the Damage section's is: a tab of
+    // casters with the targets each healed under them, and a tab of targets
+    // (the people healed) with their casters under them. A heading is
+    // pressed to fold, a box ticked to isolate; the boxes set the caster and
+    // target filters together (OverviewTicks), as the damage's set the
+    // character and target filters.
 
     public ObservableCollection<HealerRow> Healers { get; } = [];
     [ObservableProperty] private bool hasHealers;
+    /// <summary>The By target tab: each target's heading, and while it is
+    /// open the casters under it.</summary>
+    public ObservableCollection<HealerRow> HealTargetRows { get; } = [];
+    [ObservableProperty] private bool hasHealTargetRows;
     /// <summary>The line that closes the table: the party as a whole.</summary>
     public HealPartyRow HealParty { get; } = new();
 
     /// <summary>The card as it floats: one short row per character.</summary>
     public ObservableCollection<HealStripRow> HealStrip { get; } = [];
 
+    /// <summary>Something the boxes set is isolated: a caster or a target.</summary>
+    [ObservableProperty] private bool healOverviewOn;
+    /// <summary>What the pane says after its title: what is isolated, or
+    /// what the tab is and how it is used.</summary>
+    [ObservableProperty] private string healOverviewNote = "";
+
+    /// <summary>The casters, and the targets, whose rows show under their
+    /// heading, by real name. Every heading starts folded; not saved.</summary>
+    readonly HashSet<string> openCasters = new(StringComparer.Ordinal), openHealTargets = new(StringComparer.Ordinal);
+
     void DrawHealBars(Snapshot c)
     {
-        // Everyone who healed anything, a pet's heals counting as theirs.
-        // Largest first, or as the headings order it; the strip the same.
-        var actors = HealersSort.Order(c.Healing.Actors.Where(a => a.Total > 0), HealerKey);
+        // Every caster, whoever is isolated: as in the Damage section, one
+        // isolated or not is listed with their own figures, and one
+        // isolated stays though they healed nothing. Largest first, or as
+        // the headings order it; the strip the same.
+        var picked = HealerFilter.Picked;
+        var listed = c.Healers.Where(a => a.Total > 0 || picked.Contains(a.Name)).ToList();
+        foreach (var n in picked)
+            if (!listed.Any(a => a.Name == n)) listed.Add(new HealerTotals { Name = n });
+        var actors = HealersSort.Order(listed, HealerKey);
 
-        // The row is the bar, to the leading healer's healing.
+        // The row is the bar, to the leading caster's healing.
         double top = RowMarks.Largest(actors.Select(a => a.Total));
 
-        string Tip(HealerTotals a) => RowTip(a.Name, a.Avg is double avg ? Format.Int(avg) + " avg per cast" : null);
-
         HasHealers = actors.Count > 0;
-        Rows.Sync(Healers, actors, a => a.Name, a => new HealerRow(a.Name), (row, a) =>
-        {
-            row.Total = a.Total;
-            row.Shade = ShadeOf(a.Name);
-            row.Fraction = RowMarks.Fraction(a.Total, top);
-            row.IsOwner = a.Name == Roster.Owner;
-            row.Tip = Tip(a);
-            row.Name = NameOf(a.Name);
-            row.Swatch = SwatchOf(a.Name);
-            row.Job = Roster.JobLabel(a.Name) is { Length: > 0 } job ? job : None;
-            row.JobTip = Roster.JobTitle(a.Name);
-            row.ShowJob = !HideNames;
-            row.Healing = Format.Int(a.Total);
-            row.Share = Percent(a.Share);
-            row.Casts = Format.Int(a.Casts);
-            row.Avg = Whole(a.Avg);
-            // A dash, not a zero: most characters have no pet to have healed.
-            row.PetHealing = a.PetTotal != 0 ? Format.Int(a.PetTotal) : None;
-        });
+        DescribeHealOverview();
+        DrawCasterRows(c, actors, top);
+        if (HealOverviewByTarget) DrawHealTargetRows(c);
 
         // The Party line: the party's own figures, which the count already
-        // has (HealTotals). The number under Job is how many rows stand
-        // above it; its HPS is written by the draw beat with every row's.
+        // has (HealTotals), of the casters and targets who count, and its
+        // Healing % theirs out of everyone's. The number under Job is how
+        // many casters above it count; its HPS is written by the draw beat.
         var h = c.Healing;
-        HealParty.Count = Format.Int(actors.Count);
+        HealParty.Count = Format.Int(actors.Count(a => !HealerFilter.Marks(a.Name, "").Dimmed));
         HealParty.Healing = Format.Int(h.Total);
-        HealParty.Share = h.Total > 0 ? Percent(1) : None;
+        HealParty.Share = c.HealWhole > 0 ? Percent(h.Total / c.HealWhole) : None;
         HealParty.Casts = Format.Int(h.Casts);
         HealParty.Avg = Whole(h.Avg);
+        HealParty.Mp = MpText(h.Mp);
+        HealParty.PerMp = PerMpText(h.PerMp);
+        (HealParty.Overcure, HealParty.OvercurePct) = OvercureText(h.Overcure, h.OvercurePct);
         HealParty.PetHealing = h.PetTotal != 0 ? Format.Int(h.PetTotal) : None;
 
-        // Floating, the strip: Healing, its share, and casts. Nothing in it
-        // moves with the clock, as nothing in the damage strip does.
+        // Floating, the strip: whichever of the table's columns the panel
+        // shows (Tables.HealStrip). HPS is written by the draw beat once a
+        // second, as the damage strip's DPS is.
+        string Tip(HealerTotals a) => RowTip(a.Name, a.Avg is double avg ? Format.Int(avg) + " avg per cast" : null);
         Rows.Sync(HealStrip, actors, a => a.Name, a => new HealStripRow(a.Name), (row, a) =>
         {
             row.Name = NameOf(a.Name);
@@ -178,13 +214,286 @@ public sealed partial class MainViewModel
             row.Fill = PanelShadeOf(a.Name);
             row.Edge = Solid(PanelColorOf(a.Name));
             row.Fraction = RowMarks.Fraction(a.Total, top);
+            row.Total = a.Total;
             row.Healing = Format.Int(a.Total);
             row.Share = Percent(a.Share);
+            row.Hps = HpsOf(c, a.Total);
             row.Casts = Format.Int(a.Casts);
+            row.Avg = Whole(a.Avg);
+            row.Mp = MpText(a.Mp);
+            row.PerMp = PerMpText(a.PerMp);
+            (row.Overcure, row.OvercurePct) = OvercureText(a.Overcure, a.OvercurePct);
+            row.PetHealing = a.PetTotal != 0 ? Format.Int(a.PetTotal) : None;
             row.IsOwner = a.Name == Roster.Owner;
+            row.Dimmed = HealerFilter.Marks(a.Name, "").Dimmed;
             row.Tip = Tip(a);
         });
     }
+
+    /// <summary>Healing over the Healing section's clock, as a row prints
+    /// it. A rate whatever is isolated: the casters were healing all through.</summary>
+    static string HpsOf(Snapshot c, double total) =>
+        Format.Num(Counting.PerSecond(total, c.HealElapsed / 1000) ?? double.NaN, 1);
+
+    /// <summary>The targets a caster healed, as the rows under their heading
+    /// list them, of the spells isolated: every target, isolated or not; one
+    /// isolated that they reached and healed nothing stays, to be let go.</summary>
+    List<HealPart> TargetsOfCaster(Snapshot c, string who)
+    {
+        var targets = HealTargetFilter.Picked;
+        return c.HealGroups.Actors.FirstOrDefault(a => a.Name == who) is { } a
+            ? a.Targets.Where(t => t.Name.Length > 0 && (t.Total > 0 || targets.Contains(t.Name))).ToList()
+            : [];
+    }
+
+    /// <summary>The casters who healed a target, as the rows under its
+    /// heading list them; one isolated who reached it and healed nothing stays.</summary>
+    List<HealPart> CastersAt(Snapshot c, string target)
+    {
+        var casters = HealerFilter.Picked;
+        return c.HealGroups.Targets.FirstOrDefault(p => p.Name == target) is { } p
+            ? p.Parts.Where(a => a.Total > 0 || casters.Contains(a.Name)).ToList()
+            : [];
+    }
+
+    /// <summary>
+    /// The By caster tab: each caster's heading, pressed to show or put
+    /// away their targets, and under it while it is open each target they
+    /// healed. A target's row is the caster's healing on them; its Healing %
+    /// is its share of the caster's, so the rows under a heading add to
+    /// 100%. A person healed is a character: their row is shaded in their
+    /// own colour, out of the caster's largest target's.
+    /// </summary>
+    void DrawCasterRows(Snapshot c, List<HealerTotals> actors, double top)
+    {
+        var lines = new List<(string Key, HealerTotals Caster, HealPart? At, double Top, double Whole)>();
+        foreach (var a in actors)
+        {
+            lines.Add((a.Name, a, null, top, 0));
+            if (!openCasters.Contains(a.Name)) continue;
+            var under = TargetsOfCaster(c, a.Name);
+            double most = RowMarks.Largest(under.Select(t => t.Total));
+            double whole = under.Sum(t => t.Total);
+            foreach (var t in HealersSort.Order(under, column => HealPartKey(column, people: true)))
+                lines.Add((a.Name + PickFilter.Rest + t.Name, a, t, most, whole));
+        }
+
+        var casters = HealerFilter.Picked;
+        var targets = HealTargetFilter.Picked;
+        Rows.Sync(Healers, lines, l => l.Key,
+            l => l.At is { } at
+                ? new HealerRow(l.Key, _ => HealBoxes.PressWhoAt(l.Caster.Name, at.Name), _ => HealBoxes.PressWhoAt(l.Caster.Name, at.Name))
+                  { Nested = true, IsTarget = true }
+                : new HealerRow(l.Key, FoldCaster, HealBoxes.PressWho),
+            (row, l) =>
+            {
+                var a = l.Caster;
+                row.ShowJob = !HideNames;
+                if (l.At is { } t)
+                {
+                    row.Shade = ShadeOf(t.Name);
+                    row.Swatch = SwatchOf(t.Name);
+                    bool counts = OverviewTicks.Counts(casters, targets, a.Name, t.Name);
+                    row.Total = t.Total;
+                    row.Fraction = RowMarks.Fraction(t.Total, l.Top);
+                    row.Show(counts);
+                    row.Dimmed = HealOverviewOn && !counts;
+                    row.Name = NameOf(t.Name);
+                    row.TickName = (counts ? "Let go of " : "Isolate ") + NameOf(a.Name) + " at " + NameOf(t.Name);
+                    row.Tip = NameOf(a.Name) + " at " + NameOf(t.Name) + "\n" + Format.Int(t.Avg) + " avg per cast";
+                    row.Job = "";
+                    row.JobTip = "";
+                    WritePart(row, c, t, l.Whole > 0 ? Percent(t.Total / l.Whole) : None);
+                    return;
+                }
+                var tick = HealBoxes.Who(c, a.Name);
+                row.Shade = ShadeOf(a.Name);
+                row.Total = a.Total;
+                row.Fraction = RowMarks.Fraction(a.Total, l.Top);
+                row.Open = openCasters.Contains(a.Name);
+                row.Show(TickOf(tick));
+                row.Dimmed = HealOverviewOn && tick == TickState.None;
+                row.IsOwner = a.Name == Roster.Owner;
+                row.TickName = (tick == TickState.All ? "Let go of " : "Isolate ") + NameOf(a.Name);
+                row.Tip = RowTip(a.Name, a.Avg is double avg ? Format.Int(avg) + " avg per cast" : null) + "\n" +
+                          (row.Open ? "Select to put away their targets" : "Select to show their targets");
+                row.Name = NameOf(a.Name);
+                row.Swatch = SwatchOf(a.Name);
+                row.Job = JobCell(a.Name);
+                row.JobTip = JobTip(a.Name);
+                row.Healing = Format.Int(a.Total);
+                row.Share = Percent(a.Share);
+                row.Hps = HpsOf(c, a.Total);
+                row.Casts = Format.Int(a.Casts);
+                row.Avg = Whole(a.Avg);
+                row.Mp = MpText(a.Mp);
+                row.PerMp = PerMpText(a.PerMp);
+                (row.Overcure, row.OvercurePct) = OvercureText(a.Overcure, a.OvercurePct);
+                // A dash, not a zero: most characters have no pet to have healed.
+                row.PetHealing = a.PetTotal != 0 ? Format.Int(a.PetTotal) : None;
+            });
+        HasHealers = lines.Count > 0;
+    }
+
+    /// <summary>A row's figures from a part of the healing: one caster's on
+    /// one target. No pet column: the pet's part of it is not said apart here.</summary>
+    static void WritePart(HealerRow row, Snapshot c, HealPart p, string share)
+    {
+        row.Healing = Format.Int(p.Total);
+        row.Share = share;
+        row.Hps = HpsOf(c, p.Total);
+        row.Casts = Format.Int(p.Casts);
+        row.Avg = p.Casts > 0 ? Format.Int(p.Avg) : None;
+        row.Mp = MpText(p.Mp);
+        row.PerMp = PerMpText(p.PerMp);
+        (row.Overcure, row.OvercurePct) = OvercureText(p.Overcure, p.OvercurePct);
+        row.PetHealing = None;
+    }
+
+    void FoldCaster(string key)
+    {
+        if (!openCasters.Remove(key)) openCasters.Add(key);
+        // Nothing is counted again: the last count, with more or fewer of its lines.
+        if (snapshot is { } c) DrawHealBars(c);
+    }
+
+    void FoldHealed(string name)
+    {
+        if (!openHealTargets.Remove(name)) openHealTargets.Add(name);
+        if (snapshot is { } c) DrawHealTargetRows(c);
+    }
+
+    /// <summary>
+    /// The By target tab: each target (a person healed) as a heading with
+    /// everything that reached them of the spells isolated, pressed to show
+    /// or put away the casters under it. A target's Healing % is its share
+    /// of what everyone healed, and its heading is shaded in their colour to
+    /// what reached them out of what reached the one healed most; a
+    /// caster's is their share of what this target got, shaded to their
+    /// healing out of its leader's.
+    /// </summary>
+    void DrawHealTargetRows(Snapshot c)
+    {
+        var targets = HealTargetFilter.Picked;
+        var casters = HealerFilter.Picked;
+        var groups = c.HealGroups.Targets.Where(p => p.Name.Length > 0 && (p.Total > 0 || targets.Contains(p.Name))).ToList();
+        foreach (var n in targets)
+            if (!groups.Any(p => p.Name == n)) groups.Add(new HealPart { Name = n });
+        groups = HealersSort.Order(groups, column => HealPartKey(column, people: true));
+        double topTarget = RowMarks.Largest(groups.Select(p => p.Total));
+
+        var lines = new List<(string Key, HealPart Target, HealPart? Caster, double Top)>();
+        foreach (var p in groups)
+        {
+            lines.Add(("t" + PickFilter.Rest + p.Name, p, null, topTarget));
+            if (!openHealTargets.Contains(p.Name)) continue;
+            var under = CastersAt(c, p.Name);
+            double top = RowMarks.Largest(under.Select(a => a.Total));
+            foreach (var a in HealersSort.Order(under, column => HealPartKey(column, people: true)))
+                lines.Add(("c" + PickFilter.Rest + p.Name + PickFilter.Rest + a.Name, p, a, top));
+        }
+
+        double all = c.HealGroups.Total;
+        HasHealTargetRows = lines.Count > 0;
+        Rows.Sync(HealTargetRows, lines, l => l.Key,
+            l => l.Caster is { } who
+                ? new HealerRow(l.Key, _ => HealBoxes.PressAtBy(l.Target.Name, who.Name), _ => HealBoxes.PressAtBy(l.Target.Name, who.Name))
+                  { Nested = true }
+                : new HealerRow(l.Key, _ => FoldHealed(l.Target.Name), _ => HealBoxes.PressAt(l.Target.Name)) { IsTarget = true },
+            (row, l) =>
+            {
+                var p = l.Target;
+                row.ShowJob = !HideNames;
+                if (l.Caster is not { } a)
+                {
+                    var tick = HealBoxes.At(c, p.Name);
+                    row.Total = p.Total;
+                    // On the raised surface, as a heading in the Heals table is.
+                    row.Shade = HeadingShadeOf(p.Name);
+                    row.Swatch = SwatchOf(p.Name);
+                    row.Fraction = RowMarks.Fraction(p.Total, l.Top);
+                    row.Name = NameOf(p.Name);
+                    row.Open = openHealTargets.Contains(p.Name);
+                    row.Show(TickOf(tick));
+                    row.Dimmed = HealOverviewOn && tick == TickState.None;
+                    row.TickName = (tick == TickState.All ? "Let go of " : "Isolate ") + NameOf(p.Name);
+                    row.Tip = NameOf(p.Name) + "\n" +
+                              (row.Open ? "Select to put away their casters" : "Select to show who healed them");
+                    row.Job = "";
+                    row.JobTip = "";
+                    WritePart(row, c, p, all > 0 ? Percent(p.Total / all) : None);
+                    return;
+                }
+                bool counts = OverviewTicks.Counts(targets, casters, p.Name, a.Name);
+                row.Total = a.Total;
+                row.Shade = ShadeOf(a.Name);
+                row.Fraction = RowMarks.Fraction(a.Total, l.Top);
+                row.IsOwner = a.Name == Roster.Owner;
+                row.Show(counts);
+                row.Dimmed = HealOverviewOn && !counts;
+                row.TickName = (counts ? "Let go of " : "Isolate ") + NameOf(a.Name) + " at " + NameOf(p.Name);
+                row.Tip = RowTip(a.Name, Format.Int(a.Avg) + " avg per cast on " + NameOf(p.Name));
+                row.Name = NameOf(a.Name);
+                row.Swatch = SwatchOf(a.Name);
+                row.Job = JobCell(a.Name);
+                row.JobTip = JobTip(a.Name);
+                WritePart(row, c, a, p.Total > 0 ? Percent(a.Total / p.Total) : None);
+            });
+    }
+
+    void DescribeHealOverview()
+    {
+        var casters = HealerFilter.Picked;
+        var targets = HealTargetFilter.Picked;
+        HealOverviewOn = casters.Count > 0 || targets.Count > 0;
+        string Who() => casters.Count == 0 ? "everyone" : casters.Count == 1 ? NameOf(casters.First()) : casters.Count + " casters";
+        string At() => targets.Count == 1 ? NameOf(targets.First()) : targets.Count + " targets";
+        HealOverviewNote = HealOverviewOn
+            ? "Isolated: " + Who() + (targets.Count > 0 ? " at " + At() : "")
+            : HealOverviewByTarget
+                ? "Everyone healed · select one for who healed them, tick to isolate"
+                : "Total healed this session · select a caster for their targets, tick to isolate";
+    }
+
+    /// <summary>The Overview's Clear: every caster and every target count again.</summary>
+    [RelayCommand]
+    void ClearHealOverview() => SetHealPairs([], []);
+
+    /// <summary>What the boxes set: the casters isolated and the targets
+    /// isolated, both at once, then one count.</summary>
+    void SetHealPairs(IEnumerable<string> casters, IEnumerable<string> targets)
+    {
+        HealerFilter.Set(casters);
+        HealTargetFilter.Set(targets);
+        Log.Write("casters " + (HealerFilter.IsOn ? string.Join(", ", HealerFilter.Picked) : "all") +
+                  "; healed targets " + (HealTargetFilter.IsOn ? string.Join(", ", HealTargetFilter.Picked) : "all"));
+        Recount();
+    }
+
+    /// <summary>The healing Overview's boxes: casters at the people they
+    /// healed, of the count drawn.</summary>
+    OverviewBoxes<Snapshot> HealBoxes => healBoxes ??= new(
+        who: () => HealerFilter.Picked, at: () => HealTargetFilter.Picked,
+        under: (c, who) => TargetsOfCaster(c, who).Select(t => t.Name),
+        listedAt: (c, target) => CastersAt(c, target).Select(a => a.Name),
+        current: () => snapshot, set: SetHealPairs);
+    OverviewBoxes<Snapshot>? healBoxes;
+
+    /// <summary>What each column orders a part of the healing by: a target
+    /// under a caster, a target's heading, a caster under a target. Job and
+    /// Pet Healing have none to give.</summary>
+    SortKey<HealPart>? HealPartKey(string column, bool people) => column switch
+    {
+        "name" => SortKey<HealPart>.Of(x => people ? NameOf(x.Name) : x.Name),
+        "healing" or "share" or "hps" => SortKey<HealPart>.Of(x => x.Total),
+        "casts" => SortKey<HealPart>.Of(x => x.Casts),
+        "avg" => SortKey<HealPart>.Of(x => x.Casts > 0 ? (double?)x.Avg : null),
+        "mp" => SortKey<HealPart>.Of(x => x.Mp > 0 ? (double?)x.Mp : null),
+        "perMp" => SortKey<HealPart>.Of(x => x.PerMp),
+        "overcure" => SortKey<HealPart>.Of(x => x.OvercurePct != null ? (double?)x.Overcure : null),
+        "overcurePct" => SortKey<HealPart>.Of(x => x.OvercurePct),
+        _ => null,
+    };
 
     /// <summary>What each column of the Healing by character table is
     /// ordered by: what it prints, a dash being nothing. Healing % and HPS go
@@ -196,6 +505,10 @@ public sealed partial class MainViewModel
         "healing" or "share" or "hps" => SortKey<HealerTotals>.Of(a => a.Total),
         "casts" => SortKey<HealerTotals>.Of(a => a.Casts),
         "avg" => SortKey<HealerTotals>.Of(a => a.Avg),
+        "mp" => SortKey<HealerTotals>.Of(a => a.Mp > 0 ? (double?)a.Mp : null),
+        "perMp" => SortKey<HealerTotals>.Of(a => a.PerMp),
+        "overcure" => SortKey<HealerTotals>.Of(a => a.OvercurePct != null ? (double?)a.Overcure : null),
+        "overcurePct" => SortKey<HealerTotals>.Of(a => a.OvercurePct),
         "petHealing" => SortKey<HealerTotals>.Of(a => a.PetTotal != 0 ? (double?)a.PetTotal : null),
         _ => null,
     };
@@ -209,6 +522,11 @@ public sealed partial class MainViewModel
         "avg" => SortKey<HealAction>.Of(x => x.Avg),
         "min" => SortKey<HealAction>.Of(x => x.Min),
         "max" => SortKey<HealAction>.Of(x => x.Max),
+        "mp" => SortKey<HealAction>.Of(x => x.Mp > 0 ? (double?)x.Mp : null),
+        "perMp" => SortKey<HealAction>.Of(x => x.PerMp),
+        "base" => SortKey<HealAction>.Of(x => x.Base),
+        "overcure" => SortKey<HealAction>.Of(x => x.OvercurePct != null ? (double?)x.Overcure : null),
+        "overcurePct" => SortKey<HealAction>.Of(x => x.OvercurePct),
         _ => null,
     };
 
@@ -222,8 +540,25 @@ public sealed partial class MainViewModel
         "avg" => SortKey<HealPart>.Of(x => x.Avg),
         "min" => SortKey<HealPart>.Of(x => x.Min),
         "max" => SortKey<HealPart>.Of(x => x.Max),
+        "mp" => SortKey<HealPart>.Of(x => x.Mp > 0 ? (double?)x.Mp : null),
+        "perMp" => SortKey<HealPart>.Of(x => x.PerMp),
+        "base" => SortKey<HealPart>.Of(x => x.Base),
+        "overcure" => SortKey<HealPart>.Of(x => x.OvercurePct != null ? (double?)x.Overcure : null),
+        "overcurePct" => SortKey<HealPart>.Of(x => x.OvercurePct),
         _ => null,
     };
+
+    /// <summary>MP Spent as a column prints it: a dash for none, as a heal
+    /// that costs no MP (Chakra, a waltz, a wyvern's breath) has none.</summary>
+    static string MpText(double mp) => mp > 0 ? Format.Int(mp) : None;
+
+    /// <summary>HP/MP to a tenth, or a dash with no MP spent.</summary>
+    static string PerMpText(double? perMp) => perMp is double x ? Format.Num(x, 1) : None;
+
+    /// <summary>Overcure and Overcure % as the columns print them: both a
+    /// dash when nothing could be measured.</summary>
+    static (string, string) OvercureText(double overcure, double? pct) =>
+        pct is null ? (None, None) : (Format.Int(overcure), Percent(pct));
 
     // ----------------------------------------------------------------- heals
 
@@ -246,9 +581,9 @@ public sealed partial class MainViewModel
     /// <summary>What the Heals pane's heading says it lists, and its first column's heading.</summary>
     public string HealsNote => HealsBy switch
     {
-        HealsByCaster => "Who each character healed. Select a character to show theirs, and a person to see what healed them and drill down",
-        HealsByTarget => "Who was healed. Select a person to show who healed them, and a character to see with what and drill down",
-        _ => "Every cure, waltz and pet heal. Select a character to show theirs, and a heal to see who it reached and drill down",
+        HealsByCaster => "Who each character healed · select a character to show theirs, and a person to see what healed them and drill down",
+        HealsByTarget => "Who was healed · select a person to show who healed them, and a character to see with what and drill down",
+        _ => "Every cure, waltz and pet heal · select a character to show theirs, and a heal to see who it reached and drill down",
     };
     public string HealsNameHead => HealsBy == HealsBySpell ? "Heal" : "Target";
 
@@ -315,7 +650,8 @@ public sealed partial class MainViewModel
 
     /// <summary>A heading of the Heals table: a character, or (By target) a
     /// person healed. Its total, its share, and what pets healed, apart.</summary>
-    readonly record struct HealsHead(string Name, double Total, double? Share, double Pet);
+    readonly record struct HealsHead(string Name, double Total, double? Share, double Pet, double Mp, double? PerMp,
+                                     double Overcure, double? OvercurePct, int Casts);
 
     /// <summary>A line of the Heals table under a heading: whose (the
     /// character who cast it), what it is (its pick), the name it is drawn
@@ -323,7 +659,9 @@ public sealed partial class MainViewModel
     /// figures, what its share is out of (Of), and the largest beside it
     /// (Most).</summary>
     readonly record struct HealsLine(string Actor, string Pick, string Name, bool Person, bool Under, double Total,
-                                     int Casts, double Avg, double? Min, double Max, double Of, double Most);
+                                     int Casts, double Avg, double? Min, double Max, double Of, double Most,
+                                     double Mp, double? PerMp, double Overcure, double? OvercurePct,
+                                     bool Heal = false, double? Base = null, string? Also = null);
 
     void DrawHeals(Snapshot c)
     {
@@ -343,7 +681,8 @@ public sealed partial class MainViewModel
             top = RowMarks.Largest(c.Healing.Targets.Select(p => p.Total));
             foreach (var p in c.Healing.Targets)
             {
-                var head = new HealsHead(p.Name, p.Total, everything != 0 ? p.Total / everything : null, 0);
+                var head = new HealsHead(p.Name, p.Total, everything != 0 ? p.Total / everything : null, 0, p.Mp, p.PerMp,
+                                         p.Overcure, p.OvercurePct, p.Casts);
                 items.Add((head, null));
                 if (!heads.Contains(p.Name)) continue;
                 double most = RowMarks.Largest(p.Parts.Select(x => x.Total));
@@ -351,12 +690,13 @@ public sealed partial class MainViewModel
                 {
                     var pick = HealPick(null, p.Name);
                     items.Add((head, new HealsLine(a.Name, pick, a.Name, true, false, a.Total, a.Casts, a.Avg, a.Min,
-                                                   a.Max, p.Total, most)));
+                                                   a.Max, p.Total, most, a.Mp, a.PerMp, a.Overcure, a.OvercurePct)));
                     if (!lines.Contains(a.Name + KeyGap + pick)) continue;
                     double under = RowMarks.Largest(a.Parts.Select(x => x.Total));
                     foreach (var h in HealsSort.Order(a.Parts, k => PartKey(k, people: false)))
                         items.Add((head, new HealsLine(a.Name, HealPick(h.Name, p.Name), h.Name, false, true, h.Total,
-                                                       h.Casts, h.Avg, h.Min, h.Max, a.Total, under)));
+                                                       h.Casts, h.Avg, h.Min, h.Max, a.Total, under, h.Mp, h.PerMp,
+                                                       h.Overcure, h.OvercurePct, true, h.Base, h.Also)));
                 }
             }
         }
@@ -365,7 +705,8 @@ public sealed partial class MainViewModel
             top = RowMarks.Largest(c.Healing.Actors.Select(a => a.Total));
             foreach (var a in c.Healing.Actors)
             {
-                var head = new HealsHead(a.Name, a.Total, a.Share, a.PetTotal);
+                var head = new HealsHead(a.Name, a.Total, a.Share, a.PetTotal, a.Mp, a.PerMp, a.Overcure, a.OvercurePct,
+                                         a.Casts);
                 items.Add((head, null));
                 if (!heads.Contains(a.Name)) continue;
                 // Out of everything under this heading, the pet's heals too:
@@ -378,12 +719,14 @@ public sealed partial class MainViewModel
                     foreach (var act in HealsSort.Order(a.ActionList, HealKey))
                     {
                         items.Add((head, new HealsLine(a.Name, act.Name, act.Name, false, false, act.Total, act.Casts,
-                                                       act.Avg, act.Min, act.Max, all, most)));
+                                                       act.Avg, act.Min, act.Max, all, most, act.Mp, act.PerMp,
+                                                       act.Overcure, act.OvercurePct, true, act.Base, act.Also)));
                         if (!lines.Contains(a.Name + KeyGap + act.Name)) continue;
                         double under = RowMarks.Largest(act.Targets.Select(x => x.Total));
                         foreach (var p in HealsSort.Order(act.Targets, k => PartKey(k, people: true)))
                             items.Add((head, new HealsLine(a.Name, HealPick(act.Name, p.Name), p.Name, true, true, p.Total,
-                                                           p.Casts, p.Avg, p.Min, p.Max, act.Total, under)));
+                                                           p.Casts, p.Avg, p.Min, p.Max, act.Total, under, p.Mp, p.PerMp,
+                                                           p.Overcure, p.OvercurePct, false, p.Base, p.Also)));
                     }
                     continue;
                 }
@@ -392,12 +735,13 @@ public sealed partial class MainViewModel
                 {
                     var pick = HealPick(null, p.Name);
                     items.Add((head, new HealsLine(a.Name, pick, p.Name, true, false, p.Total, p.Casts, p.Avg, p.Min,
-                                                   p.Max, all, mostOn)));
+                                                   p.Max, all, mostOn, p.Mp, p.PerMp, p.Overcure, p.OvercurePct)));
                     if (!lines.Contains(a.Name + KeyGap + pick)) continue;
                     double under = RowMarks.Largest(p.Parts.Select(x => x.Total));
                     foreach (var h in HealsSort.Order(p.Parts, k => PartKey(k, people: false)))
                         items.Add((head, new HealsLine(a.Name, HealPick(h.Name, p.Name), h.Name, false, true, h.Total,
-                                                       h.Casts, h.Avg, h.Min, h.Max, p.Total, under)));
+                                                       h.Casts, h.Avg, h.Min, h.Max, p.Total, under, h.Mp, h.PerMp,
+                                                       h.Overcure, h.OvercurePct, true, h.Base, h.Also)));
                 }
             }
         }
@@ -424,17 +768,31 @@ public sealed partial class MainViewModel
                 row.PanelShade = PanelHeadingShadeOf(h.Name);
                 row.Fraction = RowMarks.Fraction(h.Total, top);
                 row.Job = JobBadge(h.Name);
+                // No cell is left blank: their casts and average over every
+                // heal, a dash where a heading has no figure of its own.
+                row.Casts = h.Casts > 0 ? Format.Int(h.Casts) : None;
                 row.Total = Format.Int(h.Total);
+                row.Avg = h.Casts > 0 ? Format.Int(h.Total / h.Casts) : None;
+                row.Min = None;
+                row.Max = None;
+                row.Base = None;
                 row.Share = Percent(h.Share);
                 row.Pet = h.Pet != 0 ? "incl. " + Format.Int(h.Pet) + " pet" : "";
+                row.Mp = MpText(h.Mp);
+                row.PerMp = PerMpText(h.PerMp);
+                (row.Overcure, row.OvercurePct) = OvercureText(h.Overcure, h.OvercurePct);
                 row.Open = heads.Contains(h.Name);
                 row.Label = (healed ? "Heals on " : "Heals of ") + NameOf(h.Name);
                 return;
             }
-            // A person is drawn in their colour; a heal has no swatch.
+            // A person is drawn in their colour, and their line shaded in it;
+            // a heal has no swatch, and its line is shaded in the neutral slate.
             row.Name = l.Person ? NameOf(l.Name) : l.Name;
             row.Swatch = l.Person ? SwatchOf(l.Name) : null;
             row.PanelSwatch = l.Person ? Solid(PanelColorOf(l.Name)) : null;
+            row.Neutral = !l.Person;
+            row.Shade = l.Person ? ShadeOf(l.Name) : null;
+            row.PanelShade = l.Person ? PanelShadeOf(l.Name) : null;
             row.Casts = Format.Int(l.Casts);
             row.Total = Format.Int(l.Total);
             row.Avg = Format.Int(l.Avg);
@@ -442,6 +800,12 @@ public sealed partial class MainViewModel
             row.Max = Format.Int(l.Max);
             row.Share = Format.Num(l.Of != 0 ? l.Total / l.Of * 100 : 0, 1) + "%";
             row.ShareFraction = RowMarks.Fraction(l.Total, l.Most);
+            row.Mp = MpText(l.Mp);
+            row.PerMp = PerMpText(l.PerMp);
+            // A heal's base, a dash with none; a person's only where their gear makes it another.
+            row.Base = l.Base is double b ? Format.Int(b) : l.Heal ? None : "";
+            row.BaseTip = l.Also;
+            (row.Overcure, row.OvercurePct) = OvercureText(l.Overcure, l.OvercurePct);
             row.Open = !l.Under && lines.Contains(l.Actor + KeyGap + l.Pick);
             (row.Selected, row.Side, row.SideFill, row.PanelSideFill) = MarkOf(on, fills, l.Actor, l.Pick);
             row.Label = NameOf(l.Actor) + ", " + (HealParts(l.Pick) is (null, { } who)
@@ -519,7 +883,7 @@ public sealed partial class MainViewModel
         var enfeebles = ByEnfeebles;
         var totals = enfeebles ? c.Enfeebles : c.Support;
         var open = OpenSupport;
-        SupportEmptyText = SessionText.Empty(Shown.Session, Viewing, what: enfeebles ? "enfeebles" : "support");
+        SupportEmptyText = SessionText.Empty(Shown.Session, Viewing, what: enfeebles ? "enfeebles" : "buffs");
         var items = new List<(SupportCaster Caster, SupportAction? Action, SupportTarget? Target)>();
         foreach (var a in totals.Casters)
         {
@@ -649,10 +1013,10 @@ public sealed partial class MainViewModel
 
     /// <summary>A pick's figures: <see cref="Healing.Distribution"/> over its
     /// heal, or all of the character's, on its person or on everyone.</summary>
-    static Distribution SpreadOf(Snapshot c, string actor, string pick)
+    Distribution SpreadOf(Snapshot c, string actor, string pick)
     {
         var (heal, who) = HealParts(pick);
-        return Healing.Distribution(c.Heals, actor, heal, who);
+        return Healing.Distribution(c.Heals, actor, heal, who, HealingRule);
     }
 
     void DrawHealDrill(Snapshot c)
@@ -671,7 +1035,7 @@ public sealed partial class MainViewModel
             var (pair, who) = Heading(on, HealWords);
             HealingDrill.ShowPair(DrillKey(on), pair,
                                   who + Dot + Versus(a.Count, b.Count) + " casts" + Dot + Versus(a.Total, b.Total) + " healed",
-                                  SwatchOf(on.Actor), a, b, CompareSheet.Sides(a, b, healing: true), SidesOf(on), NameOf);
+                                  SwatchOf(on.Actor), a, b, CompareSheet.Sides(a, b, healing: true, HealingRule), SidesOf(on), NameOf);
             return;
         }
 

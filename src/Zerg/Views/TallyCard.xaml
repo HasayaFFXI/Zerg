@@ -7,14 +7,14 @@
   <UserControl.Resources>
     <!-- What it is, Damage, Share: the shares the Compare section's side
          tables give the same three, each with the least it may be (a
-         figure column its longest figure). By target has three more, Acc,
-         WS Avg and WS % (v:TallyCard.Figures); by type their cells are
+         figure column its longest figure). By target has four more, Acc,
+         WS Avg, WS % and Kill time (v:TallyCard.Figures); by type their cells are
          collapsed and take their columns with them. The second set is the
          same table with "shade characters" off: the share then has a small
          bar before its figure, which needs the room, and the name gives it
          up. The heading and every row share them. -->
-    <sys:String x:Key="Columns">170*90,100*64,84*56,64*56,72*60,64*56</sys:String>
-    <sys:String x:Key="BarColumns">130*70,100*64,124*100,64*56,72*60,64*56</sys:String>
+    <sys:String x:Key="Columns">170*90,100*64,84*56,64*56,72*60,64*56,72*60</sys:String>
+    <sys:String x:Key="BarColumns">130*70,100*64,124*100,64*56,72*60,64*56,72*60</sys:String>
     <Style x:Key="Table" TargetType="v:Cells">
       <Setter Property="Widths" Value="{StaticResource Columns}"/>
       <Style.Triggers>
@@ -23,8 +23,8 @@
         </Trigger>
       </Style.Triggers>
     </Style>
-    <!-- The table says whether all six fit (v:Shed.Full). When they do
-         not, the three after Share go together, and the table is the
+    <!-- The table says whether all seven fit (v:Shed.Full). When they do
+         not, the four after Share go together, and the table is the
          three it was before them. -->
     <Style x:Key="TableRoom" TargetType="Grid">
       <Setter Property="v:Shed.Full" Value="{StaticResource Columns}"/>
@@ -62,7 +62,7 @@
          tall as a row under a character is: it has one line of figures,
          not a line for each run. -->
     <Style x:Key="Pick" TargetType="Button" BasedOn="{StaticResource SidePick}">
-      <Setter Property="Height" Value="{StaticResource SubRowHeight}"/>
+      <Setter Property="Height" Value="{StaticResource RowHeight}"/>
     </Style>
 
     <!-- The row is the bar, as in the tables beside this one: shaded from
@@ -70,8 +70,7 @@
          No character's colour: a target and a type have none, and the
          accent is kept for what is isolated. Gone while "shade characters"
          is off (RowShade), when the small bar beside the share is drawn. -->
-    <Style x:Key="Shade" TargetType="Rectangle" BasedOn="{StaticResource RowShade}">
-      <Setter Property="Fill" Value="{DynamicResource ActionShadeBrush}"/>
+    <Style x:Key="Shade" TargetType="Rectangle" BasedOn="{StaticResource NeutralShade}">
       <Setter Property="Margin" Value="0,0,0,1"/>
     </Style>
 
@@ -90,7 +89,7 @@
             <v:Cells Style="{StaticResource Table}" Margin="0,0,14,1">
               <TextBlock Text="{Binding Name}" Style="{StaticResource PickName}"/>
               <TextBlock Text="{Binding Damage}" Style="{StaticResource Fig}" FontWeight="SemiBold" Padding="2,0,8,0"/>
-              <v:SmallBar For="Character" Length="42" Value="{Binding Fraction}" Fill="{DynamicResource Text3Brush}">
+              <v:SmallBar Neutral="True" Length="42" Value="{Binding Fraction}">
                 <TextBlock Text="{Binding Share}" Style="{StaticResource FigQuiet}" Padding="2,0,8,0"/>
               </v:SmallBar>
               <v:LowMark Rate="{Binding AccuracyRate}" Raise="1" Style="{StaticResource More}">
@@ -98,6 +97,7 @@
               </v:LowMark>
               <TextBlock Text="{Binding WsAvg}" Style="{StaticResource FigMore}"/>
               <TextBlock Text="{Binding WsShare}" Style="{StaticResource FigMore}"/>
+              <TextBlock Text="{Binding KillTime}" Style="{StaticResource FigMore}"/>
             </v:Cells>
           </Grid>
           <Rectangle Style="{StaticResource PickEdge}"/>
@@ -110,90 +110,73 @@
        parse open in the View section. Which of the two is said by the
        filter the card is given (Filter: a PickFilter, the one the Target
        or the Type button on the command bar has), and everything that
-       differs between them is the filter's: the title, the note, the
-       first column's word, the rows. The data context is the view model,
-       as every card's is.
+       differs between them is the filter's: the first column's word, the
+       rows. The data context is the view model, as every card's is.
 
-       A pane: the column headings stand still and the rows scroll under
-       them, largest first. Every row is listed whatever is isolated, and
-       is of what the other filter leaves. While anything is isolated the
-       heading has the way back to them all. In a floating panel the list
-       takes the panel's height.
+       A tab of the Filters pane (v:FiltersCard), which has the heading:
+       the column headings stand still and the rows scroll under them,
+       largest first. Every row is listed whatever is isolated, and is of
+       what the other filter leaves. In a floating panel the list takes the
+       panel's height. The pane says how its rows are drawn and under what
+       accuracy is marked (v:Shading). -->
+  <DockPanel v:TallyCard.Figures="{Binding Filter.HasFigures, ElementName=Self}">
+    <StackPanel Style="{StaticResource EmptyBlock}" DockPanel.Dock="Top"
+                  Visibility="{Binding Filter.HasTable, ElementName=Self, Converter={StaticResource Hidden}}">
+        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource EmptyTitle}"/>
+        <TextBlock Text="Each target and damage type appears here as damage is dealt; select one to isolate it." Style="{StaticResource EmptyNote}"/>
+      </StackPanel>
 
-       The pane says how its rows are drawn and under what accuracy is
-       marked (v:Shading). -->
-  <v:Pane Title="{Binding Filter.Title, ElementName=Self}" Note="{Binding Filter.TableNote, ElementName=Self}"
-          PopOutCommand="{Binding Info.PopOutCommand, ElementName=Self}"
-          v:Shading.Characters="{Binding ShadeCharacters}" v:Shading.LowAccuracy="{Binding LowAccuracy}"
-          v:TallyCard.Figures="{Binding Filter.HasFigures, ElementName=Self}">
-    <v:Pane.Tools>
-      <Button Content="Clear" Command="{Binding Filter.ClearCommand, ElementName=Self}"
-              ToolTip="{Binding Filter.ClearTip, ElementName=Self}"
-              AutomationProperties.Name="{Binding Filter.TableClearName, ElementName=Self}"
-              Visibility="{Binding Filter.IsOn, ElementName=Self, Converter={StaticResource Visible}}">
-        <Button.Style>
-          <Style TargetType="Button" BasedOn="{StaticResource LinkButton}">
-            <Style.Triggers>
-              <!-- In a floating panel the tools have a line of their own,
-                   and a table lies edge to edge: the link stands over the
-                   last column, clear of the frame and of the scroll bar. -->
-              <Trigger Property="v:Float.On" Value="True">
-                <Setter Property="Margin" Value="0,3,22,1"/>
-              </Trigger>
-            </Style.Triggers>
-          </Style>
-        </Button.Style>
-      </Button>
-    </v:Pane.Tools>
-    <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" Style="{StaticResource Label}" FontSize="12"
-                 Margin="12,18,12,8" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
-                 Visibility="{Binding Filter.HasTable, ElementName=Self, Converter={StaticResource Hidden}}"/>
-
-      <Grid Style="{StaticResource TableRoom}"
-            Visibility="{Binding Filter.HasTable, ElementName=Self, Converter={StaticResource Visible}}">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition/>
-        </Grid.RowDefinitions>
-        <!-- 14 units are kept clear at the right of the headings and of
-             every row's cells: the room the list's scroll bar is drawn in. -->
-        <Grid Height="{StaticResource SubRowHeight}">
-          <!-- Each heading orders the table (v:SortHead); the line for
-               what named nothing stays last. -->
-          <v:Cells Style="{StaticResource Table}" Margin="0,0,14,1" v:SortHead.Sort="{Binding Filter.Sort, ElementName=Self}">
-            <v:SortHead Column="name" Words="True">
-              <TextBlock Text="{Binding Filter.Word, ElementName=Self}" Style="{StaticResource HeadText}" Padding="14,0,8,0"/>
-            </v:SortHead>
-            <v:SortHead Column="damage">
-              <TextBlock Text="Damage" Style="{StaticResource Head}" Padding="2,0,8,0"/>
-            </v:SortHead>
-            <v:SortHead Column="share">
-              <TextBlock Text="Share" Style="{StaticResource Head}" Padding="2,0,8,0"
-                         ToolTip="{Binding Filter.ShareTip, ElementName=Self}"/>
-            </v:SortHead>
-            <v:SortHead Column="accuracy" Style="{StaticResource More}">
-              <TextBlock Text="Acc" Style="{StaticResource Head}" Padding="2,0,8,0"
-                         ToolTip="The party's melee and ranged attacks at this target that connected, out of all attempted. A swing taken by shadows counts as a hit and a Perfect Dodge is not counted"/>
-            </v:SortHead>
-            <v:SortHead Column="wsAvg" Style="{StaticResource More}">
-              <TextBlock Text="WS Avg" Style="{StaticResource Head}" Padding="2,0,8,0"
-                         ToolTip="Average damage to this target of the weaponskills that dealt it damage"/>
-            </v:SortHead>
-            <v:SortHead Column="wsShare" Style="{StaticResource More}">
-              <TextBlock Text="WS %" Style="{StaticResource Head}" Padding="2,0,8,0"
-                         ToolTip="Weaponskill damage out of the damage this target took"/>
-            </v:SortHead>
-          </v:Cells>
-          <Rectangle Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>
-        </Grid>
-        <Grid Grid.Row="1" Style="{StaticResource SideList}">
-          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" v:WheelChain.On="True">
-            <ItemsControl ItemsSource="{Binding Filter.Table, ElementName=Self}" ItemTemplate="{StaticResource Line}"
-                          Focusable="False"/>
-          </ScrollViewer>
-        </Grid>
+    <Grid Style="{StaticResource TableRoom}" v:ColumnSet.Table="{Binding Filter.Columns, ElementName=Self}"
+          Visibility="{Binding Filter.HasTable, ElementName=Self, Converter={StaticResource Visible}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition/>
+      </Grid.RowDefinitions>
+      <!-- 14 units are kept clear at the right of the headings and of
+           every row's cells: the room the list's scroll bar is drawn in. -->
+      <Grid Height="{StaticResource RowHeight}">
+        <!-- Each heading orders the table (v:SortHead); the line for
+             what named nothing stays last. A heading is dragged to move its
+             column (v:ColumnDrag): each tab's order is its own
+             (PickFilter.Columns), as the player has it from the pane's
+             Columns menu. -->
+        <v:Cells Style="{StaticResource Table}" Margin="0,0,14,1" v:SortHead.Sort="{Binding Filter.Sort, ElementName=Self}"
+                 v:ColumnDrag.On="True">
+          <v:SortHead Column="name" Words="True">
+            <TextBlock Text="{Binding Filter.Word, ElementName=Self}" Style="{StaticResource HeadText}" Padding="14,0,8,0"/>
+          </v:SortHead>
+          <v:SortHead Column="damage">
+            <TextBlock Text="Damage" Style="{StaticResource Head}" Padding="2,0,8,0"/>
+          </v:SortHead>
+          <v:SortHead Column="share">
+            <TextBlock Text="Share" Style="{StaticResource Head}" Padding="2,0,8,0"
+                       ToolTip="{Binding Filter.ShareTip, ElementName=Self}"/>
+          </v:SortHead>
+          <v:SortHead Column="accuracy" Style="{StaticResource More}">
+            <TextBlock Text="Acc" Style="{StaticResource Head}" Padding="2,0,8,0"
+                       ToolTip="The party's auto-attacks (Attack and Offhand Attack) at this target that connected, out of all attempted. A swing taken by shadows counts as a hit and a Perfect Dodge is not counted. Ranged attacks are not included"/>
+          </v:SortHead>
+          <v:SortHead Column="wsAvg" Style="{StaticResource More}">
+            <TextBlock Text="WS Avg" Style="{StaticResource Head}" Padding="2,0,8,0"
+                       ToolTip="Average damage to this target of the weaponskills that dealt it damage"/>
+          </v:SortHead>
+          <v:SortHead Column="wsShare" Style="{StaticResource More}">
+            <TextBlock Text="WS %" Style="{StaticResource Head}" Padding="2,0,8,0"
+                       ToolTip="Weaponskill damage out of the damage this target took"/>
+          </v:SortHead>
+          <v:SortHead Column="killTime" Style="{StaticResource More}">
+            <TextBlock Text="Kill time" Style="{StaticResource Head}" Padding="2,0,8,0"
+                       ToolTip="How long the party took to kill one of this name, on average: from the party's first damage to it to its death"/>
+          </v:SortHead>
+        </v:Cells>
+        <Rectangle Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource Line2Brush}" SnapsToDevicePixels="True"/>
       </Grid>
-    </DockPanel>
-  </v:Pane>
+      <Grid Grid.Row="1" Style="{StaticResource SideList}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" v:WheelChain.On="True">
+          <ItemsControl ItemsSource="{Binding Filter.Table, ElementName=Self}" ItemTemplate="{StaticResource Line}"
+                        Focusable="False"/>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+  </DockPanel>
 </UserControl>

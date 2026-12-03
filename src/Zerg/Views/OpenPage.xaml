@@ -1,0 +1,25 @@
+<UserControl x:Class="Zerg.Views.OpenPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:Zerg.Views">
+
+  <!-- The View page: the parses opened or exported lately that are still
+       there (v:RecentFiles, as the Replay page lists its event files), a
+       press opening one in a tab of its own, a line's menu or Delete
+       taking it off the list; and under it a place to drop or browse for
+       any other (v:DropStrip). Read again each time the page opens. An
+       event file dropped here is still replayed, as on the Replay page;
+       only parses are asked for. The column and its heading are
+       v:EmptyPage's. Its data context is the MainViewModel. -->
+  <v:EmptyPage Glyph="&#xE8A5;" Title="View a parse"
+               Text="Open a parse exported from Zerg to look through its damage and its healing. The session goes on being measured underneath, and the Parse tab returns to it.">
+    <StackPanel>
+      <v:RecentFiles Title="Recent parses" Glyph="&#xE8A5;" Parses="True" Items="{Binding ParseFileList}"
+                     Command="{Binding OpenRecentCommand}" RemoveCommand="{Binding ForgetRecentCommand}"
+                     Empty="{Binding NoParseFiles}"/>
+      <v:DropStrip Margin="0,12,0,0" Text="Drop a parse (.zerg) anywhere, or" Command="{Binding OpenParseCommand}"
+                   Tip="Open any exported parse (.zerg)" Called="Browse for a parse to view"/>
+      <v:Refusal Margin="0,12,0,0"/>
+    </StackPanel>
+  </v:EmptyPage>
+</UserControl>
