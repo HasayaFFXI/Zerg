@@ -36,36 +36,6 @@ public class BandMarksTests
         Assert.Equal(0, 6 % columns);
     }
 
-    // Compare's band: eight figures over damage, nine over healing, each
-    // needing 156 units; as many across as fit with every row full.
-    [Theory]
-    [InlineData(1700, 8, 8)]
-    [InlineData(1248, 8, 8)]
-    [InlineData(1247, 8, 4)]
-    [InlineData(705, 8, 4)]
-    [InlineData(624, 8, 4)]
-    [InlineData(623, 8, 2)]
-    [InlineData(505, 8, 2)]
-    [InlineData(1700, 9, 9)]
-    [InlineData(1404, 9, 9)]
-    [InlineData(1403, 9, 3)]
-    [InlineData(705, 9, 3)]
-    [InlineData(505, 9, 3)]
-    [InlineData(467, 9, 2)]
-    [InlineData(300, 9, 1)]
-    [InlineData(400, 1, 1)]
-    public void Compare_figures_fill_their_rows(double width, int count, int columns)
-    {
-        Assert.Equal(columns, BandMarks.EvenColumns(width, count, BandMarks.CompareCell));
-    }
-
-    [Fact]
-    public void A_count_with_no_even_split_takes_as_many_as_fit()
-    {
-        // Seven figures with room for five: no split of 2 to 5 fills its rows.
-        Assert.Equal(5, BandMarks.EvenColumns(5 * 156, 7, 156));
-    }
-
     [Fact]
     public void A_cell_under_240_wide_has_no_room_for_its_mark()
     {

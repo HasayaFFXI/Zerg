@@ -31,25 +31,6 @@ public static class BandMarks
     /// so every row is full.</summary>
     public static int PairColumns(double width) => width >= 1200 ? 6 : width >= 640 ? 3 : 2;
 
-    /// <summary>The room a figure of Compare's band needs: what it is and A's
-    /// figure on one line, B's figure and the change on the other.</summary>
-    public const double CompareCell = 156;
-
-    /// <summary>
-    /// How many of <paramref name="count"/> figures stand in a row of a band
-    /// this wide, each at least <paramref name="least"/> wide: as many as fit
-    /// with every row full (eight, four, two; nine, three), and failing that
-    /// as many as fit.
-    /// </summary>
-    public static int EvenColumns(double width, int count, double least)
-    {
-        if (count <= 1) return 1;
-        int fit = Math.Max(1, (int)Math.Floor(width / least));
-        for (int across = Math.Min(count, fit); across >= 2; across--)
-            if (count % across == 0) return across;
-        return Math.Min(count, fit);
-    }
-
     /// <summary>A figure's cell has room for its mark beside the figure.</summary>
     public static bool RoomForMark(double cellWidth) => cellWidth >= 240;
 

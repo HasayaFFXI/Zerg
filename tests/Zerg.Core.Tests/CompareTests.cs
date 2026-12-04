@@ -275,9 +275,9 @@ public class CompareTests
 
         Assert.Equal("SAM/WAR", s.Ids["Hasaya"].Label);
         Assert.Equal("SAM/WAR 2", s.Ids["Other"].Label);
-        Assert.Equal("Unknown job", s.Ids["Stranger"].Label);
+        Assert.Equal("Anon", s.Ids["Stranger"].Label);
         Assert.Equal("WHM", s.Ids["Mage"].Label);
-        Assert.Equal(["SAM/WAR", "Unknown job 2"], s.HealTargets.Select(t => t.Label));
+        Assert.Equal(["SAM/WAR", "Anon 2"], s.HealTargets.Select(t => t.Label));
         Assert.Equal(["Hasaya", "Bystander"], Sheet(run, run).HealTargets.Select(t => t.Label));
     }
 
