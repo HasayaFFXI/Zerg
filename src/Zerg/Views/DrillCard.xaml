@@ -10,8 +10,9 @@
          damage (what a cast healed), how far it fell from the average as a
          mark and then as a figure, and the room the list's scroll bar is
          drawn in. The time's is wide enough for an hour and its tenths,
-         1:02:07.4, in its fixed-width digits. -->
-    <sys:String x:Key="Columns">72,*,76,84,52,14</sys:String>
+         1:02:07.4, in its fixed-width digits; the distance's for five
+         digits and a sign, +12,345, inside a cell's padding. -->
+    <sys:String x:Key="Columns">72,*,76,84,64,14</sys:String>
     <!-- The room the six figures need side by side: in less (v:Shed, on
          the scroll viewer below) they stand in two rows of three. -->
     <sys:String x:Key="Figures">72,72,72,72,72,72</sys:String>

@@ -28,7 +28,7 @@ namespace Zerg.Core;
 public sealed class Cast
 {
     /// <summary>What a character with no job on record is called while names are hidden.</summary>
-    public const string UnknownJob = "Unknown job";
+    public const string UnknownJob = "Anon";
 
     readonly Dictionary<string, int> slots = new(StringComparer.Ordinal);
     readonly List<string> seen = [];

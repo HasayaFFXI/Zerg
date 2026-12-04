@@ -1027,7 +1027,7 @@ the people a buff reached.
   (`Compare.Measure`), so a compared figure is the figure Zerg prints when
   that file is imported. Every change is B − A, every percentage that over A.
 - **By Job re-actors onto the main job before the totals**, so a job's accuracy
-  is over its combined swings. An unreported job is "Unknown job" and is never
+  is over its combined swings. An unreported job is "Anon" and is never
   borrowed from the other run.
 - **The shorter run's line ends where the run ends.** Carried flat it would
   claim it was still being measured.
