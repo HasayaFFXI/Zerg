@@ -16,13 +16,17 @@ namespace Zerg.Views;
 /// the mark beside its figure (<see cref="RoomyProperty"/>, which the cell's
 /// contents inherit): under 240 units the mark is left out.</para>
 ///
+/// <para>With <see cref="Least"/> set (Compare's band, eight figures or
+/// nine) as many stand in a row as are that wide with every row full
+/// (<see cref="BandMarks.EvenColumns"/>).</para>
+///
 /// <para>The rules are painted by the panel, once per layout: they are not
 /// elements, and nothing about them changes with the figures.</para>
 /// </summary>
 public sealed class FigureBand : Panel
 {
     /// <summary>How far short of a row's top and bottom the rule between two cells stops.</summary>
-    const double Inset = 10;
+    const double Inset = 8;
 
     /// <summary>A row's height: the band's, while all five figures are in one.</summary>
     public static readonly DependencyProperty RowHeightProperty = DependencyProperty.Register(nameof(RowHeight), typeof(double),
@@ -42,15 +46,23 @@ public sealed class FigureBand : Panel
     public static readonly DependencyProperty SixProperty = DependencyProperty.Register(nameof(Six), typeof(bool),
         typeof(FigureBand), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+    /// <summary>The least width of a cell, when how many stand in a row
+    /// follows from it and from how many there are: NaN for the bands of six.</summary>
+    public static readonly DependencyProperty LeastProperty = DependencyProperty.Register(nameof(Least), typeof(double),
+        typeof(FigureBand), new FrameworkPropertyMetadata(double.NaN, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
     public static bool GetRoomy(DependencyObject d) => (bool)d.GetValue(RoomyProperty);
     static void SetRoomy(DependencyObject d, bool value) => d.SetValue(RoomyProperty, value);
 
     public double RowHeight { get => (double)GetValue(RowHeightProperty); set => SetValue(RowHeightProperty, value); }
     public Brush? Rule { get => (Brush?)GetValue(RuleProperty); set => SetValue(RuleProperty, value); }
     public bool Six { get => (bool)GetValue(SixProperty); set => SetValue(SixProperty, value); }
+    public double Least { get => (double)GetValue(LeastProperty); set => SetValue(LeastProperty, value); }
 
     /// <summary>How many cells stand in a row of a band this wide.</summary>
-    int Across(double width) => Six ? BandMarks.PairColumns(width) : BandMarks.Columns(width);
+    int Across(double width, int count) =>
+        !double.IsNaN(Least) ? BandMarks.EvenColumns(width, count, Least)
+        : Six ? BandMarks.PairColumns(width) : BandMarks.Columns(width);
 
     /// <summary>How the cells were last laid out, for the rules.</summary>
     (int Columns, int Cells, double Cell) drawn;
@@ -69,7 +81,7 @@ public sealed class FigureBand : Panel
         var cells = Cells();
         // Asked how wide it would like to be: five across, each as wide as it likes.
         bool free = double.IsInfinity(available.Width);
-        int columns = free ? Math.Max(1, cells.Count) : Across(available.Width);
+        int columns = free ? Math.Max(1, cells.Count) : Across(available.Width, cells.Count);
         double cell = free ? double.PositiveInfinity : available.Width / columns;
 
         double widest = 0;
@@ -87,7 +99,7 @@ public sealed class FigureBand : Panel
     protected override Size ArrangeOverride(Size final)
     {
         var cells = Cells();
-        int columns = Across(final.Width);
+        int columns = Across(final.Width, cells.Count);
         double cell = final.Width / columns;
         for (int i = 0; i < cells.Count; i++)
             cells[i].Arrange(new Rect(i % columns * cell, i / columns * RowHeight, cell, RowHeight));
